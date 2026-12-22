@@ -1,0 +1,69 @@
+# Builds Impy from source and runs every test. Everything downloaded is pinned; archives are checked against their SHA-256.
+name: test
+on:
+  push:
+    branches: [main, ci]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  LOUP_VERSION: 1.36.1
+  LOUP_SHA256: 495a4dafc2c3e704f68cca3a24311d4eb5b5f6dc68992e886a012703840dd4a5
+  FREEDOOM_SHA256: 3f9b264f3e3ce503b4fb7f6bdcb1f419d93c7b546f4df3e874dd878db9688f59
+  PYTHON_VERSION: 3.15.3
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install clang, wasm-ld and wasm-opt
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy clang-18 lld-18
+          mkdir -p "$RUNNER_TEMP/bin"
+          ln -s /usr/bin/clang-18 "$RUNNER_TEMP/bin/clang"
+          ln -s /usr/bin/wasm-ld-18 "$RUNNER_TEMP/bin/wasm-ld"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          npm install --silent --ignore-scripts --prefix "$RUNNER_TEMP/npm" binaryen@132.0.0
+          echo "WASM_OPT=$RUNNER_TEMP/npm/node_modules/binaryen/bin/wasm-opt" >> "$GITHUB_ENV"
+      - name: Install Loup and fetch Freedoom and CPython's tests
+        working-directory: ${{ runner.temp }}
+        run: |
+          loup=loup-$LOUP_VERSION-x86_64-unknown-linux-gnu
+          curl -fsSL --retry 3 -o loup.tar.gz "https://github.com/code-craft-ai-company/loup-releases/releases/download/v$LOUP_VERSION/$loup.tar.gz"
+          curl -fsSL --retry 3 -o freedoom.zip https://github.com/freedoom/freedoom/releases/download/v0.13.0/freedoom-0.13.0.zip
+          printf '%s  %s\n' "$LOUP_SHA256" loup.tar.gz "$FREEDOOM_SHA256" freedoom.zip | sha256sum -c
+          tar xzf loup.tar.gz
+          unzip -qj freedoom.zip '*/freedoom1.wad'
+          git clone -q --depth 1 --branch "v$PYTHON_VERSION" --filter=blob:none --sparse https://github.com/python/cpython
+          git -C cpython sparse-checkout set Lib
+          echo "$PWD/$loup/bin" >> "$GITHUB_PATH"
+          echo "IMPY_LOUP=$PWD/$loup/bin/loup-launcher" >> "$GITHUB_ENV"
+      - name: Build Impy
+        run: ./build.sh
+      - name: Build Doom
+        run: doom/build.sh headless
+      - name: Same output as CPython
+        if: ${{ !cancelled() }}
+        run: python -I tests/differential.py "$PWD/build/impy"
+      - name: Accepts and rejects the same programs as CPython
+        if: ${{ !cancelled() }}
+        run: |
+          python tests/syntax_errors.py "$PWD/build/impy" "$RUNNER_TEMP/cpython/Lib/test"
+          python tests/syntax_corpus.py "$PWD/build/impy" "$RUNNER_TEMP/cpython/Lib"
+      - name: Scripts in Doom
+        if: ${{ !cancelled() }}
+        run: python tests/doom/run.py "$PWD/build/impy" doom/build/doom-headless "$RUNNER_TEMP/freedoom1.wad"
+      - name: Random messages do not crash Doom
+        if: ${{ !cancelled() }}
+        run: python tests/doom/storm.py doom/build/doom-headless "$RUNNER_TEMP/freedoom1.wad" 1 200

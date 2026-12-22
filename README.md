@@ -104,9 +104,11 @@ Milliseconds on one 4-core cloud machine, best of five to seven runs:
 | 200k string operations | 22 | 13 |
 
 So Impy is **slower than CPython** at present, by up to 2 times here (level on the integer loop). Start-up is 0.3 to 1.3 s, nearly all of it Loup compiling the module.
-In Doom, 100 actors running `on_tick` cost about 1.7 ms of a 28.6 ms tic.
+In Doom, 100 actors running `on_tick` cost about 2.5 ms of a 28.6 ms tic.
 
 ## Tests
+
+GitHub runs all of these on every push to `main` and every pull request (`.github/workflows/test.yml`).
 
 ```bash
 python3.15 -I tests/differential.py $IMPY           # same output, exit code and error as CPython

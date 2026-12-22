@@ -8,7 +8,7 @@ the linker provides (`loup/compiler/src/link.loup`). Both ports kept it exactly,
 
 | Step | Checked by |
 |---|---|
-| C1 lexer and parser | 1,135 files and 7,364 snippets: no disagreement with CPython about what is valid |
+| C1 lexer and parser | 2,059 files and 7,364 snippets: no disagreement with CPython about what is valid |
 | C2 code generation, C3 linker and command line | whole linked modules byte-identical to the Rust compiler's |
 | R1, R2 runtime | the differential cases match CPython |
 | R3 speed | no benchmark slower than with the Rust runtime |
