@@ -10,8 +10,8 @@ from value import (FALSE, K_BYTES, K_COMPLEX, K_LIST, K_STR, K_TUPLE, NOLIMIT, N
 from dict import (MISSING, d_get, d_key, d_n, d_set, d_val, is_dict, vdict);
 from types import (err, err_str, exc_is, key_err, lookup, tname, un, user_dunder);
 from big import (as_i64, as_int, g_i, int_float, int_neg, put_mag);
-from unicode import (TO_LOWER, TO_TITLE, TO_UPPER, U_HIDDEN, U_IDMORE, U_IDSTART, U_LOWER, U_SPACE, U_TITLE, U_UPPER, put_case, str_case, ualnum, uis);
-from num import (digits, fabs, finite, fsign, g_dexp, g_f, is_digit, is_nan, put_digits, put_exp, put_expo, put_fixed, put_float, put_general);
+from unicode import (TO_LOWER, TO_TITLE, TO_UPPER, U_HIDDEN, U_IDMORE, U_IDSTART, U_LOWER, U_SPACE, U_TITLE, U_UPPER, put_case, put_lower, str_case, ualnum, uis);
+from num import (digits, fabs, finite, fsign, g_dexp, g_f, is_digit, is_inf, is_nan, put_digits, put_exp, put_expo, put_fixed, put_float, put_general);
 from host import (g_bad, utf8_valid);
 from ops import (args_room, as_float, char_off, dcall0, dcall1, find, getattr, getitem, has, has_dunders, index, iter, len, put_escape, repr, rfind, to_list, to_seq, to_str, truth);
 
@@ -851,7 +851,7 @@ pub func str_swapcase(s: uint64): uint64 {
     while (i < sn(s)) {
         let c = char_at(p + i);
         if (uis(U_UPPER, c)) {
-            put_case(o, TO_LOWER, c);
+            put_lower(o, s, i);
         } else if (uis(U_LOWER, c)) {
             put_case(o, TO_UPPER, c);
         } else {
@@ -976,11 +976,10 @@ pub func str_translate(s: uint64, table: uint64): uint64 {
 # A parsed format spec is 9 words: fill, alignment, sign, `#`, `z`, width, thousands separator, precision + 1, type.
 @overflowWrapping
 pub func new_spec(): uint64 {
-    let b = vbytes(80, 0);
+    let b = vbytes(96, 0);
     let w = by_p(b);
-    zerow(w, 9);
+    zerow(w, 12);
     bufSetU64(w, 0, 32);
-    bufSetU64(w, 2, C_MINUS);
     return w;
 }
 
@@ -995,9 +994,19 @@ pub func salign(w: uint64): uint64 {
 }
 
 @overflowWrapping
+pub func ssign(w: uint64): uint64 {
+    return bufGetU64(w, 2);
+} # 0 when not given
+
+@overflowWrapping
 pub func salt(w: uint64): bool {
     return bufGetU64(w, 3) != 0;
 }
+
+@overflowWrapping
+pub func szero(w: uint64): bool {
+    return bufGetU64(w, 4) != 0;
+} # no negative zero
 
 @overflowWrapping
 pub func swidth(w: uint64): uint64 {
@@ -1024,21 +1033,63 @@ pub func stype(w: uint64): uint64 {
 }
 
 @overflowWrapping
+pub func sfrac(w: uint64): uint64 {
+    return bufGetU64(w, 9);
+} # what separates the digits of the fraction
+
+@overflowWrapping
 pub func is_align(c: uint64): bool {
     return c == C_LT or c == C_GT or c == C_CARET or c == C_EQUALS;
 }
 
+# A type character in an error message.
 @overflowWrapping
-pub func parse_spec(s: uint64): uint64 {
+pub func show_type(c: uint64): uint64 {
+    if (c > 32 and c < 128) {
+        return ascii_str(c);
+    }
+    let o = builder();
+    putl(o, "\\x");
+    putx(o, c, 1);
+    return built(o);
+}
+
+@overflowWrapping
+pub func bad_type(t: uint64, what: string): uint64 {
+    return err(T_VALUEERR, "Unknown format code '%s' for object of type '%s'", show_type(t), lit(what));
+}
+
+# The digits at p, the value going to `g_i`; returns where they end, 0 for an exception.
+@overflowWrapping
+pub func spec_number(p0: uint64, end: uint64): uint64 {
+    var p = p0;
+    var x: uint64 = 0;
+    while (p < end and is_digit(bufGetU8(p, 0))) {
+        x = x * 10 + bufGetU8(p, 0) - 48;
+        p = p + 1;
+        if (x > 1000000000) {
+            return err(T_VALUEERR, "Too many decimal digits in format string");
+        }
+    }
+    g_i = x;
+    return p;
+}
+
+# Take a format specification for value v apart; the results are read with the functions above.
+@overflowWrapping
+pub func parse_spec(s: uint64, v: uint64): uint64 {
     let w = new_spec();
     var p = sp(s);
     let end = p + sn(s);
+    let text = is_str(v);
+    var filled = false;
     if (p < end) {
         let k = char_len(p);
         if (p + k < end and is_align(bufGetU8(p, k))) {
             bufSetU64(w, 0, char_at(p));
             bufSetU64(w, 1, bufGetU8(p, k));
             p = p + k + 1;
+            filled = true;
         } else if (is_align(bufGetU8(p, 0))) {
             bufSetU64(w, 1, bufGetU8(p, 0));
             p = p + 1;
@@ -1056,45 +1107,63 @@ pub func parse_spec(s: uint64): uint64 {
         bufSetU64(w, 3, 1);
         p = p + 1;
     }
-    if (p < end and bufGetU8(p, 0) == C_0) {
-        if (salign(w) == 0) {
-            bufSetU64(w, 0, C_0);
+    if (not filled and p < end and bufGetU8(p, 0) == C_0) {
+        bufSetU64(w, 0, C_0);
+        if (salign(w) == 0 and not text) {
             bufSetU64(w, 1, C_EQUALS);
         }
         p = p + 1;
     }
-    while (p < end and is_digit(bufGetU8(p, 0))) {
-        bufSetU64(w, 5, swidth(w) * 10 + bufGetU8(p, 0) - 48);
-        p = p + 1;
-        if (swidth(w) > 1000000000) {
-            return err(T_VALUEERR, "Too many decimal digits in format string");
-        }
+    let q = spec_number(p, end);
+    if (q == 0) {
+        return 0;
     }
+    p = q;
+    bufSetU64(w, 5, g_i);
     if (p < end and (bufGetU8(p, 0) == C_COMMA or bufGetU8(p, 0) == C_UNDER)) {
         bufSetU64(w, 6, bufGetU8(p, 0));
         p = p + 1;
     }
+    if (p < end and scomma(w) != 0 and bufGetU8(p, 0) != scomma(w) and (bufGetU8(p, 0) == C_COMMA or bufGetU8(p, 0) == C_UNDER)) {
+        return err(T_VALUEERR, "Cannot specify both ',' and '_'.");
+    }
     if (p < end and bufGetU8(p, 0) == C_DOT) {
         p = p + 1;
-        if (p == end or not is_digit(bufGetU8(p, 0))) {
-            return err(T_VALUEERR, "Format specifier missing precision");
+        let e = spec_number(p, end);
+        if (e == 0) {
+            return 0;
         }
-        var x: uint64 = 0;
-        while (p < end and is_digit(bufGetU8(p, 0))) {
-            x = x * 10 + bufGetU8(p, 0) - 48;
-            p = p + 1;
-            if (x > 1000000000) {
-                return err(T_VALUEERR, "Too many decimal digits in format string");
+        if (e != p) {
+            bufSetU64(w, 7, g_i + 1);
+        }
+        if (e < end and (bufGetU8(e, 0) == C_COMMA or bufGetU8(e, 0) == C_UNDER)) {
+            bufSetU64(w, 9, bufGetU8(e, 0));
+            p = e + 1;
+            if (p < end and bufGetU8(p, 0) != bufGetU8(e, 0) and (bufGetU8(p, 0) == C_COMMA or bufGetU8(p, 0) == C_UNDER)) {
+                return err(T_VALUEERR, "Cannot specify both ',' and '_'.");
             }
+        } else if (e == p) {
+            return err(T_VALUEERR, "Format specifier missing precision");
+        } else {
+            p = e;
         }
-        bufSetU64(w, 7, x + 1);
     }
     if (p < end) {
         bufSetU64(w, 8, char_at(p));
         p = p + char_len(p);
     }
     if (p < end) {
-        return err(T_VALUEERR, "Invalid format specifier '%s'", s);
+        return err(T_VALUEERR, "Invalid format specifier '%s' for object of type '%t'", s, v);
+    }
+    let c = scomma(w);
+    let t = if (stype(w) == 0 and text) {
+        C_s
+    } else {
+        stype(w)
+    };
+    let l = t | 32;
+    if (c != 0 and not (t == 0 or t == C_d or l == C_e or l == C_f or l == C_g or t == C_PERCENT or (c == C_UNDER and (t == C_b or t == C_o or l == C_x)))) {
+        return err(T_VALUEERR, "Cannot specify '%c' with '%s'.", c, show_type(t));
     }
     return w;
 }
@@ -1131,6 +1200,9 @@ pub func grouped_digits(w: uint64, each: uint64): uint64 {
     while (d > 1 and d - 1 + (d - 2) / each >= w) {
         d = d - 1;
     }
+    while (d + (d - 1) / each < w) {
+        d = d + 1;
+    }
     return d;
 }
 
@@ -1140,10 +1212,10 @@ pub func finish_number(w: uint64, neg: bool, pre: string, p: uint64, n: uint64, 
     let o = builder();
     let sgn = if (neg) {
         C_MINUS
-    } else if (bufGetU64(w, 2) == C_MINUS) {
+    } else if (ssign(w) == C_MINUS) {
         (0 as uint64)
     } else {
-        bufGetU64(w, 2)
+        ssign(w)
     };
     let c = scomma(w);
     let head = (if (sgn == 0) {
@@ -1217,16 +1289,56 @@ pub func upper_bytes(b: uint64): void {
 
 @overflowWrapping
 pub func fmt_float(x0: float, w: uint64): uint64 {
-    let x = if (stype(w) == C_PERCENT) {
+    let t = stype(w);
+    let x = if (t == C_PERCENT) {
         x0 * 100.0
     } else {
         x0
     };
-    let t = stype(w);
+    if (t != 0 and t != C_PERCENT and t != C_n and t != C_e and t != C_UE and t != C_f and t != C_UF and t != C_g and t != C_UG) {
+        return bad_type(t, "float");
+    }
     let b = builder();
-    let a = fabs(x);
+    put_float_as(b, x, w, false);
     var neg = fsign(x) == 1 and not is_nan(x);
+    if (neg and szero(w) and finite(x)) {
+        neg = has_nonzero(b);
+    }
+    let c = if (sfrac(w) != 0) {
+        group_fraction(b, sfrac(w))
+    } else {
+        b
+    };
+    var digs: uint64 = 0;
+    while (digs < by_n(c) and is_digit(bufGetU8(by_p(c), digs))) {
+        digs = digs + 1;
+    }
+    let r = finish_number(w, neg, "", by_p(c), by_n(c), digs, 3);
+    drop_builder(c);
+    return r;
+}
+
+@overflowWrapping
+pub func has_nonzero(b: uint64): bool {
+    for (var i: uint64 = 0; i < by_n(b); i = i + 1) {
+        let c = bufGetU8(by_p(b), i);
+        if (c >= C_1 and c <= C_9) {
+            return true;
+        }
+        if (c == C_e or c == C_UE) {
+            return false;
+        }
+    }
+    return false;
+}
+
+# The absolute value of x as the specification says; `bare`: a whole number without `.0`.
+@overflowWrapping
+pub func put_float_as(b: uint64, x: float, w: uint64, bare: bool): void {
+    let t = stype(w);
+    let a = fabs(x);
     let l = t | 32;
+    let p = sprec(w, 6);
     if (not finite(x)) {
         putl(b, if (is_nan(x)) {
             "nan"
@@ -1236,69 +1348,97 @@ pub func fmt_float(x0: float, w: uint64): uint64 {
         if (t == C_PERCENT) {
             putb(b, C_PERCENT);
         }
-    } else if (l == C_f) {
-        put_fixed(b, a, sprec(w, 6));
-        if (salt(w) and sprec(w, 6) == 0) {
+    } else if (l == C_f or t == C_PERCENT) {
+        put_fixed(b, a, p);
+        if (salt(w) and p == 0) {
             putb(b, C_DOT);
         }
+        if (t == C_PERCENT) {
+            putb(b, C_PERCENT);
+        }
     } else if (l == C_e) {
-        put_expo(b, a, sprec(w, 6), salt(w));
-    } else if (l == C_g or t == C_n) {
-        put_general(b, a, sprec(w, 6), salt(w));
-    } else if (t == C_PERCENT) {
-        put_fixed(b, a, sprec(w, 6));
-        putb(b, C_PERCENT);
-    } else if (t == 0) {
-        if (bufGetU64(w, 7) == 0) {
-            put_float(b, a);
-        } else {
-            # like g, but with at least one digit after the point and the exponent form one digit earlier
-            let p = if (sprec(w, 0) == 0) {
+        put_expo(b, a, p, salt(w));
+    } else if (t != 0 or (bare and bufGetU64(w, 7) != 0)) {
+        put_general(b, a, p, salt(w));
+    } else if (bufGetU64(w, 7) == 0) {
+        put_float(b, a);
+        if (salt(w) and find(by_p(b), by_n(b), sp(ascii_str(C_DOT)), 1) == MISSING) {
+            let k = find(by_p(b), by_n(b), sp(ascii_str(C_e)), 1);
+            if (k != MISSING) {
+                let tail = str_of(by_p(b) + k, by_n(b) - k);
+                bufSetU32(b, 1, k);
+                putb(b, C_DOT);
+                puts(b, tail);
+            }
+        }
+        if (bare and by_n(b) > 2 and bufGetU8(by_p(b), by_n(b) - 1) == C_0 and bufGetU8(by_p(b), by_n(b) - 2) == C_DOT) {
+            bufSetU32(b, 1, by_n(b) - (if (salt(w)) {
                 (1 as uint64)
             } else {
-                sprec(w, 0)
-            };
-            if (a == 0.0) {
-                putl(b, "0.0");
-            } else {
-                let ds = digits(a, 1, p);
-                let e = g_dexp;
-                drop_builder(ds);
-                if (e >= (p as int)) {
-                    put_expo_short(b, a, p);
+                (2 as uint64)
+            }));
+        }
+    } else {
+        # like g, but with at least one digit after the point and the exponent form one digit earlier
+        let q = if (p == 0) {
+            (1 as uint64)
+        } else {
+            p
+        };
+        if (a == 0.0) {
+            putl(b, "0.0");
+        } else {
+            let ds = digits(a, 1, q);
+            let e = g_dexp;
+            drop_builder(ds);
+            if (salt(w)) {
+                if (e >= (q as int)) {
+                    put_expo(b, a, q - 1, true);
                 } else {
-                    put_general(b, a, p, false);
-                    if (find(by_p(b), by_n(b), sp(ascii_str(C_DOT)), 1) == MISSING and find(by_p(b), by_n(b), sp(ascii_str(C_e)), 1) == MISSING) {
-                        putl(b, ".0");
-                    }
+                    put_general(b, a, q, true);
+                }
+            } else if (e >= (q as int)) {
+                put_expo_short(b, a, q);
+            } else {
+                put_general(b, a, q, false);
+                if (find(by_p(b), by_n(b), sp(ascii_str(C_DOT)), 1) == MISSING and find(by_p(b), by_n(b), sp(ascii_str(C_e)), 1) == MISSING) {
+                    putl(b, ".0");
                 }
             }
         }
-    } else {
-        return err(T_VALUEERR, "Unknown format code '%c' for object of type 'float'", t);
     }
     if (t == C_UF or t == C_UE or t == C_UG) {
         upper_bytes(b);
     }
-    if (neg and bufGetU64(w, 4) != 0) {
-        var zero = true;
-        for (var i: uint64 = 0; i < by_n(b); i = i + 1) {
-            let c = bufGetU8(by_p(b), i);
-            if (c >= C_1 and c <= C_9) {
-                zero = false;
-            }
-        }
-        if (zero) {
-            neg = false;
-        }
+}
+
+# The number in b with a separator after every three digits of its fraction.
+@overflowWrapping
+pub func group_fraction(b: uint64, c: uint64): uint64 {
+    let o = builder();
+    let p = by_p(b);
+    let n = by_n(b);
+    var i: uint64 = 0;
+    var k: uint64 = 0;
+    while (i < n and bufGetU8(p, i) != C_DOT) {
+        putb(o, bufGetU8(p, i));
+        i = i + 1;
     }
-    var digs: uint64 = 0;
-    while (digs < by_n(b) and is_digit(bufGetU8(by_p(b), digs))) {
-        digs = digs + 1;
+    if (i < n) {
+        putb(o, C_DOT);
+        i = i + 1;
     }
-    let r = finish_number(w, neg, "", by_p(b), by_n(b), digs, 3);
+    while (i < n and is_digit(bufGetU8(p, i))) {
+        if (k > 0 and k % 3 == 0) {
+            putb(o, c);
+        }
+        putb(o, bufGetU8(p, i));
+        i = i + 1;
+        k = k + 1;
+    }
+    put(o, p + i, n - i);
     drop_builder(b);
-    return r;
+    return o;
 }
 
 # d.ddde+dd with p significant digits, trailing zeros dropped.
@@ -1324,19 +1464,38 @@ pub func fmt_int(v: uint64, w: uint64): uint64 {
     let t = stype(w);
     let l = t | 32;
     if (l == C_e or l == C_f or l == C_g or t == C_PERCENT) {
-        return fmt_float(int_float(v), w);
+        let x = int_float(v);
+        if (is_inf(x)) {
+            return err(T_OVERFLOW, "int too large to convert to float");
+        }
+        return fmt_float(x, w);
+    }
+    if (t != 0 and t != C_b and t != C_c and t != C_d and t != C_o and t != C_x and t != C_UX and t != C_n) {
+        return bad_type(t, "int");
     }
     if (bufGetU64(w, 7) != 0) {
         return err(T_VALUEERR, "Precision not allowed in integer format specifier");
     }
+    if (szero(w)) {
+        return err(T_VALUEERR, "Negative zero coercion (z) not allowed in integer format specifier");
+    }
     if (t == C_c) {
-        if (not as_i64(v) or g_i > 0x10FFFF) {
+        if (ssign(w) != 0) {
+            return err(T_VALUEERR, "Sign not allowed with integer format specifier 'c'");
+        }
+        if (salt(w)) {
+            return err(T_VALUEERR, "Alternate form (#) not allowed with integer format specifier 'c'");
+        }
+        if (not as_i64(v)) {
+            return err(T_OVERFLOW, "Python int too large to convert to C long");
+        }
+        if (g_i > 0x10FFFF) {
             return err(T_OVERFLOW, "%%c arg not in range(0x110000)");
         }
         let o = builder();
         let s = str_char(g_i);
-        put_pad(o, sp(s), sn(s), swidth(w), sfill(w), if (salign(w) == 0) {
-            C_LT
+        put_pad(o, sp(s), sn(s), swidth(w), sfill(w), if (salign(w) == 0 or salign(w) == C_EQUALS) {
+            C_GT
         } else {
             salign(w)
         });
@@ -1360,11 +1519,6 @@ pub func fmt_int(v: uint64, w: uint64): uint64 {
     } else if (t == C_b) {
         base = 2;
         pre = "0b";
-    } else {
-        return err(T_VALUEERR, "Unknown format code '%c' for object of type 'int'", t);
-    }
-    if (scomma(w) == C_COMMA and base != 10) {
-        return err(T_VALUEERR, "Cannot specify ',' with '%c'.", t);
     }
     let b = builder();
     put_mag(b, v, base);
@@ -1380,6 +1534,28 @@ pub func fmt_int(v: uint64, w: uint64): uint64 {
     return r;
 }
 
+# One part of a complex number.
+@overflowWrapping
+pub func put_half(o: uint64, x: float, w: uint64): void {
+    let b = builder();
+    put_float_as(b, x, w, true);
+    var neg = fsign(x) == 1 and not is_nan(x);
+    if (neg and szero(w) and finite(x)) {
+        neg = has_nonzero(b);
+    }
+    let c = if (sfrac(w) != 0) {
+        group_fraction(b, sfrac(w))
+    } else {
+        b
+    };
+    var digs: uint64 = 0;
+    while (digs < by_n(c) and is_digit(bufGetU8(by_p(c), digs))) {
+        digs = digs + 1;
+    }
+    puts(o, finish_number(w, neg, "", by_p(c), by_n(c), digs, 3));
+    drop_builder(c);
+}
+
 @overflowWrapping
 pub func format_builtin(v: uint64, spec: uint64): uint64 {
     if (sn(spec) == 0) {
@@ -1388,33 +1564,43 @@ pub func format_builtin(v: uint64, spec: uint64): uint64 {
     let u = un(v);
     let i = as_int(u);
     if (is_f(u)) {
-        let w = parse_spec(spec);
+        let w = parse_spec(spec, v);
         if (w == 0) {
             return 0;
         }
         return fmt_float(flt(u), w);
     }
     if (i != 0) {
-        let w = parse_spec(spec);
+        let w = parse_spec(spec, v);
         if (w == 0) {
             return 0;
         }
         return fmt_int(i, w);
     }
     if (is_str(u)) {
-        let w = parse_spec(spec);
+        let w = parse_spec(spec, v);
         if (w == 0) {
             return 0;
         }
         let t = stype(w);
         let al = salign(w);
         if (t != C_s and t != 0) {
-            return err(T_VALUEERR, "Unknown format code '%c' for object of type 'str'", t);
+            return bad_type(t, "str");
         }
-        if (bufGetU64(w, 2) != C_MINUS) {
-            return err(T_VALUEERR, "Sign not allowed in string format specifier");
+        if (ssign(w) != 0) {
+            return if (ssign(w) == 32) {
+                err(T_VALUEERR, "Space not allowed in string format specifier")
+            } else {
+                err(T_VALUEERR, "Sign not allowed in string format specifier")
+            };
         }
-        if (al == C_EQUALS and sfill(w) != C_0) {
+        if (szero(w)) {
+            return err(T_VALUEERR, "Negative zero coercion (z) not allowed in string format specifier");
+        }
+        if (salt(w)) {
+            return err(T_VALUEERR, "Alternate form (#) not allowed in string format specifier");
+        }
+        if (al == C_EQUALS) {
             return err(T_VALUEERR, "'=' alignment not allowed in string format specifier");
         }
         let m = if (bufGetU64(w, 7) == 0) {
@@ -1434,25 +1620,38 @@ pub func format_builtin(v: uint64, spec: uint64): uint64 {
         return built(o);
     }
     if (kind(u) == K_COMPLEX) {
-        let w = parse_spec(spec);
+        let w = parse_spec(spec, v);
         if (w == 0) {
             return 0;
         }
+        let t = stype(w);
+        let l = t | 32;
+        let re = unbits(w1(u));
         let width = swidth(w);
+        if (t != 0 and t != C_n and l != C_e and l != C_f and l != C_g) {
+            return bad_type(t, "complex");
+        }
+        if (sfill(w) == C_0) {
+            return err(T_VALUEERR, "Zero padding is not allowed in complex format specifier");
+        }
+        if (salign(w) == C_EQUALS) {
+            return err(T_VALUEERR, "'=' alignment flag is not allowed in complex format specifier");
+        }
         bufSetU64(w, 5, 0);
-        let x = fmt_float(unbits(w1(u)), w);
-        if (x == 0) {
-            return 0;
-        }
-        bufSetU64(w, 2, C_PLUS);
-        let y = fmt_float(unbits(w2(u)), w);
-        if (y == 0) {
-            return 0;
-        }
         let b = builder();
-        puts(b, x);
-        puts(b, y);
+        let both = t != 0 or re != 0.0 or fsign(re) == 1;
+        if (t == 0 and both) {
+            putb(b, C_LPAREN);
+        }
+        if (both) {
+            put_half(b, re, w);
+            bufSetU64(w, 2, C_PLUS);
+        }
+        put_half(b, unbits(w2(u)), w);
         putb(b, C_j);
+        if (t == 0 and both) {
+            putb(b, C_RPAREN);
+        }
         let o = builder();
         put_pad(o, by_p(b), by_n(b), width, sfill(w), if (salign(w) == 0) {
             C_GT
@@ -1847,8 +2046,8 @@ pub func fmt_int_digits(v: uint64, w: uint64, p: uint64): uint64 {
     }
     if (int_neg(v)) {
         putb(b, C_MINUS);
-    } else if (bufGetU64(w, 2) != C_MINUS) {
-        putb(b, bufGetU64(w, 2));
+    } else if (ssign(w) != 0) {
+        putb(b, ssign(w));
     }
     if (salt(w) and base != 10) {
         putb(b, C_0);
@@ -1872,9 +2071,12 @@ pub func fmt_int_digits(v: uint64, w: uint64, p: uint64): uint64 {
     drop_builder(b);
     return built(o);
 }
+var g_raw: uint64 = 0; # while formatting bytes: the arguments as they were, for %r
 
 @overflowWrapping
 pub func percent(fs: uint64, arg: uint64): uint64 {
+    let raw = g_raw;
+    g_raw = 0;
     let tup = kind(arg) == K_TUPLE;
     let total = if (tup) {
         seq_n(arg)
@@ -2059,9 +2261,16 @@ pub func percent(fs: uint64, arg: uint64): uint64 {
             t
         });
         if (t == C_s or t == C_r or t == C_a or t == C_b) {
-            let x = convert(v, if (t == C_r) {
+            if (raw != 0 and key == 0 and (t == C_r or t == C_a)) {
+                v = if (kind(raw) == K_TUPLE) {
+                    seq_at(raw, used - 1)
+                } else {
+                    raw
+                };
+            }
+            let x = convert(v, if (t == C_r and raw == 0) {
                 (2 as uint64)
-            } else if (t == C_a) {
+            } else if (t == C_a or t == C_r) {
                 (3 as uint64)
             } else {
                 (1 as uint64)
@@ -2327,6 +2536,7 @@ pub func bytes_percent(f: uint64, arg: uint64): uint64 {
             x
         });
     }
+    g_raw = arg;
     let r = percent(bytes_up(f), if (kind(arg) == K_TUPLE) {
         t
     } else {
@@ -2712,7 +2922,7 @@ pub func decode(a: uint64, n: uint64, kw: uint64): uint64 {
         return built(o);
     }
     let w = c >> 3;
-    var big = (c & 15) == 2;
+    var big = (c & 15) == 2; # the byte order is part of the name in errors
     if ((c & 15) == 0 and m >= w) {
         if (getw(p, 0, w, false) == 0xFEFF) {
             i = w;
@@ -2721,6 +2931,11 @@ pub func decode(a: uint64, n: uint64, kw: uint64): uint64 {
             big = true;
         }
     }
+    c = (w << 3) + (if (big) {
+        (2 as uint64)
+    } else {
+        (1 as uint64)
+    });
     while (i + w <= m) {
         var u = getw(p, i, w, big);
         var k = w;

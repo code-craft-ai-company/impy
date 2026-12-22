@@ -364,6 +364,21 @@ pub func final_sigma(p: uint64, n: uint64, i: uint64): bool {
     return true;
 }
 
+# The lower case of the character at offset i.
+@overflowWrapping
+pub func put_lower(o: uint64, s: uint64, i: uint64): void {
+    let c = char_at(sp(s) + i);
+    if (c == 0x3A3) {
+        putc(o, if (final_sigma(sp(s), sn(s), i)) {
+            0x3C2u64
+        } else {
+            0x3C3u64
+        });
+    } else {
+        put_case(o, TO_LOWER, c);
+    }
+}
+
 @overflowWrapping
 pub func str_title(s: uint64): uint64 {
     let o = builder();
@@ -373,11 +388,11 @@ pub func str_title(s: uint64): uint64 {
     var inside = false;
     while (i < n) {
         let c = char_at(p + i);
-        put_case(o, if (inside) {
-            TO_LOWER
+        if (inside) {
+            put_lower(o, s, i);
         } else {
-            TO_TITLE
-        }, c);
+            put_case(o, TO_TITLE, c);
+        }
         inside = ucased(c);
         i = i + char_len(p + i);
     }

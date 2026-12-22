@@ -9,7 +9,7 @@ from dict import (FAILED, MISSING, d_copy, d_del, d_free, d_get, d_init, d_key, 
 from types import (GEN_DONE, INFO_GETATTR, INFO_SETATTR, INFO_SIMPLE, c_bases, c_builtin, c_kind, c_meta, c_mro, c_name, c_qualname, classes_changed, code_at, code_flags, code_npos, err, err1, err2, err_str, exc_is, f_annotate, f_closure, f_code, f_defaults, f_kwdefaults, f_module, f_name, f_qualname, g_reprs, g_ver, gen_func, i_cls, i_d, i_payload, is_class, is_exc, is_inst, is_native, is_sub, key_err, lookup, lookup_user, m_file, m_name, m_slots, plural, say, seq_has, tname, type_of, un, user_dunder, vinst);
 from big import (as_i64, as_int, big_i64, g_i, g_quot, g_rem, int_add, int_bitop, int_bits, int_cmp, int_divmod, int_float, int_mul, int_neg, int_negate, int_of_float, int_pow, int_ratio, int_shl, int_shr, int_sub, put_int, vint);
 from unicode import (U_HIDDEN, uis);
-from num import (copysign, f2i, fabs, fatan2, fcos, fexp, fhypot, finite, flog, fnear, fneg, fpow, fsign, fsin, g_f, is_inf, is_nan, is_whole, put_float, py_fmod);
+from num import (copysign, f2i, fabs, fatan2, fcos, fexp, ffloor, fhypot, finite, flog, fmod, fneg, fpow, fsign, fsin, g_f, is_inf, is_nan, is_whole, put_float, py_fmod);
 
 # ---------------------------------------------------------------- calling from builtins
 # Builtins hold values the collector cannot see, so collection waits until the call returns.
@@ -2943,16 +2943,20 @@ pub func num_op(op: uint64, a: uint64, b: uint64): uint64 {
             if (op == 4) {
                 return vf(x / y);
             }
-            let m = py_fmod(x, y);
             if (op == 5) {
-                return vf(m);
+                return vf(py_fmod(x, y));
             }
-            if (is_nan(m)) {
-                return VNAN;
+            let m = fmod(x, y);
+            var d = (x - m) / y;
+            if (m != 0.0 and (m < 0.0) != (y < 0.0)) {
+                d = d - 1.0;
             }
-            let q = fnear((x - m) / y);
-            return vf(if (q == 0.0) {
-                copysign(0.0, x / y)
+            if (d == 0.0) {
+                return vf(copysign(0.0, x / y));
+            }
+            let q = ffloor(d);
+            return vf(if (d - q > 0.5) {
+                q + 1.0
             } else {
                 q
             });
@@ -2966,6 +2970,9 @@ pub func num_op(op: uint64, a: uint64, b: uint64): uint64 {
         if (x < 0.0 and finite(x) and finite(y) and not is_whole(y)) {
             let r = fpow(0.0 - x, y);
             let t = 3.141592653589793 * y;
+            if (is_inf(r)) {
+                return err1(T_OVERFLOW, "complex exponentiation");
+            }
             return vcomplex(r * fcos(t), r * fsin(t));
         }
         let r = fpow(x, y);

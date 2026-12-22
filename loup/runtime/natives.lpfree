@@ -3634,8 +3634,8 @@ pub func math1(v: uint64, f: fn(float): float): uint64 {
     let x = g_f;
     let r = f(x);
     if (is_nan(r) and not is_nan(x)) {
-        return if (is_inf(x) and x > 0.0) {
-            err(T_VALUEERR, "expected a finite input, got inf")
+        return if (is_inf(x)) {
+            err(T_VALUEERR, "expected a finite input, got %s", float_text(x))
         } else {
             err(T_VALUEERR, "math domain error")
         };
@@ -3718,11 +3718,25 @@ pub func n_rt_asinh(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_rt_acosh(a: uint64, n: uint64, kw: uint64): uint64 {
+    let t92 = real_arg(bufGetU64(a, 0));
+    if (t92 == 0) {
+        return 0;
+    }
+    if (g_f < 1.0) {
+        return err(T_VALUEERR, "expected argument value not less than 1, got %s", float_text(g_f));
+    }
     return math1(bufGetU64(a, 0), facosh);
 }
 
 @overflowWrapping
 pub func n_rt_atanh(a: uint64, n: uint64, kw: uint64): uint64 {
+    let t93 = real_arg(bufGetU64(a, 0));
+    if (t93 == 0) {
+        return 0;
+    }
+    if (fabs(g_f) >= 1.0) {
+        return err(T_VALUEERR, "expected a number between -1 and 1, got %s", float_text(g_f));
+    }
     return math1(bufGetU64(a, 0), fatanh);
 }
 
@@ -3738,13 +3752,20 @@ pub func n_rt_expm1(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_rt_log1p(a: uint64, n: uint64, kw: uint64): uint64 {
+    let t94 = real_arg(bufGetU64(a, 0));
+    if (t94 == 0) {
+        return 0;
+    }
+    if (g_f <= 0.0 - 1.0) {
+        return err(T_VALUEERR, "expected argument value > -1, got %s", float_text(g_f));
+    }
     return math1(bufGetU64(a, 0), flog1p);
 }
 
 @overflowWrapping
 pub func n_rt_sqrt(a: uint64, n: uint64, kw: uint64): uint64 {
-    let t92 = real_arg(bufGetU64(a, 0));
-    if (t92 == 0) {
+    let t95 = real_arg(bufGetU64(a, 0));
+    if (t95 == 0) {
         return 0;
     }
     if (g_f < 0.0) {
@@ -3765,13 +3786,13 @@ pub func n_rt_fabs(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func math2(a: uint64, f: fn(float, float): float): uint64 {
-    let t93 = real_arg(bufGetU64(a, 0));
-    if (t93 == 0) {
+    let t96 = real_arg(bufGetU64(a, 0));
+    if (t96 == 0) {
         return 0;
     }
     let x = g_f;
-    let t94 = real_arg(bufGetU64(a, 1));
-    if (t94 == 0) {
+    let t97 = real_arg(bufGetU64(a, 1));
+    if (t97 == 0) {
         return 0;
     }
     return vf(f(x, g_f));
@@ -3789,13 +3810,13 @@ pub func n_rt_copysign(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_rt_fmod(a: uint64, n: uint64, kw: uint64): uint64 {
-    let t95 = real_arg(bufGetU64(a, 0));
-    if (t95 == 0) {
+    let t98 = real_arg(bufGetU64(a, 0));
+    if (t98 == 0) {
         return 0;
     }
     let x = g_f;
-    let t96 = real_arg(bufGetU64(a, 1));
-    if (t96 == 0) {
+    let t99 = real_arg(bufGetU64(a, 1));
+    if (t99 == 0) {
         return 0;
     }
     if (g_f == 0.0 or (is_inf(x) and not is_nan(g_f))) {
@@ -3834,12 +3855,12 @@ pub func logarithm(v: uint64, f: fn(float): float): uint64 {
             return 1;
         }
     }
-    let t97 = real_arg(v);
-    if (t97 == 0) {
+    let t100 = real_arg(v);
+    if (t100 == 0) {
         return 0;
     }
     if (g_f <= 0.0) {
-        return err(T_VALUEERR, bad);
+        return err(T_VALUEERR, "expected a positive input, got %s", float_text(g_f));
     }
     g_f = f(g_f);
     return 1;
@@ -3847,16 +3868,16 @@ pub func logarithm(v: uint64, f: fn(float): float): uint64 {
 
 @overflowWrapping
 pub func n_rt_log(a: uint64, n: uint64, kw: uint64): uint64 {
-    let t98 = logarithm(bufGetU64(a, 0), flog);
-    if (t98 == 0) {
+    let t101 = logarithm(bufGetU64(a, 0), flog);
+    if (t101 == 0) {
         return 0;
     }
     let x = g_f;
     if (n == 1) {
         return vf(x);
     }
-    let t99 = logarithm(bufGetU64(a, 1), flog);
-    if (t99 == 0) {
+    let t102 = logarithm(bufGetU64(a, 1), flog);
+    if (t102 == 0) {
         return 0;
     }
     if (g_f == 0.0) {
@@ -3867,8 +3888,8 @@ pub func n_rt_log(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_rt_log2(a: uint64, n: uint64, kw: uint64): uint64 {
-    let t100 = logarithm(bufGetU64(a, 0), flog2);
-    if (t100 == 0) {
+    let t103 = logarithm(bufGetU64(a, 0), flog2);
+    if (t103 == 0) {
         return 0;
     }
     return vf(g_f);
@@ -3876,8 +3897,8 @@ pub func n_rt_log2(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_rt_log10(a: uint64, n: uint64, kw: uint64): uint64 {
-    let t101 = logarithm(bufGetU64(a, 0), flog10);
-    if (t101 == 0) {
+    let t104 = logarithm(bufGetU64(a, 0), flog10);
+    if (t104 == 0) {
         return 0;
     }
     return vf(g_f);
@@ -3896,8 +3917,8 @@ pub func whole(v: uint64, name: uint64, f: fn(float): float): uint64 {
     if (i != 0) {
         return i;
     }
-    let t102 = real_arg(v);
-    if (t102 == 0) {
+    let t105 = real_arg(v);
+    if (t105 == 0) {
         return 0;
     }
     return to_int(vf(f(g_f)));
@@ -3920,8 +3941,8 @@ pub func n_rt_trunc(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_rt_isnan(a: uint64, n: uint64, kw: uint64): uint64 {
-    let t103 = real_arg(bufGetU64(a, 0));
-    if (t103 == 0) {
+    let t106 = real_arg(bufGetU64(a, 0));
+    if (t106 == 0) {
         return 0;
     }
     return vb(is_nan(g_f));
@@ -3929,8 +3950,8 @@ pub func n_rt_isnan(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_rt_isinf(a: uint64, n: uint64, kw: uint64): uint64 {
-    let t104 = real_arg(bufGetU64(a, 0));
-    if (t104 == 0) {
+    let t107 = real_arg(bufGetU64(a, 0));
+    if (t107 == 0) {
         return 0;
     }
     return vb(is_inf(g_f));
@@ -3938,8 +3959,8 @@ pub func n_rt_isinf(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_rt_isfinite(a: uint64, n: uint64, kw: uint64): uint64 {
-    let t105 = real_arg(bufGetU64(a, 0));
-    if (t105 == 0) {
+    let t108 = real_arg(bufGetU64(a, 0));
+    if (t108 == 0) {
         return 0;
     }
     return vb(finite(g_f));
@@ -3981,8 +4002,8 @@ pub func index_big(v: uint64): uint64 {
 
 @overflowWrapping
 pub func n_rt_frexp(a: uint64, n: uint64, kw: uint64): uint64 {
-    let t106 = real_arg(bufGetU64(a, 0));
-    if (t106 == 0) {
+    let t109 = real_arg(bufGetU64(a, 0));
+    if (t109 == 0) {
         return 0;
     }
     let x = g_f;
@@ -4019,8 +4040,8 @@ pub func n_rt_gcd2(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_rt_float_bits(a: uint64, n: uint64, kw: uint64): uint64 {
-    let t107 = real_arg(bufGetU64(a, 0));
-    if (t107 == 0) {
+    let t110 = real_arg(bufGetU64(a, 0));
+    if (t110 == 0) {
         return 0;
     }
     return vu64(bits(g_f), 0);

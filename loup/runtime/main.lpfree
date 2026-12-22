@@ -944,8 +944,8 @@ pub func rt_tuple(a32: uint32, n32: uint32): uint64 {
 pub func set_from(a: uint64, n: uint64): uint64 {
     let s = vset(0);
     for (var i: uint64 = 0; i < n; i = i + 1) {
-        let t108 = set_add(s, bufGetU64(a, i));
-        if (t108 > 1) {
+        let t111 = set_add(s, bufGetU64(a, i));
+        if (t111 > 1) {
             return 0;
         }
     }
@@ -967,8 +967,8 @@ pub func rt_dict(a32: uint32, n32: uint32): uint64 {
     let n = n32 as uint64;
     let d = vdict(0);
     for (var i: uint64 = 0; i < n; i = i + 1) {
-        let t109 = dict_set(d, bufGetU64(a, i * 2), bufGetU64(a, i * 2 + 1));
-        if (t109 > 1) {
+        let t112 = dict_set(d, bufGetU64(a, i * 2), bufGetU64(a, i * 2 + 1));
+        if (t112 > 1) {
             return 0;
         }
     }
@@ -1048,8 +1048,8 @@ pub func rt_dict_update(d: uint64, m: uint64, mode32: uint32): uint64 {
     let x = vdict(0);
     let t = x + 8;
     bufSetU64(addressOf(g_box), 1, m);
-    let t110 = dict_update(t, addressOf(g_box) + 8, 1, 0);
-    if (t110 > 1) {
+    let t113 = dict_update(t, addressOf(g_box) + 8, 1, 0);
+    if (t113 > 1) {
         return 0;
     }
     for (var i: uint64 = 0; i < d_n(t); i = i + 1) {
@@ -1066,8 +1066,8 @@ pub func rt_dict_update(d: uint64, m: uint64, mode32: uint32): uint64 {
                 return err(T_TYPEERR, "got multiple values for keyword argument '%s'", un(k));
             }
         }
-        let t111 = d_set(d + 8, k, d_val(t, i));
-        if (t111 > 1) {
+        let t114 = d_set(d + 8, k, d_val(t, i));
+        if (t114 > 1) {
             return 0;
         }
     }
@@ -1651,8 +1651,8 @@ pub func rt_import_star(m: uint64, into: uint64): uint64 {
         if (v == 0) {
             return 0;
         }
-        let t112 = setattr(into, intern(k), v);
-        if (t112 > 1) {
+        let t115 = setattr(into, intern(k), v);
+        if (t115 > 1) {
             return 0;
         }
     }
@@ -1787,8 +1787,8 @@ pub func rt_match_rest(v: uint64, keys32: uint32, n32: uint32): uint64 {
     let n = n32 as uint64;
     let d = vdict(0);
     bufSetU64(addressOf(g_box), 1, v);
-    let t113 = dict_update(d + 8, addressOf(g_box) + 8, 1, 0);
-    if (t113 > 1) {
+    let t116 = dict_update(d + 8, addressOf(g_box) + 8, 1, 0);
+    if (t116 > 1) {
         return 0;
     }
     for (var i: uint64 = 0; i < n; i = i + 1) {
