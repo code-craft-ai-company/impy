@@ -1,0 +1,1892 @@
+@mode(freestanding)
+# The runtime of compiled Python programs: what the compiled code calls (the `rt_*` exports), start-up, the
+# table of constants, the main program, and how an exception that nobody caught is printed.
+#
+# Conventions of the exports: a value of 0 means an exception is pending (`rt_pending`) or, where that can
+# happen, that there is nothing; tests answer 1, 0 or, for an exception, -1.
+
+from mem import (copyb, copyw, g_box, g_nalloc, malloc, mem_init, mfree, mrealloc, si, sys, unbits);
+from hooks import (h_astep, h_bytes_like, h_bytes_percent, h_call, h_call_native, h_construct, h_eq, h_fneg, h_force_lazy, h_format_exc, h_gen_send, h_hash, h_percent, h_repr, h_sort_list, h_to_int);
+from names import (C_DOT, C_LT, C_UNDER, S_ForwardRef, S__0mapping, S__0sequence, S__0tb, S___all__, S___builtins__, S___cause__, S___contains__, S___context__, S___delitem__, S___dict__, S___doc__, S___file__, S___getitem__, S___hash__, S___init_subclass__, S___iter__, S___len__, S___main__, S___match_args__, S___module__, S___name__, S___notes__, S___package__, S___setitem__, S___spec__, S___suppress_context__, S__empty, S_builtins, S_code, S_exceptions, S_exit, S_from_bytes, S_fromhex, S_fromkeys, S_keys, S_maketrans);
+from value import (ELLIPSIS, FALSE, K_AGVAL, K_BOUND, K_CELL, K_CLASS, K_CLASSM, K_FUNC, K_INST, K_LAZY, K_LIST, K_MODULE, K_NATIVE, K_RANGE, K_SLICE, K_STATICM, K_SUPER, K_TUPLE, NONE, NOTIMPL, TAG, TRUE, T_ALIAS, T_ARITH, T_ASYNCGEN, T_BASEEXC, T_BASEEXCGROUP, T_BUILTINFN, T_BYTEARRAY, T_BYTES, T_CELL, T_CODET, T_COMPLEX, T_COROUTINE, T_COROWRAP, T_DICT, T_DITEMS, T_DKEYS, T_DVALUES, T_ELLIPSIST, T_EXC, T_EXCGROUP, T_FLOAT, T_FROZENDICT, T_FROZENSET, T_FUNCTION, T_GENERATOR, T_IMPORTERR, T_INT, T_ITERATOR, T_KBINT, T_KEYERR, T_LIST, T_LOOKUPERR, T_MAPT, T_METHOD, T_MODULE, T_NAMEERR, T_NONETYPE, T_NOTIMPLT, T_OBJECT, T_OSERR, T_RANGE, T_REVT, T_RUNTIMEERR, T_SET, T_STOPASYNC, T_STR, T_SYNTAXERR, T_SYSEXIT, T_TUPLE, T_TYPE, T_TYPEERR, T_UNBOUNDERR, T_UNICODEERR, T_UNION, T_VALUEERR, T_WARNING, a32, builder, built, by_free, by_n, by_p, bytes_of, cell1, cell2, cell3, cls, ends, flags, g_argv, g_exc, g_handled, g_nogc, g_sent, g_sp, g_stack, g_stack_end, g_stopval, g_types, init_names, int_of, intern, intern_at, intern_lit, is_i, is_seq, is_str, kind, known, list_add, list_of, lit, names_grow, push, put, putb, putl, puts, putu, schars, seq_at, seq_n, seq_p, set_flags, sn, sp, starts, str_eq, str_of, str_room, tuple1, tuple2, tuple_of, vcomplex, vlist, vtuple, w1);
+from dict import (d_copy, d_del, d_get, d_key, d_keys, d_len, d_n, d_name, d_put, d_quick, d_set, d_val, is_dict, vdict, vset);
+from types import (INFO_GETATTR, INFO_SETATTR, c_bases, c_kind, c_mro, c_name, c_qualname, code_at, err, err2, exc_is, f_closure, g_builtins, g_codes, g_mcache, g_modules, g_ncodes, g_reprs, g_ver, i_cls, i_d, is_a, is_class, is_exc, is_inst, is_sub, lookup, m_file, m_name, seq_has, type_of, un, vclass, vfunc, vmodule);
+from big import (as_i64, g_i);
+from num import (fneg, g_from, g_len, trim);
+from host import (eprint, exit_with, g_out, import_names, lossy, read_file);
+from gc import (collect, g_nstatics, g_sources, g_statics, g_threshold);
+from ops import (args_room, bind, binop, cmp, cv0, cv1, cv2, dict_set, eq, getattr, getattr_opt, getitem, hash, info, info_slots, iter, len, mod_dict, next, or_else, repr, set_add, setattr, setitem, to_list, to_seq, to_str, truth, unary);
+from text import (bytes_like, bytes_percent, convert, format, percent);
+from call import (astep, awaitable, build_class, call, call_func, force_lazy, g_budget, g_reclimit, g_yfdone, g_ystate, gen_send, import_from, import_module, named, super_new, yf_step);
+from construct import (construct, dict_update, eg_split, isinstance, parse_int, sort_list, to_int);
+from natives import (call_native, def_natives, g_rtmod, set_fill);
+
+@overflowWrapping
+pub func word(x: uint64): uint32 {
+    return (x & 0xFFFF_FFFF) as uint32;
+}
+
+# A test's answer: 0, 1, or 2 for an exception.
+@overflowWrapping
+pub func tri(r: uint64): uint32 {
+    return if (r > 1) {
+        0xFFFF_FFFF as uint32
+    } else {
+        word(r)
+    };
+}
+
+@overflowWrapping
+pub func unit(r: uint64): uint64 {
+    return if (r > 1) {
+        (0 as uint64)
+    } else {
+        NONE
+    };
+}
+
+# ---------------------------------------------------------------- start-up
+var g_deft: uint64 = 0;
+
+@overflowWrapping
+pub func def_type(name: string, base: uint64): void {
+    let id = g_deft;
+    let s = intern_lit(name);
+    g_deft = id + 1;
+    var bases = vtuple(0);
+    var mro = vtuple(1);
+    if (id > 0) {
+        let b = cls(base);
+        bases = tuple1(b);
+        let m = c_mro(b);
+        mro = vtuple(1 + seq_n(m));
+        copyw(seq_p(mro) + 8, seq_p(m), seq_n(m));
+    }
+    let c = vclass(if (id >= T_BASEEXC) {
+        T_BASEEXC
+    } else {
+        id
+    }, s, s, 0, bases, mro);
+    bufSetU64(seq_p(mro), 0, c);
+    set_flags(c, 1);
+    g_types[si(id)] = c;
+}
+
+@overflowWrapping
+pub func def_types(): void {
+    def_type("object", 0);
+    def_type("type", 0);
+    def_type("int", 0);
+    def_type("bool", T_INT);
+    def_type("float", 0);
+    def_type("complex", 0);
+    def_type("str", 0);
+    def_type("bytes", 0);
+    def_type("bytearray", 0);
+    def_type("list", 0);
+    def_type("tuple", 0);
+    def_type("dict", 0);
+    def_type("frozendict", 0);
+    def_type("set", 0);
+    def_type("frozenset", 0);
+    def_type("range", 0);
+    def_type("slice", 0);
+    def_type("function", 0);
+    def_type("builtin_function_or_method", 0);
+    def_type("method", 0);
+    def_type("module", 0);
+    def_type("generator", 0);
+    def_type("coroutine", 0);
+    def_type("async_generator", 0);
+    def_type("coroutine_wrapper", 0);
+    def_type("NoneType", 0);
+    def_type("ellipsis", 0);
+    def_type("NotImplementedType", 0);
+    def_type("property", 0);
+    def_type("staticmethod", 0);
+    def_type("classmethod", 0);
+    def_type("super", 0);
+    def_type("cell", 0);
+    def_type("iterator", 0);
+    def_type("map", 0);
+    def_type("filter", 0);
+    def_type("zip", 0);
+    def_type("enumerate", 0);
+    def_type("reversed", 0);
+    def_type("dict_keys", 0);
+    def_type("dict_values", 0);
+    def_type("dict_items", 0);
+    def_type("lazy_import", 0);
+    def_type("GenericAlias", 0);
+    def_type("Union", 0);
+    def_type("traceback", 0);
+    def_type("frame", 0);
+    def_type("code", 0);
+    def_type("BaseException", 0);
+    def_type("Exception", T_BASEEXC);
+    def_type("GeneratorExit", T_BASEEXC);
+    def_type("SystemExit", T_BASEEXC);
+    def_type("KeyboardInterrupt", T_BASEEXC);
+    def_type("ArithmeticError", T_EXC);
+    def_type("ZeroDivisionError", T_ARITH);
+    def_type("OverflowError", T_ARITH);
+    def_type("FloatingPointError", T_ARITH);
+    def_type("AssertionError", T_EXC);
+    def_type("AttributeError", T_EXC);
+    def_type("BufferError", T_EXC);
+    def_type("EOFError", T_EXC);
+    def_type("ImportError", T_EXC);
+    def_type("ModuleNotFoundError", T_IMPORTERR);
+    def_type("LookupError", T_EXC);
+    def_type("IndexError", T_LOOKUPERR);
+    def_type("KeyError", T_LOOKUPERR);
+    def_type("MemoryError", T_EXC);
+    def_type("NameError", T_EXC);
+    def_type("UnboundLocalError", T_NAMEERR);
+    def_type("OSError", T_EXC);
+    def_type("FileNotFoundError", T_OSERR);
+    def_type("FileExistsError", T_OSERR);
+    def_type("PermissionError", T_OSERR);
+    def_type("TimeoutError", T_OSERR);
+    def_type("IsADirectoryError", T_OSERR);
+    def_type("NotADirectoryError", T_OSERR);
+    def_type("ConnectionError", T_OSERR);
+    def_type("ReferenceError", T_EXC);
+    def_type("RuntimeError", T_EXC);
+    def_type("NotImplementedError", T_RUNTIMEERR);
+    def_type("RecursionError", T_RUNTIMEERR);
+    def_type("StopIteration", T_EXC);
+    def_type("StopAsyncIteration", T_EXC);
+    def_type("SyntaxError", T_EXC);
+    def_type("IndentationError", T_SYNTAXERR);
+    def_type("SystemError", T_EXC);
+    def_type("TypeError", T_EXC);
+    def_type("ValueError", T_EXC);
+    def_type("UnicodeError", T_VALUEERR);
+    def_type("UnicodeDecodeError", T_UNICODEERR);
+    def_type("UnicodeEncodeError", T_UNICODEERR);
+    def_type("Warning", T_EXC);
+    def_type("UserWarning", T_WARNING);
+    def_type("DeprecationWarning", T_WARNING);
+    def_type("RuntimeWarning", T_WARNING);
+    def_type("SyntaxWarning", T_WARNING);
+    def_type("FutureWarning", T_WARNING);
+    def_type("BaseExceptionGroup", T_BASEEXC);
+    def_type("ExceptionGroup", T_EXC);
+}
+
+@overflowWrapping
+pub func wrap_native(t: uint64, name: uint64, k: uint64): void {
+    let f = d_name(cls(t) + 8, name);
+    if (f == 0) {
+        return;
+    }
+    if (k == K_CLASSM) {
+        set_flags(f, flags(f) & 2);
+    }
+    d_put(cls(t) + 8, name, cell1(k, f));
+}
+
+# Give the types in `ids` (bits of type numbers) object's method `name`, which works on all of them.
+@overflowWrapping
+pub func share_method(name: uint64, skip: uint64, iterators: bool): void {
+    let f = d_del(cls(T_OBJECT) + 8, name);
+    set_flags(f, 3);
+    for (var t = T_STR; t <= T_DITEMS; t = t + 1) {
+        let seq = (t >= T_STR and t <= T_RANGE) or t >= T_DKEYS;
+        let it = t == T_ITERATOR or t == T_COROWRAP or (t >= T_MAPT and t <= T_REVT);
+        if ((seq and ((skip >> t) & 1) == 0) or (it and iterators)) {
+            d_put(cls(t) + 8, name, f);
+        }
+    }
+}
+
+@overflowWrapping
+pub func one(t: uint64): uint64 {
+    return (1 as uint64) << t;
+}
+
+@overflowWrapping
+pub func init_types(): void {
+    def_types();
+    let g = cls(T_EXCGROUP);
+    let m = c_mro(g);
+    let b = cls(T_BASEEXCGROUP);
+    bufSetU64(g, 7, tuple2(b, seq_at(c_bases(g), 0)));
+    let r = vtuple(seq_n(m) + 1);
+    let p = seq_p(r);
+    bufSetU64(p, 0, g);
+    bufSetU64(p, 1, b);
+    copyw(p + 16, seq_p(m) + 8, seq_n(m) - 1);
+    bufSetU64(g, 8, r);
+    for (var i: uint64 = 0; i < g_deft; i = i + 1) {
+        bufSetU64(cls(i), 6, cls(T_TYPE));
+    }
+}
+
+@overflowWrapping
+pub func init_methods(): void {
+    def_natives();
+    wrap_native(T_DICT, S_fromkeys, K_CLASSM);
+    wrap_native(T_FROZENDICT, S_fromkeys, K_CLASSM);
+    wrap_native(T_INT, S_from_bytes, K_CLASSM);
+    wrap_native(T_BYTES, S_fromhex, K_CLASSM);
+    wrap_native(T_BYTEARRAY, S_fromhex, K_CLASSM);
+    wrap_native(T_FLOAT, S_fromhex, K_CLASSM);
+    wrap_native(T_OBJECT, S___init_subclass__, K_CLASSM);
+    unmethod(T_STR);
+    unmethod(T_BYTES);
+    unmethod(T_BYTEARRAY);
+    let sets = one(T_SET) | one(T_FROZENSET) | one(T_DKEYS) | one(T_DVALUES) | one(T_DITEMS);
+    let fixed = sets | one(T_STR) | one(T_BYTES) | one(T_TUPLE) | one(T_FROZENDICT) | one(T_RANGE);
+    share_method(S___len__, 0, false);
+    share_method(S___contains__, 0, false);
+    share_method(S___iter__, 0, true);
+    share_method(S___getitem__, sets, false);
+    share_method(S___setitem__, fixed, false);
+    share_method(S___delitem__, fixed, false);
+    d_put(cls(T_LIST) + 8, S___hash__, NONE);
+    d_put(cls(T_DICT) + 8, S___hash__, NONE);
+    d_put(cls(T_SET) + 8, S___hash__, NONE);
+    d_put(cls(T_BYTEARRAY) + 8, S___hash__, NONE);
+}
+
+# `maketrans` is static: it has no `self` to count.
+@overflowWrapping
+pub func unmethod(t: uint64): void {
+    let f = d_name(cls(t) + 8, S_maketrans);
+    set_flags(f, 0);
+    d_put(cls(t) + 8, S_maketrans, cell1(K_STATICM, f));
+}
+
+@overflowWrapping
+pub func new_module(name: uint64, d: uint64): void {
+    let m = vmodule(name, NONE, vdict(0), 0, 2, 0);
+    d_copy(m + 8, d + 8);
+    d_put(g_modules + 8, name, m);
+}
+
+@overflowWrapping
+pub func rt_type(name: string, id: uint64): void {
+    d_put(g_rtmod + 8, intern_lit(name), cls(id));
+}
+
+@overflowWrapping
+pub func builtin_as(name: string, v: uint64): void {
+    d_put(g_builtins + 8, intern_lit(name), v);
+}
+
+# Start: the program's globals are nslots values at sbase.
+@cexport
+@overflowWrapping
+pub func rt_init(sbase32: uint32, nslots32: uint32): void {
+    let sbase = sbase32 as uint64;
+    let nslots = nslots32 as uint64;
+    init_hooks();
+    import_names();
+    mem_init();
+    g_statics = sbase;
+    g_nstatics = nslots;
+    g_stack = sys((1 as uint64) << 22);
+    g_sp = g_stack;
+    g_stack_end = g_stack + ((1 as uint64) << 22) - 32768;
+    g_mcache = sys(2048 * 16);
+    names_grow(4096);
+    init_names();
+    g_stopval = NONE;
+    g_argv = NONE;
+    g_ystate = 0 - 1;
+    g_reclimit = 1000;
+    g_ver = 1;
+    g_threshold = 100000;
+    g_budget = 0x7FFF_FFFF_FFFF_FFFF;
+    g_out = builder();
+    g_reprs = vlist(0);
+    g_modules = vdict(0);
+    g_builtins = vdict(0);
+    g_rtmod = vdict(0);
+    g_sources = vdict(0);
+    init_types();
+    init_methods();
+    for (var i: uint64 = 0; i < g_deft; i = i + 1) {
+        if (not ((i >= T_FUNCTION and i <= T_ELLIPSIST) or i == T_NOTIMPLT or i == T_CELL or i == T_ITERATOR or (i >= T_DKEYS and i <= T_CODET))) {
+            d_put(g_builtins + 8, c_name(cls(i)), cls(i));
+        }
+    }
+    builtin_as("NotImplemented", NOTIMPL);
+    builtin_as("Ellipsis", ELLIPSIS);
+    builtin_as("__debug__", TRUE);
+    builtin_as("quit", d_name(g_builtins + 8, S_exit));
+    builtin_as("EnvironmentError", cls(T_OSERR));
+    builtin_as("IOError", cls(T_OSERR));
+    rt_type("function", T_FUNCTION);
+    rt_type("method", T_METHOD);
+    rt_type("builtin", T_BUILTINFN);
+    rt_type("module", T_MODULE);
+    rt_type("generator", T_GENERATOR);
+    rt_type("coroutine", T_COROUTINE);
+    rt_type("async_generator", T_ASYNCGEN);
+    rt_type("NoneType", T_NONETYPE);
+    rt_type("ellipsis", T_ELLIPSIST);
+    rt_type("notimpl", T_NOTIMPLT);
+    rt_type("cell", T_CELL);
+    rt_type("GenericAlias", T_ALIAS);
+    rt_type("Union", T_UNION);
+    rt_type("dict_keys", T_DKEYS);
+    rt_type("dict_values", T_DVALUES);
+    rt_type("dict_items", T_DITEMS);
+    rt_type("iterator", T_ITERATOR);
+    new_module(intern_lit("_rt"), g_rtmod);
+    new_module(S_builtins, g_builtins);
+}
+
+# ---------------------------------------------------------------- constants
+@cexport
+@overflowWrapping
+pub func rt_str(p32: uint32, n32: uint32, intr32: uint32): uint64 {
+    let p = p32 as uint64;
+    let n = n32 as uint64;
+    let intr = intr32 as uint64;
+    return if (intr != 0) {
+        intern_at(p, n)
+    } else {
+        str_of(p, n)
+    };
+}
+
+@cexport
+@overflowWrapping
+pub func rt_bytes(p32: uint32, n32: uint32): uint64 {
+    let p = p32 as uint64;
+    let n = n32 as uint64;
+    return bytes_of(p, n, 0);
+}
+
+@cexport
+@overflowWrapping
+pub func rt_bigint(p32: uint32, n32: uint32): uint64 {
+    let p = p32 as uint64;
+    let n = n32 as uint64;
+    return parse_int(p, n, 10);
+}
+
+@cexport
+@overflowWrapping
+pub func rt_complex(a: float, b: float): uint64 {
+    return vcomplex(a, b);
+}
+var g_codes_cap: uint64 = 0;
+
+# A code object: 8 words and a 9th unused one at p (see `code_slots` and on), then at v its name, qualified name,
+# file, doc string and parameter names.
+@cexport
+@overflowWrapping
+pub func rt_code(p32: uint32, v32: uint32): void {
+    let p = p32 as uint64;
+    let v = v32 as uint64;
+    let m = 4 + bufGetU32(p, 7);
+    let c = malloc(32 + m * 8);
+    copyw(c, p, 4);
+    copyw(c + 32, v, m);
+    if (g_ncodes == g_codes_cap) {
+        let cap = g_codes_cap * 2 + 256;
+        g_codes = mrealloc(g_codes, g_codes_cap * 4, cap * 4);
+        g_codes_cap = cap;
+    }
+    bufSetU32(g_codes, g_ncodes, c);
+    g_ncodes = g_ncodes + 1;
+}
+
+@cexport
+@overflowWrapping
+pub func rt_module(name: uint64, file: uint64, code32: uint32, base32: uint32, names: uint64): uint64 {
+    let code = code32 as uint64;
+    let base = base32 as uint64;
+    let s = vdict(0);
+    for (var i: uint64 = 0; i < seq_n(names); i = i + 1) {
+        d_put(s + 8, seq_at(names, i), TAG | i);
+    }
+    let m = vmodule(name, file, s, base, 0, code);
+    d_put(g_modules + 8, name, m);
+    return m;
+}
+
+@overflowWrapping
+pub func slot(i: uint64): uint64 {
+    return bufGetU64(g_statics, i);
+}
+
+# Build constants, code objects and modules from the compiler's packed table.
+@cexport
+@overflowWrapping
+pub func rt_load(p032: uint32): void {
+    let p0 = p032 as uint64;
+    var p = p0;
+    let nc = bufGetU32(p, 0);
+    p = p + 4;
+    for (var j: uint64 = 0; j < nc; j = j + 1) {
+        let ix = bufGetU32(p, 0);
+        let tag = bufGetU32(p, 1);
+        let n = bufGetU32(p, 2);
+        var r: uint64 = 0;
+        p = p + 12;
+        if (tag == 5 or tag == 6) {
+            let t = vtuple(n);
+            for (var i: uint64 = 0; i < n; i = i + 1) {
+                let a = bufGetU32(p, i * 2);
+                let b = bufGetU32(p, i * 2 + 1);
+                bufSetU64(seq_p(t), i, if (b == 0xFFFF_FFFF) {
+                    slot(a)
+                } else {
+                    a | (b << 32)
+                });
+            }
+            p = p + n * 8;
+            r = if (tag == 5) {
+                t
+            } else {
+                set_from(seq_p(t), n)
+            };
+        } else if (tag == 7) {
+            r = rt_module(slot(bufGetU32(p, 0)), slot(bufGetU32(p, 1)), bufGetU32(p, 2) as uint32, (g_statics + bufGetU32(p, 3) * 8) as uint32, slot(bufGetU32(p, 4)));
+            p = p + 20;
+        } else {
+            let q = bufGetU32(p, 0);
+            p = p + 4;
+            r = if (tag == 0) {
+                intern_at(q, n)
+            } else if (tag == 1) {
+                str_of(q, n)
+            } else if (tag == 2) {
+                bytes_of(q, n, 0)
+            } else if (tag == 3) {
+                parse_int(q, n, 10)
+            } else if (tag == 4) {
+                vcomplex(unbits(bufGetU64(q, 0)), unbits(bufGetU64(q, 1)))
+            } else {
+                rt_builtin(intern_at(q, n))
+            };
+        }
+        bufSetU64(g_statics, ix, r);
+    }
+    let nk = bufGetU32(p, 0);
+    p = p + 4;
+    for (var j: uint64 = 0; j < nk; j = j + 1) {
+        let m = 4 + bufGetU32(p, 7);
+        let v = malloc(m * 8);
+        for (var i: uint64 = 0; i < m; i = i + 1) {
+            let x = bufGetU32(p, 8 + i);
+            bufSetU64(v, i, if (x == 0xFFFF_FFFF) {
+                (0 as uint64)
+            } else {
+                slot(x)
+            });
+        }
+        rt_code(p as uint32, v as uint32);
+        mfree(v, m * 8);
+        p = p + 32 + m * 4;
+    }
+}
+
+# ---------------------------------------------------------------- the main program
+@cexport
+@overflowWrapping
+pub func rt_main(argv: uint64, name: uint64): void {
+    g_argv = argv;
+    var code: uint64 = 0;
+    if (import_module(name) == 0) {
+        let e = g_exc;
+        g_exc = 0;
+        code = 1;
+        if (is_a(e, T_SYSEXIT)) {
+            let c = or_else(d_name(i_d(e), S_code), NONE);
+            if (c == NONE) {
+                code = 0;
+            } else if (as_i64(un(c))) {
+                code = g_i;
+            } else {
+                let o = builder();
+                let s = to_str(c);
+                if (s != 0) {
+                    puts(o, s);
+                }
+                putb(o, 10);
+                eprint(built(o));
+            }
+        } else {
+            eprint(format_exc(e, true));
+        }
+    }
+    exit_with(code);
+}
+
+# Line `line` of a source file without the space around it, or 0.
+@overflowWrapping
+pub func source_line(file: uint64, line: uint64): uint64 {
+    if (sn(file) > 0 and bufGetU8(sp(file), 0) == C_LT) {
+        return 0;
+    }
+    var t = d_name(g_sources + 8, file);
+    if (t == 0) {
+        let b = read_file(file);
+        t = if (b == 0) {
+            NONE
+        } else {
+            lossy(by_p(b), by_n(b))
+        };
+        if (b != 0) {
+            by_free(b);
+        }
+        d_put(g_sources + 8, file, t);
+    }
+    if (t == NONE) {
+        return 0;
+    }
+    var p = sp(t);
+    let end = p + sn(t);
+    var i: uint64 = 1;
+    while (i < line and p < end) {
+        if (bufGetU8(p, 0) == 10) {
+            i = i + 1;
+        }
+        p = p + 1;
+    }
+    if (i < line or p == end) {
+        return 0;
+    }
+    var q = p;
+    while (q < end and bufGetU8(q, 0) != 10) {
+        q = q + 1;
+    }
+    trim(p, q - p);
+    return str_of(g_from, g_len);
+}
+
+@overflowWrapping
+pub func put_repeats(o: uint64, n: uint64): void {
+    if (n >= 3) {
+        putl(o, "  [Previous line repeated ");
+        putu(o, n - 2);
+        putl(o, " more times]\n");
+    }
+}
+
+# The traceback Python prints for an exception, with source lines when `src`.
+@overflowWrapping
+pub func format_exc(e: uint64, src: bool): uint64 {
+    let o = builder();
+    if (not is_inst(e)) {
+        return built(o);
+    }
+    let d = i_d(e);
+    let cause = d_name(d, S___cause__);
+    let ctx = d_name(d, S___context__);
+    if (seq_n(g_reprs) < 20) {
+        push(g_reprs, NONE);
+        if (cause != 0 and cause != NONE) {
+            puts(o, format_exc(cause, src));
+            putl(o, "\nThe above exception was the direct cause of the following exception:\n\n");
+        } else if (ctx != 0 and ctx != NONE and d_name(d, S___suppress_context__) != TRUE) {
+            puts(o, format_exc(ctx, src));
+            putl(o, "\nDuring handling of the above exception, another exception occurred:\n\n");
+        }
+        bufSetU32(g_reprs, 1, seq_n(g_reprs) - 1);
+    }
+    let tb = d_name(d, S__0tb);
+    if (tb != 0) {
+        putl(o, "Traceback (most recent call last):\n");
+        var i = seq_n(tb) & 0xFFFF_FFFE;
+        var last: uint64 = 0;
+        var n: uint64 = 0;
+        while (i > 0) {
+            i = i - 2;
+            let c = code_at(int_of(seq_at(tb, i)));
+            let line = int_of(seq_at(tb, i + 1));
+            let x = builder();
+            let file = bufGetU64(c, 6);
+            putl(x, "  File \"");
+            puts(x, file);
+            putl(x, "\", line ");
+            putu(x, line);
+            putl(x, ", in ");
+            puts(x, bufGetU64(c, 5));
+            putb(x, 10);
+            if (src) {
+                let q = source_line(file, line);
+                if (q != 0) {
+                    putl(x, "    ");
+                    puts(x, q);
+                    putb(x, 10);
+                }
+            }
+            let s = built(x);
+            if (last != 0 and str_eq(s, last)) {
+                n = n + 1;
+                if (n >= 3) {
+                    continue;
+                }
+            } else {
+                put_repeats(o, n);
+                n = 0;
+                last = s;
+            }
+            puts(o, s);
+        }
+        put_repeats(o, n);
+    }
+    let c = type_of(e);
+    let m = d_name(c + 8, S___module__);
+    var t = to_str(e);
+    if (t == 0) {
+        g_exc = 0;
+        t = lit("<exception str() failed>");
+    }
+    if (m != 0 and is_str(m) and m != S_builtins and m != S___main__) {
+        puts(o, m);
+        putb(o, C_DOT);
+    }
+    puts(o, c_qualname(c));
+    if (sn(t) > 0) {
+        putl(o, ": ");
+        puts(o, t);
+    }
+    putb(o, 10);
+    let notes = d_name(d, S___notes__);
+    if (kind(notes) == K_LIST) {
+        for (var i: uint64 = 0; i < seq_n(notes); i = i + 1) {
+            let s = to_str(seq_at(notes, i));
+            if (s != 0) {
+                puts(o, s);
+            }
+            putb(o, 10);
+        }
+    }
+    let xs = d_name(d, S_exceptions);
+    if (is_seq(xs)) {
+        for (var i: uint64 = 0; i < seq_n(xs); i = i + 1) {
+            putl(o, "  +---------------- ");
+            putu(o, i + 1);
+            putl(o, " ----------------\n");
+            let s = format_exc(seq_at(xs, i), src);
+            var at: uint64 = 0;
+            while (at < sn(s)) {
+                var z = at;
+                while (z < sn(s) and bufGetU8(sp(s), z) != 10) {
+                    z = z + 1;
+                }
+                putl(o, "  | ");
+                put(o, sp(s) + at, z - at);
+                putb(o, 10);
+                at = z + 1;
+            }
+        }
+    }
+    return built(o);
+}
+
+# ---------------------------------------------------------------- operators
+# Called at every loop iteration and function entry: the only place that collects garbage.
+@cexport
+@overflowWrapping
+pub func rt_poll(): uint32 {
+    if (g_nalloc >= g_threshold and g_nogc == 0) {
+        collect();
+    }
+    g_budget = g_budget - 1;
+    if (g_budget < 0) {
+        g_budget = 100000;
+        let x = err(T_KBINT, "runaway script: too many steps in one tic");
+        return 1;
+    }
+    return 0;
+}
+
+@cexport
+@overflowWrapping
+pub func rt_binop(op32: uint32, a: uint64, b: uint64): uint64 {
+    let op = op32 as uint64;
+    return binop(op, a, b);
+}
+
+@cexport
+@overflowWrapping
+pub func rt_cmp(op32: uint32, a: uint64, b: uint64): uint64 {
+    let op = op32 as uint64;
+    return cmp(op, a, b);
+}
+
+@cexport
+@overflowWrapping
+pub func rt_cmpb(op32: uint32, a: uint64, b: uint64): uint32 {
+    let op = op32 as uint64;
+    let r = cmp(op, a, b);
+    return if (r == TRUE) {
+        1 as uint32
+    } else if (r == FALSE) {
+        0 as uint32
+    } else if (r == 0) {
+        0xFFFF_FFFF as uint32
+    } else {
+        tri(truth(r))
+    };
+}
+
+@cexport
+@overflowWrapping
+pub func rt_unary(op32: uint32, a: uint64): uint64 {
+    let op = op32 as uint64;
+    return unary(op, a);
+}
+
+@cexport
+@overflowWrapping
+pub func rt_truth(a: uint64): uint32 {
+    return tri(truth(a));
+}
+
+@cexport
+@overflowWrapping
+pub func rt_getattr(a: uint64, n: uint64): uint64 {
+    if (kind(a) == K_INST) {
+        let c = i_cls(a);
+        if ((info(c) & INFO_GETATTR) == 0 and lookup(c, n) == 0) {
+            let e = d_quick(i_d(a), n);
+            if (e != 0) {
+                return bufGetU64(e, 2);
+            }
+        }
+    }
+    return getattr(a, n);
+}
+
+@cexport
+@overflowWrapping
+pub func rt_setattr(a: uint64, n: uint64, v: uint64): uint64 {
+    if (kind(a) == K_INST and v != 0) {
+        let c = i_cls(a);
+        if ((info(c) & INFO_SETATTR) == 0 and lookup(c, n) == 0) {
+            let e = d_quick(i_d(a), n);
+            if (e != 0) {
+                bufSetU64(e, 2, v);
+                return NONE;
+            }
+            let s = info_slots(c);
+            if (not (bufGetU8(sp(n), 0) == C_UNDER and bufGetU8(sp(n), 1) == C_UNDER) and (s == 0 or seq_has(s, n))) {
+                d_put(i_d(a), n, v);
+                return NONE;
+            }
+        }
+    }
+    return unit(setattr(a, n, v));
+}
+
+@cexport
+@overflowWrapping
+pub func rt_getitem(a: uint64, i: uint64): uint64 {
+    if (is_i(i) and kind(a) == K_LIST) {
+        let n = seq_n(a);
+        let k = int_of(i);
+        let j = if (si(k) < 0) {
+            k + n
+        } else {
+            k
+        };
+        if (j < n) {
+            return seq_at(a, j);
+        }
+    }
+    return getitem(a, i);
+}
+
+@cexport
+@overflowWrapping
+pub func rt_setitem(a: uint64, i: uint64, v: uint64): uint64 {
+    return unit(setitem(a, i, v));
+}
+
+@cexport
+@overflowWrapping
+pub func rt_iter(a: uint64): uint64 {
+    return iter(a);
+}
+
+@cexport
+@overflowWrapping
+pub func rt_next(a: uint64): uint64 {
+    let r = next(a);
+    return if (r == 1) {
+        (0 as uint64)
+    } else {
+        r
+    };
+}
+
+@cexport
+@overflowWrapping
+pub func rt_pending(): uint32 {
+    return if (g_exc != 0) {
+        1 as uint32
+    } else {
+        0 as uint32
+    };
+}
+
+# ---------------------------------------------------------------- calls
+@cexport
+@overflowWrapping
+pub func rt_call(f: uint64, a32: uint32, n32: uint32, kw: uint64): uint64 {
+    let a = a32 as uint64;
+    let n = n32 as uint64;
+    return call(f, a, if (kw == 0) {
+        n
+    } else {
+        n - seq_n(kw)
+    }, kw);
+}
+
+# Method call without making the bound method; a[0] is the object.
+@cexport
+@overflowWrapping
+pub func rt_callm(name: uint64, a32: uint32, n32: uint32, kw: uint64): uint64 {
+    let a = a32 as uint64;
+    let n = n32 as uint64;
+    let s = bufGetU64(a, 0);
+    let k = kind(s);
+    var c: uint64 = 0;
+    if (k == K_INST) {
+        c = i_cls(s);
+        let has_own = d_n(i_d(s)) != 0 and d_name(i_d(s), name) != 0;
+        if ((info(c) & INFO_GETATTR) != 0 or has_own) {
+            c = 0;
+        }
+    } else if (k != K_CLASS and k != K_MODULE and k != K_SUPER and k != K_FUNC and k != K_BOUND) {
+        c = type_of(s);
+    }
+    let np = if (kw == 0) {
+        n
+    } else {
+        n - seq_n(kw)
+    };
+    if (c != 0) {
+        let f = lookup(c, name);
+        let t = kind(f);
+        if (t == K_FUNC) {
+            return call_func(f, a, np, kw);
+        }
+        if (t == K_NATIVE) {
+            return call(f, a, np, kw);
+        }
+    }
+    let f = getattr(s, name);
+    if (f == 0) {
+        return 0;
+    }
+    bufSetU64(a, 0, f);
+    return call(f, a + 8, np - 1, kw);
+}
+
+# f(*a, **k) for a list and a dict or 0.
+@cexport
+@overflowWrapping
+pub func rt_call_ex(f: uint64, a: uint64, k: uint64): uint64 {
+    let n = seq_n(a);
+    let m = if (k == 0) {
+        (0 as uint64)
+    } else {
+        d_len(k + 8)
+    };
+    let save = g_sp;
+    let p = args_room(n + m + 1);
+    var names: uint64 = 0;
+    copyw(p, seq_p(a), n);
+    if (m > 0) {
+        names = vtuple(m);
+        var j: uint64 = 0;
+        let d = k + 8;
+        for (var i: uint64 = 0; i < d_n(d); i = i + 1) {
+            let key = d_key(d, i);
+            if (key == 0) {
+                continue;
+            }
+            if (not is_str(un(key))) {
+                g_sp = save;
+                return err(T_TYPEERR, "keywords must be strings");
+            }
+            bufSetU64(seq_p(names), j, intern(un(key)));
+            bufSetU64(p, n + j, d_val(d, i));
+            j = j + 1;
+        }
+        bufSetU64(p, n + m, names);
+    }
+    let r = call(f, p, n, names);
+    g_sp = save;
+    return r;
+}
+
+# ---------------------------------------------------------------- containers
+@cexport
+@overflowWrapping
+pub func rt_list(a32: uint32, n32: uint32): uint64 {
+    let a = a32 as uint64;
+    let n = n32 as uint64;
+    return list_of(a, n);
+}
+
+@cexport
+@overflowWrapping
+pub func rt_tuple(a32: uint32, n32: uint32): uint64 {
+    let a = a32 as uint64;
+    let n = n32 as uint64;
+    return tuple_of(a, n);
+}
+
+@overflowWrapping
+pub func set_from(a: uint64, n: uint64): uint64 {
+    let s = vset(0);
+    for (var i: uint64 = 0; i < n; i = i + 1) {
+        let t108 = set_add(s, bufGetU64(a, i));
+        if (t108 > 1) {
+            return 0;
+        }
+    }
+    return s;
+}
+
+@cexport
+@overflowWrapping
+pub func rt_set(a32: uint32, n32: uint32): uint64 {
+    let a = a32 as uint64;
+    let n = n32 as uint64;
+    return set_from(a, n);
+}
+
+@cexport
+@overflowWrapping
+pub func rt_dict(a32: uint32, n32: uint32): uint64 {
+    let a = a32 as uint64;
+    let n = n32 as uint64;
+    let d = vdict(0);
+    for (var i: uint64 = 0; i < n; i = i + 1) {
+        let t109 = dict_set(d, bufGetU64(a, i * 2), bufGetU64(a, i * 2 + 1));
+        if (t109 > 1) {
+            return 0;
+        }
+    }
+    return d;
+}
+
+@cexport
+@overflowWrapping
+pub func rt_append(l: uint64, v: uint64): void {
+    push(l, v);
+}
+
+@cexport
+@overflowWrapping
+pub func rt_set_add(l: uint64, v: uint64): uint64 {
+    return unit(set_add(l, v));
+}
+
+@cexport
+@overflowWrapping
+pub func rt_dict_set(d: uint64, k: uint64, v: uint64): uint64 {
+    return unit(dict_set(d, k, v));
+}
+
+@cexport
+@overflowWrapping
+pub func rt_extend(l: uint64, v: uint64): uint64 {
+    let x = to_seq(v);
+    if (x == 0) {
+        if (exc_is(T_TYPEERR) and not_iterable(v)) {
+            return err(T_TYPEERR, "Value after * must be an iterable, not %t", v);
+        }
+        return 0;
+    }
+    list_add(l, seq_p(x), seq_n(x));
+    return NONE;
+}
+
+# Does iter(v) fail? Leaves the exception that was pending.
+@overflowWrapping
+pub func not_iterable(v: uint64): bool {
+    let e = g_exc;
+    g_exc = 0;
+    let it = iter(v);
+    g_exc = e;
+    return it == 0;
+}
+
+@cexport
+@overflowWrapping
+pub func rt_set_update(l: uint64, v: uint64): uint64 {
+    return if (set_fill(l, v) == 0) {
+        (0 as uint64)
+    } else {
+        NONE
+    };
+}
+
+# mode 0: {**m}; mode 1: f(**m), where a key given twice is an error
+@cexport
+@overflowWrapping
+pub func rt_dict_update(d: uint64, m: uint64, mode32: uint32): uint64 {
+    let mode = mode32 as uint64;
+    if (not is_dict(un(m))) {
+        let ks = getattr_opt(m, S_keys);
+        if (ks == 1) {
+            return 0;
+        }
+        if (ks == 0) {
+            return if (mode == 1) {
+                err(T_TYPEERR, "argument after ** must be a mapping, not %t", m)
+            } else {
+                err(T_TYPEERR, "value after ** must be a mapping, not %t", m)
+            };
+        }
+    }
+    let x = vdict(0);
+    let t = x + 8;
+    bufSetU64(addressOf(g_box), 1, m);
+    let t110 = dict_update(t, addressOf(g_box) + 8, 1, 0);
+    if (t110 > 1) {
+        return 0;
+    }
+    for (var i: uint64 = 0; i < d_n(t); i = i + 1) {
+        let k = d_key(t, i);
+        if (k == 0) {
+            continue;
+        }
+        if (mode == 1) {
+            let old = d_get(d + 8, k);
+            if (old == 1) {
+                return 0;
+            }
+            if (old != 0) {
+                return err(T_TYPEERR, "got multiple values for keyword argument '%s'", un(k));
+            }
+        }
+        let t111 = d_set(d + 8, k, d_val(t, i));
+        if (t111 > 1) {
+            return 0;
+        }
+    }
+    return NONE;
+}
+
+@cexport
+@overflowWrapping
+pub func rt_to_tuple(l: uint64): uint64 {
+    return tuple_of(seq_p(l), seq_n(l));
+}
+
+@cexport
+@overflowWrapping
+pub func rt_slice(a: uint64, b: uint64, c: uint64): uint64 {
+    return cell3(K_SLICE, a, b, c);
+}
+
+# Unpack v into n values at dst; the one at `star`, unless negative, takes the rest as a list.
+@cexport
+@overflowWrapping
+pub func rt_unpack(v: uint64, n32: uint32, star032: uint32, dst32: uint32): uint64 {
+    let n = n32 as uint64;
+    let star0 = star032 as uint64;
+    let dst = dst32 as uint64;
+    let star = star0 & 0xFFFF_FFFF;
+    let any = star < 0x8000_0000;
+    var l: uint64 = 0;
+    if (is_seq(v)) {
+        l = v;
+    } else {
+        let it = iter(v);
+        if (it == 0) {
+            return if (exc_is(T_TYPEERR)) {
+                err(T_TYPEERR, "cannot unpack non-iterable %t object", v)
+            } else {
+                (0 as uint64)
+            };
+        }
+        if (any) {
+            let t = to_list(it);
+            if (t == 0) {
+                return 0;
+            }
+            l = t;
+        } else {
+            l = vlist(n + 1);
+            g_nogc = g_nogc + 1;
+            var x: uint64 = 2;
+            while (x > 1 and seq_n(l) <= n) {
+                x = next(it);
+                if (x > 1) {
+                    push(l, x);
+                }
+            }
+            g_nogc = g_nogc - 1;
+            if (x == 1) {
+                return 0;
+            }
+        }
+    }
+    let m = seq_n(l);
+    let p = seq_p(l);
+    if (not any) {
+        if (m < n) {
+            return err(T_VALUEERR, "not enough values to unpack (expected %d, got %d)", n, m);
+        }
+        if (m > n) {
+            return if (is_seq(un(v)) or is_dict(un(v))) {
+                err(T_VALUEERR, "too many values to unpack (expected %d, got %d)", n, if (is_dict(un(v))) {
+                    d_len(un(v) + 8)
+                } else {
+                    m
+                })
+            } else {
+                err(T_VALUEERR, "too many values to unpack (expected %d)", n)
+            };
+        }
+        copyw(dst, p, n);
+        return NONE;
+    }
+    let after = n - 1 - star;
+    if (m < n - 1) {
+        return err(T_VALUEERR, "not enough values to unpack (expected at least %d, got %d)", n - 1, m);
+    }
+    copyw(dst, p, star);
+    bufSetU64(dst, star, list_of(p + star * 8, m - after - star));
+    copyw(dst + (star + 1) * 8, p + (m - after) * 8, after);
+    return NONE;
+}
+
+# ---------------------------------------------------------------- functions, cells, classes
+@cexport
+@overflowWrapping
+pub func rt_func(code32: uint32, def: uint64, kwd: uint64, clo: uint64, module: uint64, ann: uint64): uint64 {
+    let code = code32 as uint64;
+    return vfunc(code_at(code), def, kwd, clo, module, ann);
+}
+
+# Copy a function's closure cells into its frame.
+@cexport
+@overflowWrapping
+pub func rt_closure(f: uint64, dst32: uint32): void {
+    let dst = dst32 as uint64;
+    let c = f_closure(f);
+    copyw(dst, seq_p(c), seq_n(c));
+}
+
+@cexport
+@overflowWrapping
+pub func rt_cell(v: uint64): uint64 {
+    return cell1(K_CELL, v);
+}
+
+@cexport
+@overflowWrapping
+pub func rt_cell_get(c: uint64): uint64 {
+    return if (kind(c) == K_CELL) {
+        w1(c)
+    } else {
+        (0 as uint64)
+    };
+}
+
+@cexport
+@overflowWrapping
+pub func rt_cell_set(c: uint64, v: uint64): void {
+    if (kind(c) == K_CELL) {
+        bufSetU64(c, 1, v);
+    }
+}
+
+@cexport
+@overflowWrapping
+pub func rt_build_class(name: uint64, bases: uint64, kw: uint64, ns: uint64): uint64 {
+    return build_class(name, bases, kw, ns);
+}
+
+@cexport
+@overflowWrapping
+pub func rt_super(c: uint64, s: uint64): uint64 {
+    if (s == 0) {
+        return err(T_RUNTIMEERR, "super(): no arguments");
+    }
+    if (c == 0) {
+        return err(T_RUNTIMEERR, "super(): empty __class__ cell");
+    }
+    return super_new(c, s);
+}
+
+# ---------------------------------------------------------------- exceptions
+@overflowWrapping
+pub func exc_from(v: uint64): uint64 {
+    if (is_class(v) and is_sub(v, cls(T_BASEEXC))) {
+        return cv0(v);
+    }
+    return if (is_exc(v)) {
+        v
+    } else {
+        err(T_TYPEERR, "exceptions must derive from BaseException")
+    };
+}
+
+@cexport
+@overflowWrapping
+pub func rt_raise(e: uint64, cause: uint64): void {
+    let x = exc_from(e);
+    if (x == 0) {
+        return;
+    }
+    if (cause != 0) {
+        let c = if (cause == NONE) {
+            NONE
+        } else {
+            exc_from(cause)
+        };
+        if (c == 0) {
+            return;
+        }
+        d_put(i_d(x), S___cause__, c);
+        d_put(i_d(x), S___suppress_context__, TRUE);
+    }
+    g_exc = x;
+}
+
+@cexport
+@overflowWrapping
+pub func rt_reraise(e: uint64): void {
+    if (e != 0) {
+        g_exc = e;
+    } else if (g_handled != 0) {
+        g_exc = g_handled;
+    } else {
+        let x = err(T_RUNTIMEERR, "No active exception to reraise");
+    }
+}
+
+# Note that the pending exception passed through this line of this code object.
+@cexport
+@overflowWrapping
+pub func rt_tb(line32: uint32, code32: uint32): void {
+    let line = line32 as uint64;
+    let code = code32 as uint64;
+    if (not is_inst(g_exc)) {
+        return;
+    }
+    let d = i_d(g_exc);
+    var l = d_name(d, S__0tb);
+    if (l == 0) {
+        l = vlist(4);
+        d_put(d, S__0tb, l);
+    }
+    if (seq_n(l) < 4000) {
+        push(l, TAG | code);
+        push(l, TAG | line);
+    }
+}
+
+# Make the exception being handled the context of e.
+@overflowWrapping
+pub func context(e: uint64): void {
+    let h = g_handled;
+    if (h == 0 or h == e or not is_inst(e) or d_name(i_d(e), S___context__) != 0) {
+        return;
+    }
+    var x = h;
+    for (var i: uint64 = 0; i < 50; i = i + 1) {
+        if (not is_inst(x)) {
+            break;
+        }
+        let c = d_name(i_d(x), S___context__);
+        if (c == 0 or c == NONE) {
+            break;
+        }
+        if (c == e) {
+            return;
+        }
+        x = c;
+    }
+    d_put(i_d(e), S___context__, h);
+}
+
+# Begin handling the pending exception, which is returned; the one handled before goes to `save`.
+@cexport
+@overflowWrapping
+pub func rt_catch(save32: uint32): uint64 {
+    let save = save32 as uint64;
+    let e = g_exc;
+    context(e);
+    g_exc = 0;
+    bufSetU64(save, 0, g_handled);
+    g_handled = e;
+    return e;
+}
+
+@cexport
+@overflowWrapping
+pub func rt_uncatch(prev: uint64): void {
+    if (g_exc != 0) {
+        context(g_exc);
+    }
+    g_handled = prev;
+}
+
+@overflowWrapping
+pub func catchable(c: uint64): bool {
+    return is_class(c) and is_sub(c, cls(T_BASEEXC));
+}
+
+@cexport
+@overflowWrapping
+pub func rt_exc_match(e: uint64, c: uint64): uint32 {
+    var ok = catchable(c);
+    if (kind(c) == K_TUPLE) {
+        ok = true;
+        for (var i: uint64 = 0; i < seq_n(c); i = i + 1) {
+            if (not catchable(seq_at(c, i))) {
+                ok = false;
+            }
+        }
+    }
+    if (not ok) {
+        let x = err(T_TYPEERR, "catching classes that do not inherit from BaseException is not allowed");
+        return 0xFFFF_FFFF as uint32;
+    }
+    return tri(isinstance(e, c));
+}
+
+@overflowWrapping
+pub func new_group(l: uint64): uint64 {
+    return cv2(cls(T_EXCGROUP), S__empty, l);
+}
+
+# except*: dst[0] = the matching group or None, dst[1] = the rest or None
+@cexport
+@overflowWrapping
+pub func rt_eg_match(e: uint64, c: uint64, dst32: uint32): uint32 {
+    let dst = dst32 as uint64;
+    if (e == NONE) {
+        return 0;
+    }
+    let t = eg_split(e, c);
+    if (t == 0) {
+        return 0xFFFF_FFFF as uint32;
+    }
+    var m = seq_at(t, 0);
+    if (m == NONE) {
+        return 0;
+    }
+    if (not is_a(m, T_BASEEXCGROUP)) {
+        m = new_group(tuple1(m));
+        if (m == 0) {
+            return 0xFFFF_FFFF as uint32;
+        }
+    }
+    bufSetU64(dst, 0, m);
+    bufSetU64(dst, 1, seq_at(t, 1));
+    return 1;
+}
+
+# After except*: raise what the handlers raised together with what none of them took.
+@cexport
+@overflowWrapping
+pub func rt_eg_finish(rest: uint64, raised: uint64): uint32 {
+    let l = list_of(seq_p(raised), seq_n(raised));
+    if (seq_n(l) == 0) {
+        if (rest == NONE) {
+            return 0;
+        }
+        g_exc = rest;
+        return 1;
+    }
+    if (rest != NONE) {
+        push(l, rest);
+    }
+    if (seq_n(l) == 1) {
+        g_exc = seq_at(l, 0);
+    } else {
+        let g = new_group(l);
+        if (g != 0) {
+            g_exc = g;
+        }
+    }
+    return 1;
+}
+
+# ---------------------------------------------------------------- formatted strings
+@cexport
+@overflowWrapping
+pub func rt_format(v0: uint64, spec: uint64, conv32: uint32): uint64 {
+    let conv = conv32 as uint64;
+    if (spec == 0 and conv == 0 and is_str(v0)) {
+        return v0;
+    }
+    let v = convert(v0, conv);
+    if (v == 0) {
+        return 0;
+    }
+    if (spec != 0) {
+        return format(v, spec);
+    }
+    return if (is_inst(v)) {
+        format(v, S__empty)
+    } else {
+        to_str(v)
+    };
+}
+
+@cexport
+@overflowWrapping
+pub func rt_concat(a32: uint32, n32: uint32): uint64 {
+    let a = a32 as uint64;
+    let n = n32 as uint64;
+    var size: uint64 = 0;
+    var chars: uint64 = 0;
+    for (var i: uint64 = 0; i < n; i = i + 1) {
+        let x = un(bufGetU64(a, i));
+        size = size + sn(x);
+        chars = chars + schars(x);
+    }
+    let r = str_room(size, chars);
+    var p = sp(r);
+    for (var i: uint64 = 0; i < n; i = i + 1) {
+        let x = un(bufGetU64(a, i));
+        copyb(p, sp(x), sn(x));
+        p = p + sn(x);
+    }
+    return r;
+}
+
+# ---------------------------------------------------------------- generators, coroutines, with
+@cexport
+@overflowWrapping
+pub func rt_yield(n32: uint32): void {
+    let n = n32 as uint64;
+    g_ystate = si(sx(n));
+}
+
+@overflowWrapping
+pub func sx(x: uint64): uint64 {
+    return if (x >= 0x8000_0000) {
+        x | 0xFFFF_FFFF_0000_0000
+    } else {
+        x
+    };
+}
+
+@cexport
+@overflowWrapping
+pub func rt_sent(): uint64 {
+    let v = g_sent;
+    g_sent = 0;
+    return v;
+}
+
+@cexport
+@overflowWrapping
+pub func rt_send_none(): void {
+    g_sent = NONE;
+}
+
+@cexport
+@overflowWrapping
+pub func rt_yf_step(it: uint64): uint64 {
+    return yf_step(it);
+}
+
+@cexport
+@overflowWrapping
+pub func rt_yf_done(): uint32 {
+    return word(g_yfdone);
+}
+
+@cexport
+@overflowWrapping
+pub func rt_await(v: uint64): uint64 {
+    return awaitable(v);
+}
+
+@cexport
+@overflowWrapping
+pub func rt_agval(v: uint64): uint64 {
+    return cell1(K_AGVAL, v);
+}
+
+# A special method looked up on the type and bound, for `with` and `async for`.
+@cexport
+@overflowWrapping
+pub func rt_dunder(v: uint64, name: uint64): uint64 {
+    let f = lookup(type_of(v), name);
+    if (f != 0) {
+        return bind(f, v, type_of(v));
+    }
+    if (ends(name, "iter__") or ends(name, "next__")) {
+        return err(T_TYPEERR, "'async for' requires an object with %s method, got %t", name, v);
+    }
+    return if (starts(name, "__a")) {
+        err(T_TYPEERR, "'%t' object does not support the asynchronous context manager protocol (missed %s method)", v, name)
+    } else {
+        err(T_TYPEERR, "'%t' object does not support the context manager protocol (missed %s method)", v, name)
+    };
+}
+
+@cexport
+@overflowWrapping
+pub func rt_stop_async(): uint32 {
+    if (exc_is(T_STOPASYNC)) {
+        g_exc = 0;
+        return 1;
+    }
+    return 0;
+}
+
+# ---------------------------------------------------------------- names
+@cexport
+@overflowWrapping
+pub func rt_unbound(name: uint64, k32: uint32): void {
+    let k = k32 as uint64;
+    let x = if (k == 0) {
+        err(T_NAMEERR, "name '%s' is not defined", name)
+    } else if (k == 1) {
+        err(T_UNBOUNDERR, "cannot access local variable '%s' where it is not associated with a value", name)
+    } else {
+        err(T_NAMEERR, "cannot access free variable '%s' where it is not associated with a value in enclosing scope", name)
+    };
+    let y = named(name);
+}
+
+@overflowWrapping
+pub func unbound(name: uint64): uint64 {
+    rt_unbound(name, 0);
+    return 0;
+}
+
+@cexport
+@overflowWrapping
+pub func rt_builtin(name: uint64): uint64 {
+    let v = d_name(g_builtins + 8, name);
+    return if (v != 0) {
+        v
+    } else {
+        unbound(name)
+    };
+}
+
+# A global that may be lazy or missing.
+@cexport
+@overflowWrapping
+pub func rt_global(slot_at32: uint32, module: uint64, name: uint64): uint64 {
+    let slot_at = slot_at32 as uint64;
+    let v = bufGetU64(slot_at, 0);
+    if (kind(v) == K_LAZY) {
+        let r = force_lazy(v);
+        if (r == 0) {
+            return 0;
+        }
+        bufSetU64(slot_at, 0, r);
+        return r;
+    }
+    if (v != 0) {
+        return v;
+    }
+    if (kind(module) == K_MODULE) {
+        let x = d_name(module + 8, name);
+        if (x != 0) {
+            return x;
+        }
+        if (name == S___builtins__) {
+            return import_module(S_builtins);
+        }
+        if (name == S___name__) {
+            return m_name(module);
+        }
+        if (name == S___file__) {
+            return m_file(module);
+        }
+        if (name == S___doc__ or name == S___spec__ or name == S___package__) {
+            return NONE;
+        }
+    }
+    return rt_builtin(name);
+}
+
+@cexport
+@overflowWrapping
+pub func rt_import(n: uint64): uint64 {
+    return import_module(n);
+}
+
+@cexport
+@overflowWrapping
+pub func rt_import_from(m: uint64, n: uint64): uint64 {
+    return import_from(m, n);
+}
+
+@cexport
+@overflowWrapping
+pub func rt_import_star(m: uint64, into: uint64): uint64 {
+    let all = getattr_opt(m, S___all__);
+    if (all == 1) {
+        return 0;
+    }
+    let d = getattr(m, S___dict__);
+    if (d == 0) {
+        return 0;
+    }
+    let ks = if (all != 0) {
+        to_list(all)
+    } else {
+        d_keys(d + 8)
+    };
+    if (ks == 0) {
+        return 0;
+    }
+    for (var i: uint64 = 0; i < seq_n(ks); i = i + 1) {
+        let k = seq_at(ks, i);
+        if (all == 0 and sn(k) > 0 and bufGetU8(sp(k), 0) == C_UNDER) {
+            continue;
+        }
+        let v = getattr(m, intern(k));
+        if (v == 0) {
+            return 0;
+        }
+        let t112 = setattr(into, intern(k), v);
+        if (t112 > 1) {
+            return 0;
+        }
+    }
+    return NONE;
+}
+
+@cexport
+@overflowWrapping
+pub func rt_lazy(m: uint64, n: uint64): uint64 {
+    return cell2(K_LAZY, m, n);
+}
+
+@cexport
+@overflowWrapping
+pub func rt_ns_get(ns: uint64, n: uint64): uint64 {
+    let r = d_get(ns + 8, n);
+    return if (r == 1) {
+        (0 as uint64)
+    } else {
+        r
+    };
+}
+
+@cexport
+@overflowWrapping
+pub func rt_ns_del(ns: uint64, n: uint64): uint64 {
+    let r = d_del(ns + 8, n);
+    return if (r > 1) {
+        NONE
+    } else {
+        unbound(n)
+    };
+}
+
+@cexport
+@overflowWrapping
+pub func rt_locals(d: uint64, name: uint64, v: uint64): void {
+    if (v != 0) {
+        d_put(d + 8, name, v);
+    }
+}
+
+@cexport
+@overflowWrapping
+pub func rt_globals(m: uint64): uint64 {
+    return if (kind(m) == K_MODULE) {
+        mod_dict(m)
+    } else {
+        (0 as uint64)
+    };
+}
+
+# The format an `__annotate__` function was asked for: 1 VALUE, 3 FORWARDREF, 4 STRING.
+@cexport
+@overflowWrapping
+pub func rt_ann_format(f: uint64): uint32 {
+    return if (as_i64(un(f))) {
+        word(g_i)
+    } else {
+        1 as uint32
+    };
+}
+
+# An annotation raised: under FORWARDREF a NameError becomes a ForwardRef, anything else goes on.
+@cexport
+@overflowWrapping
+pub func rt_ann_fwd(f: uint64, s: uint64): uint64 {
+    if (f != (TAG | 3) or not exc_is(T_NAMEERR)) {
+        return 0;
+    }
+    let e = g_exc;
+    g_exc = 0;
+    let m = import_module(intern_lit("annotationlib"));
+    var r: uint64 = 0;
+    if (m != 0) {
+        let c = getattr(m, S_ForwardRef);
+        if (c != 0) {
+            r = cv1(c, s);
+        }
+    }
+    if (r == 0) {
+        g_exc = e;
+    }
+    return r;
+}
+
+# ---------------------------------------------------------------- the match statement
+# The length of a sequence, or -1 for anything a sequence pattern does not match.
+@cexport
+@overflowWrapping
+pub func rt_match_seq(v: uint64): uint32 {
+    let u = un(v);
+    if (is_seq(u) or kind(u) == K_RANGE or (is_inst(v) and lookup(i_cls(v), S__0sequence) != 0)) {
+        return word(len(v) - 1);
+    }
+    return 0xFFFF_FFFF as uint32;
+}
+
+@cexport
+@overflowWrapping
+pub func rt_match_map(v: uint64): uint32 {
+    return if (is_dict(un(v)) or (is_inst(v) and lookup(i_cls(v), S__0mapping) != 0)) {
+        1 as uint32
+    } else {
+        0 as uint32
+    };
+}
+
+@cexport
+@overflowWrapping
+pub func rt_match_key(v: uint64, k: uint64): uint64 {
+    let u = un(v);
+    if (is_dict(u)) {
+        let r = d_get(u + 8, k);
+        return if (r == 1) {
+            (0 as uint64)
+        } else {
+            r
+        };
+    }
+    let r = getitem(v, k);
+    if (r == 0 and exc_is(T_KEYERR)) {
+        g_exc = 0;
+    }
+    return r;
+}
+
+@cexport
+@overflowWrapping
+pub func rt_match_rest(v: uint64, keys32: uint32, n32: uint32): uint64 {
+    let keys = keys32 as uint64;
+    let n = n32 as uint64;
+    let d = vdict(0);
+    bufSetU64(addressOf(g_box), 1, v);
+    let t113 = dict_update(d + 8, addressOf(g_box) + 8, 1, 0);
+    if (t113 > 1) {
+        return 0;
+    }
+    for (var i: uint64 = 0; i < n; i = i + 1) {
+        let x = d_del(d + 8, bufGetU64(keys, i));
+    }
+    return d;
+}
+
+# Does v match the class pattern c(...)? The attributes for its npos positional patterns and `names` go to dst.
+@overflowWrapping
+pub func match_class(v: uint64, c: uint64, n: uint64, names: uint64, dst: uint64): uint64 {
+    if (not is_class(c)) {
+        return err2(T_TYPEERR, "called match pattern must be a class");
+    }
+    let hit = isinstance(v, c);
+    if (hit > 1) {
+        return 2;
+    }
+    if (hit == 0) {
+        return 0;
+    }
+    var i: uint64 = 0;
+    if (n > 0) {
+        let k = c_kind(c);
+        let own = lookup(c, S___match_args__);
+        if (own == 0 and k >= T_INT and k <= T_FROZENSET and k != T_COMPLEX) {
+            if (n > 1) {
+                return err2(T_TYPEERR, "%n() accepts 1 positional sub-pattern (%d given)", c, n);
+            }
+            bufSetU64(dst, 0, v);
+            i = 1;
+        } else {
+            var ma = vtuple(0);
+            if (own != 0) {
+                let t = to_seq(own);
+                if (t == 0) {
+                    return 2;
+                }
+                ma = t;
+            }
+            if (seq_n(ma) < n) {
+                return err2(T_TYPEERR, "%n() accepts %d positional sub-patterns (%d given)", c, seq_n(ma), n);
+            }
+            while (i < n) {
+                let a = seq_at(ma, i);
+                if (not is_str(a)) {
+                    return err2(T_TYPEERR, "__match_args__ elements must be strings (got %t)", a);
+                }
+                let x = getattr_opt(v, known(a));
+                if (x == 1) {
+                    return 2;
+                }
+                if (x == 0) {
+                    return 0;
+                }
+                bufSetU64(dst, i, x);
+                i = i + 1;
+            }
+        }
+    }
+    for (var j: uint64 = 0; j < seq_n(names); j = j + 1) {
+        let x = getattr_opt(v, seq_at(names, j));
+        if (x == 1) {
+            return 2;
+        }
+        if (x == 0) {
+            return 0;
+        }
+        bufSetU64(dst, i, x);
+        i = i + 1;
+    }
+    return 1;
+}
+
+@cexport
+@overflowWrapping
+pub func rt_match_class(v: uint64, c: uint64, npos32: uint32, names: uint64, dst32: uint32): uint32 {
+    let npos = npos32 as uint64;
+    let dst = dst32 as uint64;
+    return tri(match_class(v, c, npos, names, dst));
+}
+
+@overflowWrapping
+pub func init_hooks(): void {
+    h_astep = astep;
+    h_bytes_like = bytes_like;
+    h_bytes_percent = bytes_percent;
+    h_call = call;
+    h_call_native = call_native;
+    h_construct = construct;
+    h_eq = eq;
+    h_fneg = fneg;
+    h_force_lazy = force_lazy;
+    h_format_exc = format_exc;
+    h_gen_send = gen_send;
+    h_hash = hash;
+    h_percent = percent;
+    h_repr = repr;
+    h_sort_list = sort_list;
+    h_to_int = to_int;
+}

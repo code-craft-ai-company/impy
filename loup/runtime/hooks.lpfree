@@ -1,0 +1,58 @@
+@mode(freestanding)
+# Loup modules cannot import each other in a circle, so a call from a lower module to a higher one
+# goes through a variable here. `init_hooks` in main sets them all before anything runs.
+
+from mem import (trap);
+
+@overflowWrapping
+pub func unset_2_uint64(a0: uint64, a1: uint64): uint64 {
+    trap();
+    return 0;
+}
+
+@overflowWrapping
+pub func unset_1_uint64(a0: uint64): uint64 {
+    trap();
+    return 0;
+}
+
+@overflowWrapping
+pub func unset_4_uint64(a0: uint64, a1: uint64, a2: uint64, a3: uint64): uint64 {
+    trap();
+    return 0;
+}
+
+@overflowWrapping
+pub func unset_1_float_f(a0: float): float {
+    trap();
+    return 0.0;
+}
+
+@overflowWrapping
+pub func unset_2_uint64_bool(a0: uint64, a1: bool): uint64 {
+    trap();
+    return 0;
+}
+
+@overflowWrapping
+pub func unset_3_bool_bool(a0: uint64, a1: uint64, a2: bool): bool {
+    trap();
+    return false;
+}
+
+pub var h_astep: fn(uint64, uint64): uint64 = unset_2_uint64;
+pub var h_bytes_like: fn(uint64): uint64 = unset_1_uint64;
+pub var h_bytes_percent: fn(uint64, uint64): uint64 = unset_2_uint64;
+pub var h_call: fn(uint64, uint64, uint64, uint64): uint64 = unset_4_uint64;
+pub var h_call_native: fn(uint64, uint64, uint64, uint64): uint64 = unset_4_uint64;
+pub var h_construct: fn(uint64, uint64, uint64, uint64): uint64 = unset_4_uint64;
+pub var h_eq: fn(uint64, uint64): uint64 = unset_2_uint64;
+pub var h_fneg: fn(float): float = unset_1_float_f;
+pub var h_force_lazy: fn(uint64): uint64 = unset_1_uint64;
+pub var h_format_exc: fn(uint64, bool): uint64 = unset_2_uint64_bool;
+pub var h_gen_send: fn(uint64, uint64): uint64 = unset_2_uint64;
+pub var h_hash: fn(uint64): uint64 = unset_1_uint64;
+pub var h_percent: fn(uint64, uint64): uint64 = unset_2_uint64;
+pub var h_repr: fn(uint64): uint64 = unset_1_uint64;
+pub var h_sort_list: fn(uint64, uint64, bool): bool = unset_3_bool_bool;
+pub var h_to_int: fn(uint64): uint64 = unset_1_uint64;

@@ -1,0 +1,1146 @@
+@mode(freestanding)
+# Integers of any size: sign and magnitude, 32-bit limbs, lowest first.
+#
+# Every function takes and returns values: an int32 or a K_BIG object, which is never one that would fit int32.
+# `load` puts an operand into one of three slots, so that both forms look the same to the arithmetic.
+
+from mem import (bits, clz, copyb, malloc, mfree, obj, si, stop, ui, unbits);
+from hooks import (h_fneg);
+from names import (C_0, C_MINUS, C_UNDER);
+from value import (K_BIG, TAG, by_n, by_p, hexdigit, int_of, is_bool, kind, putb, puti, putu, vi32);
+from types import (un);
+from ops import (len, next);
+
+pub var g_lp: buffer[uint64, 4]; # address of the limbs
+pub var g_ln: buffer[uint64, 4]; # how many
+pub var g_ls: buffer[uint64, 4]; # 1 when negative
+pub var g_lt: buffer[uint64, 4]; # room for a small operand
+pub var g_i: uint64 = 0; # what `as_i64` found
+pub var g_quot: uint64 = 0;
+pub var g_rem: uint64 = 0;
+
+@overflowWrapping
+pub func is_int(v: uint64): bool {
+    return v >= TAG or kind(v) == K_BIG;
+}
+
+@overflowWrapping
+pub func load(v: uint64, k: uint64): void {
+    let i = si(k);
+    if (v >= TAG) {
+        let x = int_of(v);
+        let neg = si(x) < 0;
+        let m = if (neg) {
+            0 - x
+        } else {
+            x
+        };
+        g_lt[i] = m;
+        g_lp[i] = addressOf(g_lt) + k * 8;
+        g_ln[i] = if (m == 0) {
+            (0 as uint64)
+        } else {
+            (1 as uint64)
+        };
+        g_ls[i] = if (neg) {
+            (1 as uint64)
+        } else {
+            (0 as uint64)
+        };
+        return;
+    }
+    g_lp[i] = v + 16;
+    g_ln[i] = bufGetU32(v, 2);
+    g_ls[i] = bufGetU32(v, 1);
+}
+
+@overflowWrapping
+pub func bobj(n: uint64, neg: uint64): uint64 {
+    let b = obj(K_BIG, 16 + n * 4);
+    bufSetU32(b, 1, neg);
+    bufSetU32(b, 2, n);
+    bufSetU32(b, 3, n);
+    return b;
+}
+
+# Drop leading zeros, and turn a result that fits into an int32.
+@overflowWrapping
+pub func norm(b: uint64): uint64 {
+    var n = bufGetU32(b, 2);
+    while (n > 0 and bufGetU32(b, 3 + n) == 0) {
+        n = n - 1;
+    }
+    bufSetU32(b, 2, n);
+    if (n == 0) {
+        return TAG;
+    }
+    if (n == 1) {
+        let x = bufGetU32(b, 4);
+        if (bufGetU32(b, 1) == 0) {
+            if (x < 0x8000_0000) {
+                return TAG | x;
+            }
+        } else if (x <= 0x8000_0000) {
+            return vi32(0 - x);
+        }
+    }
+    return b;
+}
+
+@overflowWrapping
+pub func vu64(x: uint64, neg: uint64): uint64 {
+    let b = bobj(2, neg);
+    bufSetU64(b, 2, x);
+    return norm(b);
+}
+
+# A signed 64-bit integer as a value.
+@overflowWrapping
+pub func vint(x: uint64): uint64 {
+    if (ui(si(x << 32) >> 32) == x) {
+        return TAG | (x & 0xFFFF_FFFF);
+    }
+    let neg = si(x) < 0;
+    let m = if (neg) {
+        0 - x
+    } else {
+        x
+    };
+    let b = bobj(if (m >> 32 == 0) {
+        (1 as uint64)
+    } else {
+        (2 as uint64)
+    }, if (neg) {
+        (1 as uint64)
+    } else {
+        (0 as uint64)
+    });
+    if (m >> 32 == 0) {
+        bufSetU32(b, 4, m);
+    } else {
+        bufSetU64(b, 2, m);
+    }
+    return b;
+}
+
+# The integer in a value that is one (or a bool, or a subclass instance), as a value; or 0.
+@overflowWrapping
+pub func as_int(v: uint64): uint64 {
+    let u = un(v);
+    if (u >= TAG) {
+        return u;
+    }
+    if (is_bool(u)) {
+        return TAG | (u & 1);
+    }
+    return if (kind(u) == K_BIG) {
+        u
+    } else {
+        (0 as uint64)
+    };
+}
+
+# Is it one that fits 64 bits? Then `g_i` is it.
+@overflowWrapping
+pub func as_i64(v: uint64): bool {
+    if (v >= TAG) {
+        g_i = int_of(v);
+        return true;
+    }
+    let u = as_int(v);
+    if (u == 0) {
+        return false;
+    }
+    if (u >= TAG) {
+        g_i = int_of(u);
+        return true;
+    }
+    return big_i64(u);
+}
+
+@overflowWrapping
+pub func big_i64(b: uint64): bool {
+    let n = bufGetU32(b, 2);
+    if (n > 2) {
+        return false;
+    }
+    let m = if (n == 1) {
+        bufGetU32(b, 4)
+    } else {
+        bufGetU64(b, 2)
+    };
+    if (bufGetU32(b, 1) == 0) {
+        if (si(m) < 0) {
+            return false;
+        }
+        g_i = m;
+        return true;
+    }
+    if (m > 0x8000_0000_0000_0000) {
+        return false;
+    }
+    g_i = 0 - m;
+    return true;
+}
+
+@overflowWrapping
+pub func int_neg(v: uint64): bool {
+    return if (v >= TAG) {
+        si(int_of(v)) < 0
+    } else {
+        bufGetU32(v, 1) != 0
+    };
+}
+
+@overflowWrapping
+pub func int_zero(v: uint64): bool {
+    return v == TAG;
+}
+
+@overflowWrapping
+pub func int_odd(v: uint64): bool {
+    return (if (v >= TAG) {
+        v
+    } else {
+        bufGetU32(v, 4)
+    } & 1) != 0;
+}
+
+# ---------------------------------------------------------------- magnitudes
+@overflowWrapping
+pub func mcmp(ap: uint64, an: uint64, bp: uint64, bn: uint64): int {
+    if (an != bn) {
+        return if (an < bn) {
+            0 - 1
+        } else {
+            1
+        };
+    }
+    var i = an;
+    while (i > 0) {
+        i = i - 1;
+        let x = bufGetU32(ap, i);
+        let y = bufGetU32(bp, i);
+        if (x != y) {
+            return if (x < y) {
+                0 - 1
+            } else {
+                1
+            };
+        }
+    }
+    return 0;
+}
+
+# r = a + b with an >= bn; r has an + 1 limbs.
+@overflowWrapping
+pub func madd(ap: uint64, an: uint64, bp: uint64, bn: uint64, r: uint64): void {
+    var c: uint64 = 0;
+    for (var i: uint64 = 0; i < an; i = i + 1) {
+        c = c + bufGetU32(ap, i) + (if (i < bn) {
+            bufGetU32(bp, i)
+        } else {
+            (0 as uint64)
+        });
+        bufSetU32(r, i, c);
+        c = c >> 32;
+    }
+    bufSetU32(r, an, c);
+}
+
+# r = a - b with a >= b; r has an limbs.
+@overflowWrapping
+pub func msub(ap: uint64, an: uint64, bp: uint64, bn: uint64, r: uint64): void {
+    var c: uint64 = 0;
+    for (var i: uint64 = 0; i < an; i = i + 1) {
+        let x = bufGetU32(ap, i) - (if (i < bn) {
+            bufGetU32(bp, i)
+        } else {
+            (0 as uint64)
+        }) - c;
+        bufSetU32(r, i, x);
+        c = x >> 63;
+    }
+}
+
+# r = a * b, an + bn limbs.
+@overflowWrapping
+pub func mmul(ap: uint64, an: uint64, bp: uint64, bn: uint64, r: uint64): void {
+    if (an < bn) {
+        mmul(bp, bn, ap, an, r);
+        return;
+    }
+    if (bn >= 40) {
+        mmul_big(ap, an, bp, bn, r);
+        return;
+    }
+    for (var i: uint64 = 0; i < an + bn; i = i + 1) {
+        bufSetU32(r, i, 0);
+    }
+    for (var j: uint64 = 0; j < bn; j = j + 1) {
+        let y = bufGetU32(bp, j);
+        var c: uint64 = 0;
+        let q = r + j * 4;
+        if (y == 0) {
+            continue;
+        }
+        for (var i: uint64 = 0; i < an; i = i + 1) {
+            c = c + bufGetU32(ap, i) * y + bufGetU32(q, i);
+            bufSetU32(q, i, c);
+            c = c >> 32;
+        }
+        bufSetU32(q, an, c);
+    }
+}
+
+# r += a, in place, r long enough for the carry.
+@overflowWrapping
+pub func maddto(r: uint64, ap: uint64, an: uint64): void {
+    var c: uint64 = 0;
+    var i: uint64 = 0;
+    while (i < an) {
+        c = c + bufGetU32(r, i) + bufGetU32(ap, i);
+        bufSetU32(r, i, c);
+        c = c >> 32;
+        i = i + 1;
+    }
+    while (c != 0) {
+        c = c + bufGetU32(r, i);
+        bufSetU32(r, i, c);
+        c = c >> 32;
+        i = i + 1;
+    }
+}
+
+@overflowWrapping
+pub func msubfrom(r: uint64, ap: uint64, an: uint64): void {
+    var c: uint64 = 0;
+    var i: uint64 = 0;
+    while (i < an) {
+        let x = bufGetU32(r, i) - bufGetU32(ap, i) - c;
+        bufSetU32(r, i, x);
+        c = x >> 63;
+        i = i + 1;
+    }
+    while (c != 0) {
+        let x = bufGetU32(r, i) - c;
+        bufSetU32(r, i, x);
+        c = x >> 63;
+        i = i + 1;
+    }
+}
+
+@overflowWrapping
+pub func mtrim(p: uint64, n: uint64): uint64 {
+    var k = n;
+    while (k > 0 and bufGetU32(p, k - 1) == 0) {
+        k = k - 1;
+    }
+    return k;
+}
+
+# Karatsuba: three half-size products instead of four. A longer operand is taken in pieces.
+@overflowWrapping
+pub func mmul_big(ap: uint64, an: uint64, bp: uint64, bn: uint64, r: uint64): void {
+    if (an > bn + (bn >> 1)) {
+        for (var i: uint64 = 0; i < an + bn; i = i + 1) {
+            bufSetU32(r, i, 0);
+        }
+        let t = malloc(bn * 8);
+        var at: uint64 = 0;
+        while (at < an) {
+            let k = if (an - at < bn) {
+                an - at
+            } else {
+                bn
+            };
+            mmul(ap + at * 4, k, bp, bn, t);
+            maddto(r + at * 4, t, k + bn);
+            at = at + k;
+        }
+        mfree(t, bn * 8);
+        return;
+    }
+    let h = (an + 1) >> 1;
+    let room = (h * 6 + 8) * 4;
+    let t = malloc(room);
+    let ah = an - h;
+    let bh = if (bn > h) {
+        bn - h
+    } else {
+        (0 as uint64)
+    };
+    let bl = if (bn > h) {
+        h
+    } else {
+        bn
+    };
+    mmul(ap, h, bp, bl, r);
+    for (var i = h + bl; i < h * 2; i = i + 1) {
+        bufSetU32(r, i, 0);
+    }
+    if (bh > 0) {
+        mmul(ap + h * 4, ah, bp + h * 4, bh, r + h * 8);
+    } else {
+        for (var i = h * 2; i < an + bn; i = i + 1) {
+            bufSetU32(r, i, 0);
+        }
+    }
+    let s = t;
+    let u = t + (h + 1) * 4;
+    let m = u + (h + 1) * 4;
+    madd(ap, h, ap + h * 4, ah, s);
+    if (bh > 0) {
+        madd(bp, h, bp + h * 4, bh, u);
+    } else {
+        copyb(u, bp, bl * 4);
+        for (var i = bl; i <= h; i = i + 1) {
+            bufSetU32(u, i, 0);
+        }
+    }
+    mmul(s, h + 1, u, h + 1, m);
+    msubfrom(m, r, h * 2);
+    if (bh > 0) {
+        msubfrom(m, r + h * 8, ah + bh);
+    }
+    maddto(r + h * 4, m, mtrim(m, h * 2 + 2));
+    mfree(t, room);
+}
+
+# Divide the n limbs at p by d in place; returns the remainder.
+@overflowWrapping
+pub func mdiv1(p: uint64, n: uint64, d: uint64): uint64 {
+    var r: uint64 = 0;
+    var i = n;
+    if (d == 0) {
+        stop();
+    }
+    while (i > 0) {
+        i = i - 1;
+        let x = (r << 32) | bufGetU32(p, i);
+        bufSetU32(p, i, x / d);
+        r = x % d;
+    }
+    return r;
+}
+
+# p = p * f + c over n limbs; returns the carry.
+@overflowWrapping
+pub func mmul1(p: uint64, n: uint64, f: uint64, c0: uint64): uint64 {
+    var c = c0;
+    for (var i: uint64 = 0; i < n; i = i + 1) {
+        c = c + bufGetU32(p, i) * f;
+        bufSetU32(p, i, c);
+        c = c >> 32;
+    }
+    return c;
+}
+
+@overflowWrapping
+pub func mbits(p: uint64, n: uint64): uint64 {
+    return if (n == 0) {
+        (0 as uint64)
+    } else {
+        n * 32 + 32 - clz(bufGetU32(p, n - 1))
+    };
+}
+
+# ---------------------------------------------------------------- arithmetic
+@overflowWrapping
+pub func int_addsub(a: uint64, b: uint64, flip: uint64): uint64 {
+    load(a, 0);
+    load(b, 1);
+    let sa = g_ls[0];
+    let sb = g_ls[1] ^ flip;
+    let ap = g_lp[0];
+    let an = g_ln[0];
+    let bp = g_lp[1];
+    let bn = g_ln[1];
+    if (sa == sb) {
+        let r = bobj((if (an > bn) {
+            an
+        } else {
+            bn
+        }) + 1, sa);
+        if (an >= bn) {
+            madd(ap, an, bp, bn, r + 16);
+        } else {
+            madd(bp, bn, ap, an, r + 16);
+        }
+        return norm(r);
+    }
+    let c = mcmp(ap, an, bp, bn);
+    if (c == 0) {
+        return TAG;
+    }
+    if (c > 0) {
+        let r = bobj(an, sa);
+        msub(ap, an, bp, bn, r + 16);
+        return norm(r);
+    }
+    let r = bobj(bn, sb);
+    msub(bp, bn, ap, an, r + 16);
+    return norm(r);
+}
+
+@overflowWrapping
+pub func int_add(a: uint64, b: uint64): uint64 {
+    return int_addsub(a, b, 0);
+}
+
+@overflowWrapping
+pub func int_sub(a: uint64, b: uint64): uint64 {
+    return int_addsub(a, b, 1);
+}
+
+@overflowWrapping
+pub func int_mul(a: uint64, b: uint64): uint64 {
+    load(a, 0);
+    load(b, 1);
+    let r = bobj(g_ln[0] + g_ln[1], g_ls[0] ^ g_ls[1]);
+    mmul(g_lp[0], g_ln[0], g_lp[1], g_ln[1], r + 16);
+    return norm(r);
+}
+
+@overflowWrapping
+pub func int_negate(a: uint64): uint64 {
+    load(a, 0);
+    let n = g_ln[0];
+    let r = bobj(n, 1 - g_ls[0]);
+    copyb(r + 16, g_lp[0], n * 4);
+    return norm(r);
+}
+
+@overflowWrapping
+pub func int_abs(a: uint64): uint64 {
+    return if (int_neg(a)) {
+        int_negate(a)
+    } else {
+        a
+    };
+}
+
+@overflowWrapping
+pub func int_cmp(a: uint64, b: uint64): int {
+    load(a, 0);
+    load(b, 1);
+    if (g_ls[0] != g_ls[1]) {
+        return if (g_ls[0] == 1) {
+            0 - 1
+        } else {
+            1
+        };
+    }
+    let c = mcmp(g_lp[0], g_ln[0], g_lp[1], g_ln[1]);
+    return if (g_ls[0] == 1) {
+        0 - c
+    } else {
+        c
+    };
+}
+
+@overflowWrapping
+pub func int_bits(a: uint64): uint64 {
+    load(a, 0);
+    return mbits(g_lp[0], g_ln[0]);
+}
+
+# Quotient and remainder toward zero, into `g_quot` and `g_rem`. Knuth's algorithm D. b is not 0.
+@overflowWrapping
+pub func int_quorem(a: uint64, b: uint64): void {
+    load(a, 0);
+    load(b, 1);
+    let ap = g_lp[0];
+    let an = g_ln[0];
+    let bp = g_lp[1];
+    let bn = g_ln[1];
+    let sa = g_ls[0];
+    let sb = g_ls[1];
+    if (mcmp(ap, an, bp, bn) < 0) {
+        g_quot = TAG;
+        g_rem = a;
+        return;
+    }
+    if (bn == 1) {
+        let q = bobj(an, sa ^ sb);
+        copyb(q + 16, ap, an * 4);
+        let r = mdiv1(q + 16, an, bufGetU32(bp, 0));
+        g_quot = norm(q);
+        g_rem = vu64(r, sa);
+        return;
+    }
+    let sh = clz(bufGetU32(bp, bn - 1)) - 32;
+    let room = (an + 1 + bn) * 4;
+    let u = malloc(room);
+    let v = u + (an + 1) * 4;
+    var c: uint64 = 0;
+    for (var i: uint64 = 0; i < bn; i = i + 1) {
+        let x = (bufGetU32(bp, i) << sh) | c;
+        bufSetU32(v, i, x);
+        c = x >> 32;
+    }
+    c = 0;
+    for (var i: uint64 = 0; i < an; i = i + 1) {
+        let x = (bufGetU32(ap, i) << sh) | c;
+        bufSetU32(u, i, x);
+        c = x >> 32;
+    }
+    bufSetU32(u, an, c);
+    let q = bobj(an - bn + 1, sa ^ sb);
+    let top = bufGetU32(v, bn - 1);
+    let next = bufGetU32(v, bn - 2);
+    if (top == 0) {
+        stop();
+    }
+    var j = an - bn + 1;
+    while (j > 0) {
+        j = j - 1;
+        let x = (bufGetU32(u, j + bn) << 32) | bufGetU32(u, j + bn - 1);
+        var qh = x / top;
+        var rh = x % top;
+        while (qh >> 32 != 0 or qh * next > ((rh << 32) | bufGetU32(u, j + bn - 2))) {
+            qh = qh - 1;
+            rh = rh + top;
+            if (rh >> 32 != 0) {
+                break;
+            }
+        }
+        var bo: uint64 = 0;
+        var ca: uint64 = 0;
+        let w = u + j * 4;
+        for (var i: uint64 = 0; i < bn; i = i + 1) {
+            ca = ca + qh * bufGetU32(v, i);
+            let y = bufGetU32(w, i) - (ca & 0xFFFF_FFFF) - bo;
+            bufSetU32(w, i, y);
+            bo = y >> 63;
+            ca = ca >> 32;
+        }
+        let y = bufGetU32(w, bn) - ca - bo;
+        bufSetU32(w, bn, y);
+        if (y >> 63 != 0) {
+            qh = qh - 1;
+            var k: uint64 = 0;
+            for (var i: uint64 = 0; i < bn; i = i + 1) {
+                k = k + bufGetU32(w, i) + bufGetU32(v, i);
+                bufSetU32(w, i, k);
+                k = k >> 32;
+            }
+            bufSetU32(w, bn, bufGetU32(w, bn) + k);
+        }
+        bufSetU32(q, 4 + j, qh);
+    }
+    let r = bobj(bn, sa);
+    for (var i: uint64 = 0; i < bn; i = i + 1) {
+        bufSetU32(r, 4 + i, ((bufGetU32(u, i + 1) << 32) | bufGetU32(u, i)) >> sh);
+    }
+    mfree(u, room);
+    g_quot = norm(q);
+    g_rem = norm(r);
+}
+
+# The same, rounding down, as Python does.
+@overflowWrapping
+pub func int_divmod(a: uint64, b: uint64): void {
+    int_quorem(a, b);
+    if (g_rem != TAG and int_neg(g_rem) != int_neg(b)) {
+        let r = g_rem;
+        g_quot = int_sub(g_quot, TAG | 1);
+        g_rem = int_add(r, b);
+    }
+}
+
+@overflowWrapping
+pub func int_mod(a: uint64, b: uint64): uint64 {
+    int_divmod(a, b);
+    return g_rem;
+}
+
+@overflowWrapping
+pub func int_shl(a: uint64, n: uint64): uint64 {
+    load(a, 0);
+    let ap = g_lp[0];
+    let an = g_ln[0];
+    let w = n >> 5;
+    let s = n & 31;
+    if (an == 0) {
+        return TAG;
+    }
+    let r = bobj(an + w + 1, g_ls[0]);
+    let p = r + 16;
+    for (var i: uint64 = 0; i < w; i = i + 1) {
+        bufSetU32(p, i, 0);
+    }
+    var c: uint64 = 0;
+    for (var i: uint64 = 0; i < an; i = i + 1) {
+        let x = (bufGetU32(ap, i) << s) | c;
+        bufSetU32(p, w + i, x);
+        c = x >> 32;
+    }
+    bufSetU32(p, w + an, c);
+    return norm(r);
+}
+
+# Shift right, rounding down.
+@overflowWrapping
+pub func int_shr(a: uint64, n: uint64): uint64 {
+    load(a, 0);
+    let ap = g_lp[0];
+    let an = g_ln[0];
+    let neg = g_ls[0];
+    let w = n >> 5;
+    let s = n & 31;
+    if (w >= an) {
+        return if (neg == 0) {
+            TAG
+        } else {
+            vi32(0 - (1 as uint64))
+        };
+    }
+    let m = an - w;
+    let r = bobj(m + 1, neg);
+    let p = r + 16;
+    var lost: uint64 = 0;
+    for (var i: uint64 = 0; i < w; i = i + 1) {
+        lost = lost | bufGetU32(ap, i);
+    }
+    lost = lost | (bufGetU32(ap, w) & (((1 as uint64) << s) - 1));
+    for (var i: uint64 = 0; i < m; i = i + 1) {
+        let hi = if (w + i + 1 < an) {
+            bufGetU32(ap, w + i + 1)
+        } else {
+            (0 as uint64)
+        };
+        bufSetU32(p, i, ((hi << 32) | bufGetU32(ap, w + i)) >> s);
+    }
+    bufSetU32(p, m, 0);
+    if (neg == 1 and lost != 0) {
+        var c: uint64 = 1;
+        for (var i: uint64 = 0; i <= m; i = i + 1) {
+            c = c + bufGetU32(p, i);
+            bufSetU32(p, i, c);
+            c = c >> 32;
+        }
+    }
+    return norm(r);
+}
+
+# Bitwise or (9), xor (10), and (11), on two's complement.
+@overflowWrapping
+pub func int_bitop(op: uint64, a: uint64, b: uint64): uint64 {
+    load(a, 0);
+    load(b, 1);
+    let n = (if (g_ln[0] > g_ln[1]) {
+        g_ln[0]
+    } else {
+        g_ln[1]
+    }) + 1;
+    let sa = g_ls[0];
+    let sb = g_ls[1];
+    let ma = 0 - sa;
+    let mb = 0 - sb;
+    let neg = (if (op == 9) {
+        sa | sb
+    } else if (op == 10) {
+        sa ^ sb
+    } else {
+        sa & sb
+    });
+    let mr = 0 - neg;
+    let r = bobj(n, neg);
+    var ca = sa;
+    var cb = sb;
+    var cr = neg;
+    let ap = g_lp[0];
+    let an = g_ln[0];
+    let bp = g_lp[1];
+    let bn = g_ln[1];
+    for (var i: uint64 = 0; i < n; i = i + 1) {
+        let x = (((if (i < an) {
+            bufGetU32(ap, i)
+        } else {
+            (0 as uint64)
+        }) ^ ma) & 0xFFFF_FFFF) + ca;
+        ca = x >> 32;
+        let y = (((if (i < bn) {
+            bufGetU32(bp, i)
+        } else {
+            (0 as uint64)
+        }) ^ mb) & 0xFFFF_FFFF) + cb;
+        cb = y >> 32;
+        let z = (if (op == 9) {
+            x | y
+        } else if (op == 10) {
+            x ^ y
+        } else {
+            x & y
+        }) & 0xFFFF_FFFF;
+        let t = ((z ^ mr) & 0xFFFF_FFFF) + cr;
+        cr = t >> 32;
+        bufSetU32(r, 4 + i, t);
+    }
+    return norm(r);
+}
+
+@overflowWrapping
+pub func int_pow(a: uint64, e: uint64): uint64 {
+    var r = TAG | 1;
+    var b = a;
+    var n = e;
+    while (n > 0) {
+        if ((n & 1) != 0) {
+            r = int_mul(r, b);
+        }
+        n = n >> 1;
+        if (n > 0) {
+            b = int_mul(b, b);
+        }
+    }
+    return r;
+}
+
+# a ** e % m, e not negative.
+@overflowWrapping
+pub func int_modpow(a: uint64, e: uint64, m: uint64): uint64 {
+    var r = int_mod(TAG | 1, m);
+    var b = int_mod(a, m);
+    let n = int_bits(e);
+    for (var i: uint64 = 0; i < n; i = i + 1) {
+        if (int_bit(e, i)) {
+            r = int_mod(int_mul(r, b), m);
+        }
+        if (i + 1 < n) {
+            b = int_mod(int_mul(b, b), m);
+        }
+    }
+    return r;
+}
+
+@overflowWrapping
+pub func int_bit(e: uint64, i: uint64): bool {
+    load(e, 0);
+    return ((bufGetU32(g_lp[0], i >> 5) >> (i & 31)) & 1) != 0;
+}
+
+@overflowWrapping
+pub func int_gcd(a: uint64, b: uint64): uint64 {
+    var x = int_abs(a);
+    var y = int_abs(b);
+    while (y != TAG) {
+        int_quorem(x, y);
+        x = y;
+        y = g_rem;
+    }
+    return x;
+}
+
+# Whole square root, by Newton's method from above.
+@overflowWrapping
+pub func int_sqrt(a: uint64): uint64 {
+    if (a == TAG) {
+        return a;
+    }
+    var x = int_shl(TAG | 1, (int_bits(a) + 1) >> 1);
+    while (true) {
+        int_quorem(a, x);
+        let y = int_shr(int_add(x, g_quot), 1);
+        if (int_cmp(y, x) >= 0) {
+            return x;
+        }
+        x = y;
+    }
+    return x;
+}
+
+@overflowWrapping
+pub func int_popcount(a: uint64): uint64 {
+    load(a, 0);
+    var c: uint64 = 0;
+    for (var i: uint64 = 0; i < g_ln[0]; i = i + 1) {
+        var x = bufGetU32(g_lp[0], i);
+        while (x != 0) {
+            x = x & (x - 1);
+            c = c + 1;
+        }
+    }
+    return c;
+}
+
+# ---------------------------------------------------------------- text
+# Append the digits of |a| in a base from 2 to 36.
+@overflowWrapping
+pub func put_mag(o: uint64, a: uint64, base: uint64): void {
+    load(a, 0);
+    let n = g_ln[0];
+    if (n == 0) {
+        putb(o, C_0);
+        return;
+    }
+    if (base == 10 and n <= 2) {
+        putu(o, if (n == 1) {
+            bufGetU32(g_lp[0], 0)
+        } else {
+            bufGetU32(g_lp[0], 0) | (bufGetU32(g_lp[0], 1) << 32)
+        });
+        return;
+    }
+    var chunk = base;
+    var per: uint64 = 1;
+    if (base < 2) {
+        stop();
+    }
+    while (chunk * base < 0x1_0000_0000) {
+        chunk = chunk * base;
+        per = per + 1;
+    }
+    let t = malloc(n * 4);
+    copyb(t, g_lp[0], n * 4);
+    let start = by_n(o);
+    var k = n;
+    while (k > 0) {
+        var r = mdiv1(t, k, chunk);
+        k = mtrim(t, k);
+        for (var i: uint64 = 0; i < per; i = i + 1) {
+            if (k == 0 and r == 0) {
+                break;
+            }
+            putb(o, hexdigit(r % base));
+            r = r / base;
+        }
+    }
+    mfree(t, n * 4);
+    let p = by_p(o);
+    var i = start;
+    var j = by_n(o) - 1;
+    while (i < j) {
+        let x = bufGetU8(p, i);
+        bufSetU8(p, i, bufGetU8(p, j));
+        bufSetU8(p, j, x);
+        i = i + 1;
+        j = j - 1;
+    }
+}
+
+@overflowWrapping
+pub func put_int(o: uint64, a: uint64): void {
+    if (a >= TAG) {
+        puti(o, int_of(a));
+        return;
+    }
+    if (int_neg(a)) {
+        putb(o, C_MINUS);
+    }
+    put_mag(o, a, 10);
+}
+
+@overflowWrapping
+pub func digit_val(c: uint64): uint64 {
+    if (c >= 48 and c < 58) {
+        return c - 48;
+    }
+    let l = c | 32;
+    if (l >= 97 and l < 123) {
+        return l - 87;
+    }
+    return 99;
+}
+
+# The digits at p, all known to be right for the base (`_` is skipped), as a value.
+@overflowWrapping
+pub func int_digits(p: uint64, n: uint64, base: uint64, neg: uint64): uint64 {
+    if (base < 2) {
+        stop();
+    }
+    var chunk = base;
+    var per: uint64 = 1;
+    while (chunk * base < 0x1_0000_0000) {
+        chunk = chunk * base;
+        per = per + 1;
+    }
+    let bits_per = if (base <= 2) {
+        (1 as uint64)
+    } else if (base <= 4) {
+        (2 as uint64)
+    } else if (base <= 8) {
+        (3 as uint64)
+    } else if (base <= 16) {
+        (4 as uint64)
+    } else if (base <= 32) {
+        (5 as uint64)
+    } else {
+        (6 as uint64)
+    };
+    let r = bobj(n * bits_per / 32 + 2, neg);
+    let q = r + 16;
+    var used: uint64 = 0;
+    var acc: uint64 = 0;
+    var f: uint64 = 1;
+    var k: uint64 = 0;
+    for (var i: uint64 = 0; i < n; i = i + 1) {
+        let c = bufGetU8(p, i);
+        if (c == C_UNDER) {
+            continue;
+        }
+        acc = acc * base + digit_val(c);
+        f = f * base;
+        k = k + 1;
+        if (k == per) {
+            let c2 = mmul1(q, used, f, acc);
+            if (c2 != 0) {
+                bufSetU32(q, used, c2);
+                used = used + 1;
+            }
+            acc = 0;
+            f = 1;
+            k = 0;
+        }
+    }
+    if (k > 0) {
+        let c2 = mmul1(q, used, f, acc);
+        if (c2 != 0) {
+            bufSetU32(q, used, c2);
+            used = used + 1;
+        }
+    }
+    bufSetU32(r, 2, used);
+    return norm(r);
+}
+
+# ---------------------------------------------------------------- floats
+# m * 2^e rounded to the nearest double, ties to even. The lowest bit of m may stand for "and something more"
+# when m has its top bits set.
+@overflowWrapping
+pub func compose(m0: uint64, e0: uint64): float {
+    if (m0 == 0) {
+        return 0.0;
+    }
+    let s = clz(m0);
+    let m = m0 << s;
+    let top = si(e0) - (s as int) + 63;
+    if (top > 1023) {
+        return unbits(0x7FF0_0000_0000_0000);
+    }
+    var sh: uint64 = 11;
+    if (top < 0 - 1022) {
+        let more = 0 - 1022 - top;
+        if (more > 53) {
+            return 0.0;
+        }
+        sh = 11 + (more as uint64);
+    }
+    let q = if (sh == 64) {
+        (0 as uint64)
+    } else {
+        m >> sh
+    };
+    let rest = if (sh == 64) {
+        m
+    } else {
+        m & (((1 as uint64) << sh) - 1)
+    };
+    let half = (1 as uint64) << (sh - 1);
+    let up = if (rest > half or (rest == half and (q & 1) == 1)) {
+        (1 as uint64)
+    } else {
+        (0 as uint64)
+    };
+    if (top < 0 - 1022) {
+        return unbits(q + up);
+    }
+    return unbits((ui(top + 1022) << 52) + q + up);
+}
+
+# |a| * 2^e, with `more` when there is a remainder below it.
+@overflowWrapping
+pub func mag_float(a: uint64, more: bool, e: uint64): float {
+    load(a, 0);
+    let p = g_lp[0];
+    let n = g_ln[0];
+    let len = mbits(p, n);
+    if (len <= 64) {
+        let m = (if (n > 0) {
+            bufGetU32(p, 0)
+        } else {
+            (0 as uint64)
+        }) | (if (n > 1) {
+            bufGetU32(p, 1) << 32
+        } else {
+            (0 as uint64)
+        });
+        return compose(if (more) {
+            m | 1
+        } else {
+            m
+        }, e);
+    }
+    let r = len - 64;
+    let w = r >> 5;
+    let s = r & 31;
+    var m = (bufGetU32(p, w) | (bufGetU32(p, w + 1) << 32)) >> s;
+    if (s != 0) {
+        m = m | (bufGetU32(p, w + 2) << (64 - s));
+    }
+    var low = bufGetU32(p, w) & (((1 as uint64) << s) - 1);
+    for (var i: uint64 = 0; i < w; i = i + 1) {
+        low = low | bufGetU32(p, i);
+    }
+    return compose(if (low != 0 or more) {
+        m | 1
+    } else {
+        m
+    }, e + r);
+}
+
+@overflowWrapping
+pub func int_float(a: uint64): float {
+    if (a >= TAG) {
+        return si(int_of(a)) as float;
+    }
+    let f = mag_float(a, false, 0);
+    return if (int_neg(a)) {
+        0.0 - f
+    } else {
+        f
+    };
+}
+
+# a / b, correctly rounded.
+@overflowWrapping
+pub func int_ratio(a: uint64, b: uint64): float {
+    if (a == TAG) {
+        return if (int_neg(b)) {
+            h_fneg(0.0)
+        } else {
+            0.0
+        };
+    }
+    let sh = si(66 - (int_bits(a) - int_bits(b)));
+    let x = int_abs(a);
+    let y = int_abs(b);
+    if (sh > 0) {
+        int_quorem(int_shl(x, ui(sh)), y);
+    } else {
+        int_quorem(x, int_shl(y, ui(0 - sh)));
+    }
+    let f = mag_float(g_quot, g_rem != TAG, ui(0 - sh));
+    return if (int_neg(a) != int_neg(b)) {
+        0.0 - f
+    } else {
+        f
+    };
+}
+
+# The whole part of a finite double.
+@overflowWrapping
+pub func int_of_float(x: float): uint64 {
+    let b = bits(x);
+    let e = (b >> 52) & 2047;
+    let neg = b >> 63;
+    if (e < 1023) {
+        return TAG;
+    }
+    let m = (b & 0xF_FFFF_FFFF_FFFF) | 0x10_0000_0000_0000;
+    if (e <= 1075) {
+        return vu64(m >> (1075 - e), neg);
+    }
+    return int_shl(vu64(m, neg), e - 1075);
+}
