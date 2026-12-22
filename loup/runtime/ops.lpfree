@@ -2171,20 +2171,21 @@ pub func contains(c: uint64, x: uint64): uint64 {
         }
         return 2;
     }
-    while (true) {
+    g_nogc = g_nogc + 1;
+    var r: uint64 = 0;
+    while (r == 0) {
         let y = next(it);
-        if (y == 1) {
-            return 2;
-        }
         if (y == 0) {
-            return 0;
+            break;
         }
-        let r = eqi(y, x);
-        if (r != 0) {
-            return r;
-        }
+        r = if (y == 1) {
+            (2 as uint64)
+        } else {
+            eqi(y, x)
+        };
     }
-    return 0;
+    g_nogc = g_nogc - 1;
+    return r;
 }
 
 # Offset of the first occurrence of m bytes at q in the n bytes at p, or MISSING.
@@ -3941,7 +3942,11 @@ pub func next(it: uint64): uint64 {
             bufSetU64(it, 2, NOLIMIT);
             return 0;
         }
-        return next_other(it, which);
+        # these hold values while they run Python code
+        g_nogc = g_nogc + 1;
+        let r = next_other(it, which);
+        g_nogc = g_nogc - 1;
+        return r;
     }
     if (k == K_GEN) {
         return gen_next(it);

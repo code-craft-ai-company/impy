@@ -279,7 +279,11 @@ pub func malloc_big(n: uint64): uint64 {
 @overflowWrapping
 pub func malloc(n: uint64): uint64 {
     if (n <= 256) {
-        let c = (n + 15) >> 4;
+        let c = if (n == 0) {
+            (1 as uint64)
+        } else {
+            (n + 15) >> 4
+        };
         let p = g_small[si(c)];
         if (p != 0) {
             g_small[si(c)] = bufGetU64(p, 0);
@@ -296,7 +300,11 @@ pub func mfree(p: uint64, n: uint64): void {
         return;
     }
     if (n <= 256) {
-        let c = (n + 15) >> 4;
+        let c = if (n == 0) {
+            (1 as uint64)
+        } else {
+            (n + 15) >> 4
+        };
         bufSetU64(p, 0, g_small[si(c)]);
         g_small[si(c)] = p;
         return;
@@ -310,7 +318,11 @@ pub func mfree(p: uint64, n: uint64): void {
 @overflowWrapping
 pub func msize(n: uint64): uint64 {
     if (n <= 256) {
-        return (n + 15) & 0xFFF0;
+        return if (n == 0) {
+            (16 as uint64)
+        } else {
+            (n + 15) & 0xFFF0
+        };
     }
     return big_size(big_class(n));
 }
