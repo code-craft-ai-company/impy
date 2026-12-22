@@ -1,0 +1,7 @@
+start E1M1 [] 0
+end True
+start E1M2 [False] 0
+still ticking E1M2
+old actor is gone
+died <Player 0> None
+False

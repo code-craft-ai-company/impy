@@ -1,0 +1,42 @@
+level E1M1 2 0 True True True
+player <Player 0> 100 0 pistol ['fist', 'pistol'] {'bullets': 50, 'shells': 0, 'cells': 0, 'rockets': 0} 50 [] False
+Tough 333 True True True True False
+True 1.5 100 True True True 20.0 56.0
+True True True True
+True True True True
+80 ('dmg', 41, True)
+-420 False
+['spawn', ('dmg', 41, True), ('dmg', 1000, True)]
+['spawn', ('dmg', 41, True), ('dmg', 1000, True), ('death', True), 'death+3']
+False
+removed
+ReferenceError this Tough is no longer on the map
+500 True
+True
+70 30 1 12 100
+True ['fist', 'pistol', 'shotgun'] 16 True 95 True ['blue_card'] True 100 False
+True 100
+90
+coin <Player 0>
+coins left 0
+mixed True
+done
+Ball 30 True
+Rocket True 25
+True False
+True
+True 10
+True
+True True
+5
+True <class 'bool'>
+77 False
+True
+24.0 False
+16.0
+True True 5 True
+flag [1] True
+True
+unknown actor type 'Nonsense'
+this game has no Megasphere
+end False True

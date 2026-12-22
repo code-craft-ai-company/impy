@@ -1,0 +1,4 @@
+target/
+__pycache__/
+*.wasm
+/doom/build/

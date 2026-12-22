@@ -1,0 +1,118 @@
+# Impy
+
+Python 3.15's syntax, compiled to WebAssembly instead of bytecode, running on the
+[Loup](https://github.com/code-craft-ai-company/loup-releases) runtime, with a `doom` module for scripting a real Doom engine.
+
+```python
+from doom import *
+import random
+
+class Wraith(Actor, replaces="Demon", health=220, speed=14):
+    def run(self):                      # a generator is a script: `yield n` sleeps n tics
+        while True:
+            yield random.randint(20, 70)
+            self.shadow = not self.shadow
+
+    def on_damage(self, amount, source, inflictor):
+        return amount * 2 if self.shadow else amount
+
+run()
+```
+
+## How it works
+
+`impy script.py` parses the program and every module it imports, compiles each function to a Wasm function, links them with
+the Impy runtime (objects, garbage collector, builtins; Rust compiled to Wasm) into one module, and pipes it to `loup-launcher`,
+whose Cranelift compiler turns it into machine code. No Wasm is written to disk and there is no interpreter loop.
+
+It compiles whole programs when they are loaded. It does not watch running code and recompile hot functions: Loup gives a
+guest no way to add code to itself, which is also why `eval`, `exec` and `compile` do not exist.
+
+## Build and run
+
+Needs Rust with the `wasm32-unknown-unknown` target, and Loup 1.36.1 or later. `wasm-opt` is used if it is on `PATH`.
+
+```bash
+./build.sh
+export IMPY_LOUP=/path/to/loup-launcher     # or have loup-launcher on PATH or in ~/.loup/bin
+target/release/impy script.py args...
+target/release/impy build script.py -o script.wasm
+target/release/impy check script.py         # syntax only
+```
+
+## Doom
+
+```bash
+doom/build.sh                               # or: doom/build.sh sdl (untested), doom/build.sh headless
+export IMPY=$PWD/target/release/impy
+doom/build/doom-xlib -iwad freedoom1.wad -impy doom/examples/horde.py
+```
+
+`doom/build.sh` fetches [doomgeneric](https://github.com/ozkl/doomgeneric) at a fixed commit, applies `doomgeneric.patch` and
+adds the bridge, `impy_doom.c`. The script runs in its own sandboxed process and takes part in every game tic. If it crashes
+or hangs, the game carries on without it.
+
+**Actors.** `class Name(Actor, ...)` with `replaces=` (things of this type become yours), `base=` (what to copy; defaults to
+`replaces`), `ednum=` (map editor number), `missile=`, `flags={"shadow": True}`, `health speed missile_speed radius height mass
+damage pain_chance reaction_time` and `see_ attack_ pain_ death_ active_sound`. Types use ZDoom's names (`"DoomImp"`) or your classes.
+
+| Override | Called |
+|---|---|
+| `on_spawn()`, `on_tick()`, `on_remove()` | at birth, each tic, when it leaves the map |
+| `on_damage(amount, source, inflictor)` | before damage lands; return the amount to use, or `None` |
+| `on_death(killer)` | on dying |
+| `on_touch(toucher)` | for pickups; return true if you handled it |
+| `run()` | a generator that lives until the actor dies |
+
+Actors have `x y z pos angle vx vy vz health alive exists target radius height sector name`, flags such as `shadow` and
+`no_gravity`, and `hurt heal kill remove teleport step fits thrust face angle_to distance_to can_see near aim shoot fire blast
+play alert set_state sprite`. `player` adds `armor ammo max_ammo weapon weapons keys powers kills items secrets god attacking
+using give() message()`.
+
+**Events.** `@on.level_start`, `level_load` (a saved game), `level_end`, `tick(every=35)`, `kill`, `player_death`, `damage`,
+`use_line(tag=7)`, `cross_line`, `shoot_line`, `key("h")`. Line events fire only for lines that have a special. Any handler may be
+a generator: `yield 35` waits a second, `yield lambda: cond` waits until it holds.
+
+**Level.** `level.name time sectors(tag) sector_at(x, y) actors(kind, alive=) door(tag, how) exit()`; sectors have
+`floor ceiling light special move_floor(to, speed) move_ceiling(...)`. Also `spawn(kind, x, y)`, `message`, `sound`, `start(generator)`.
+
+A handler that raises is reported and, after three failures, switched off; one that loops forever is stopped.
+Python variables are not stored in saved games: after a load, scripted actors come back with their class and health and start afresh.
+
+## What is not Python
+
+- No `eval`, `exec`, `compile`, metaclass `__prepare__`, or importing files that were not known when the program was compiled (`-m` adds one).
+- The library is Impy's own subset: `abc annotationlib asyncio bisect collections contextlib copy dataclasses enum functools heapq
+  inspect io itertools json math operator os random string sys time traceback types typing warnings`. No `re`, `datetime`, `struct`, threads or C extensions.
+- Files are UTF-8 text only (`"rb"` works on UTF-8 content); there is no directory listing. Standard input is read whole before the first line is returned.
+- `range` stops at 64 bits, `globals()` and a module's `__dict__` are copies, and the text of some error messages differs.
+
+## Speed
+
+Milliseconds on one 4-core cloud machine, a single run each:
+
+| | Impy | CPython 3.15.3 |
+|---|---|---|
+| `fib(27)` | 39 | 20 |
+| 1M-step integer loop past 2³¹ | 153 | 55 |
+| Mandelbrot 100×100 | 25 | 16 |
+| 200k objects made by `__add__` | 218 | 25 |
+| sieve to 500k | 57 | 33 |
+| 500k dict updates | 73 | 33 |
+| 200k string operations | 65 | 21 |
+
+So Impy is **slower than CPython** at present, by 1.6 to 9 times here. Start-up is 0.3 to 1.3 s, nearly all of it Loup compiling the module.
+In Doom, 100 actors running `on_tick` cost about 3 ms of a 28.6 ms tic.
+
+## Tests
+
+```bash
+python3.15 -I tests/differential.py $IMPY           # same output, exit code and error as CPython
+python3.15 tests/syntax_errors.py $IMPY CPYTHON/Lib/test    # accept or reject like CPython
+python3.15 tests/syntax_corpus.py $IMPY LIB_DIR
+python3.15 tests/doom/run.py $IMPY doom/build/doom-headless freedoom1.wad
+```
+
+## Licences
+
+`doom/` is linked into Doom and is GPL-2.0-or-later. The rest has no licence yet: that is the owner's choice.

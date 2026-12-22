@@ -1,0 +1,511 @@
+diff --git a/doomgeneric/d_main.c b/doomgeneric/d_main.c
+index 9012e5f..ed89412 100644
+--- a/doomgeneric/d_main.c
++++ b/doomgeneric/d_main.c
+@@ -69,6 +69,7 @@
+ #include "net_query.h"
+ 
+ #include "p_setup.h"
++#include "impy_doom.h"
+ #include "r_local.h"
+ #include "statdump.h"
+ 
+@@ -1765,6 +1766,7 @@ void D_DoomMain (void)
+ 
+     DEH_printf("\nP_Init: Init Playloop state.\n");
+     P_Init ();
++    Impy_Init ();
+ 
+     DEH_printf("S_Init: Setting up sound.\n");
+     S_Init (sfxVolume * 8, musicVolume * 8);
+diff --git a/doomgeneric/g_game.c b/doomgeneric/g_game.c
+index 9954d78..3ab2d85 100644
+--- a/doomgeneric/g_game.c
++++ b/doomgeneric/g_game.c
+@@ -71,6 +71,7 @@
+ 
+ 
+ #include "g_game.h"
++#include "impy_doom.h"
+ 
+ 
+ #define SAVEGAMESIZE	0x2c000
+@@ -732,6 +733,9 @@ static void SetMouseButtons(unsigned int buttons_mask)
+ // 
+ boolean G_Responder (event_t* ev) 
+ { 
++    if (Impy_Key (ev))
++	return true;
++
+     // allow spy mode changes even during the demo
+     if (gamestate == GS_LEVEL && ev->type == ev_keydown 
+      && ev->data1 == key_spy && (singledemo || !deathmatch) )
+@@ -1348,6 +1352,7 @@ void G_DoCompleted (void)
+     int             i; 
+ 	 
+     gameaction = ga_nothing; 
++    Impy_LevelEnd (secretexit);
+  
+     for (i=0 ; i<MAXPLAYERS ; i++) 
+ 	if (playeringame[i]) 
+diff --git a/doomgeneric/info.c b/doomgeneric/info.c
+index 9389e84..b453c9c 100644
+--- a/doomgeneric/info.c
++++ b/doomgeneric/info.c
+@@ -1095,7 +1095,8 @@ state_t	states[NUMSTATES] = {
+ };
+ 
+ 
+-mobjinfo_t mobjinfo[NUMMOBJTYPES] = {
++int impy_base[IMPY_MAXTYPES];
++mobjinfo_t mobjinfo[IMPY_MAXTYPES] = {
+ 
+     {		// MT_PLAYER
+ 	-1,		// doomednum
+diff --git a/doomgeneric/info.h b/doomgeneric/info.h
+index 648b518..de2b65b 100644
+--- a/doomgeneric/info.h
++++ b/doomgeneric/info.h
+@@ -1326,6 +1326,9 @@ typedef struct
+ 
+ } mobjinfo_t;
+ 
+-extern mobjinfo_t mobjinfo[NUMMOBJTYPES];
++#define IMPY_MAXTYPES (NUMMOBJTYPES + 512)
++#define IMPY_EXACT 0x10000 // P_SpawnMobj: this very type, whatever a script replaces it with
++extern mobjinfo_t mobjinfo[IMPY_MAXTYPES];
++extern int impy_base[IMPY_MAXTYPES]; // the built-in type a scripted type descends from
+ 
+ #endif
+diff --git a/doomgeneric/p_enemy.c b/doomgeneric/p_enemy.c
+index f2b44d1..c233420 100644
+--- a/doomgeneric/p_enemy.c
++++ b/doomgeneric/p_enemy.c
+@@ -214,14 +214,14 @@ boolean P_CheckMissileRange (mobj_t* actor)
+ 
+     dist >>= 16;
+ 
+-    if (actor->type == MT_VILE)
++    if (actor->base == MT_VILE)
+     {
+ 	if (dist > 14*64)	
+ 	    return false;	// too far away
+     }
+ 	
+ 
+-    if (actor->type == MT_UNDEAD)
++    if (actor->base == MT_UNDEAD)
+     {
+ 	if (dist < 196)	
+ 	    return false;	// close for fist attack
+@@ -229,9 +229,9 @@ boolean P_CheckMissileRange (mobj_t* actor)
+     }
+ 	
+ 
+-    if (actor->type == MT_CYBORG
+-	|| actor->type == MT_SPIDER
+-	|| actor->type == MT_SKULL)
++    if (actor->base == MT_CYBORG
++	|| actor->base == MT_SPIDER
++	|| actor->base == MT_SKULL)
+     {
+ 	dist >>= 1;
+     }
+@@ -239,7 +239,7 @@ boolean P_CheckMissileRange (mobj_t* actor)
+     if (dist > 200)
+ 	dist = 200;
+ 		
+-    if (actor->type == MT_CYBORG && dist > 160)
++    if (actor->base == MT_CYBORG && dist > 160)
+ 	dist = 160;
+ 		
+     if (P_Random () < dist)
+@@ -565,7 +565,7 @@ void A_KeenDie (mobj_t* mo)
+ 
+ 	mo2 = (mobj_t *)th;
+ 	if (mo2 != mo
+-	    && mo2->type == mo->type
++	    && mo2->base == mo->base
+ 	    && mo2->health > 0)
+ 	{
+ 	    // other Keen not dead
+@@ -635,8 +635,8 @@ void A_Look (mobj_t* actor)
+ 	    break;
+ 	}
+ 
+-	if (actor->type==MT_SPIDER
+-	    || actor->type == MT_CYBORG)
++	if (actor->base==MT_SPIDER
++	    || actor->base == MT_CYBORG)
+ 	{
+ 	    // full volume
+ 	    S_StartSound (NULL, sound);
+@@ -1464,7 +1464,7 @@ A_PainShootSkull
+     while (currentthinker != &thinkercap)
+     {
+ 	if (   (currentthinker->function.acp1 == (actionf_p1)P_MobjThinker)
+-	    && ((mobj_t *)currentthinker)->type == MT_SKULL)
++	    && ((mobj_t *)currentthinker)->base == MT_SKULL)
+ 	    count++;
+ 	currentthinker = currentthinker->next;
+     }
+@@ -1554,8 +1554,8 @@ void A_Scream (mobj_t* actor)
+     }
+ 
+     // Check for bosses.
+-    if (actor->type==MT_SPIDER
+-	|| actor->type == MT_CYBORG)
++    if (actor->base==MT_SPIDER
++	|| actor->base == MT_CYBORG)
+     {
+ 	// full volume
+ 	S_StartSound (NULL, sound);
+@@ -1665,8 +1665,8 @@ void A_BossDeath (mobj_t* mo)
+ 	if (gamemap != 7)
+ 	    return;
+ 		
+-	if ((mo->type != MT_FATSO)
+-	    && (mo->type != MT_BABY))
++	if ((mo->base != MT_FATSO)
++	    && (mo->base != MT_BABY))
+ 	    return;
+     }
+     else
+@@ -1694,7 +1694,7 @@ void A_BossDeath (mobj_t* mo)
+ 	
+ 	mo2 = (mobj_t *)th;
+ 	if (mo2 != mo
+-	    && mo2->type == mo->type
++	    && mo2->base == mo->base
+ 	    && mo2->health > 0)
+ 	{
+ 	    // other boss not dead
+@@ -1707,14 +1707,14 @@ void A_BossDeath (mobj_t* mo)
+     {
+ 	if (gamemap == 7)
+ 	{
+-	    if (mo->type == MT_FATSO)
++	    if (mo->base == MT_FATSO)
+ 	    {
+ 		junk.tag = 666;
+ 		EV_DoFloor(&junk,lowerFloorToLowest);
+ 		return;
+ 	    }
+ 	    
+-	    if (mo->type == MT_BABY)
++	    if (mo->base == MT_BABY)
+ 	    {
+ 		junk.tag = 667;
+ 		EV_DoFloor(&junk,raiseToTexture);
+@@ -1827,7 +1827,7 @@ void A_BrainAwake (mobj_t* mo)
+ 
+ 	m = (mobj_t *)thinker;
+ 
+-	if (m->type == MT_BOSSTARGET )
++	if (m->base == MT_BOSSTARGET )
+ 	{
+ 	    braintargets[numbraintargets] = m;
+ 	    numbraintargets++;
+diff --git a/doomgeneric/p_inter.c b/doomgeneric/p_inter.c
+index 1eb58cf..8fce228 100644
+--- a/doomgeneric/p_inter.c
++++ b/doomgeneric/p_inter.c
+@@ -38,6 +38,7 @@
+ #include "s_sound.h"
+ 
+ #include "p_inter.h"
++#include "impy_doom.h"
+ 
+ 
+ #define BONUSADD	6
+@@ -349,6 +350,9 @@ P_TouchSpecialThing
+     }
+     
+ 	
++    if (Impy_Touch (special, toucher))
++	return;
++
+     sound = sfx_itemup;	
+     player = toucher->player;
+ 
+@@ -670,9 +674,10 @@ P_KillMobj
+     mobjtype_t	item;
+     mobj_t*	mo;
+ 	
++    Impy_Killed (source, target);
+     target->flags &= ~(MF_SHOOTABLE|MF_FLOAT|MF_SKULLFLY);
+ 
+-    if (target->type != MT_SKULL)
++    if (target->base != MT_SKULL)
+ 	target->flags &= ~MF_NOGRAVITY;
+ 
+     target->flags |= MF_CORPSE|MF_DROPOFF;
+@@ -738,7 +743,7 @@ P_KillMobj
+     // Drop stuff.
+     // This determines the kind of object spawned
+     // during the death frame of a thing.
+-    switch (target->type)
++    switch (target->base)
+     {
+       case MT_WOLFSS:
+       case MT_POSSESSED:
+@@ -794,6 +799,10 @@ P_DamageMobj
+     if (target->health <= 0)
+ 	return;
+ 
++    damage = Impy_Damage (target, inflictor, source, damage);
++    if (damage < 0)
++	return;
++
+     if ( target->flags & MF_SKULLFLY )
+     {
+ 	target->momx = target->momy = target->momz = 0;
+@@ -905,9 +914,9 @@ P_DamageMobj
+ 			
+     target->reactiontime = 0;		// we're awake now...	
+ 
+-    if ( (!target->threshold || target->type == MT_VILE)
++    if ( (!target->threshold || target->base == MT_VILE)
+ 	 && source && source != target
+-	 && source->type != MT_VILE)
++	 && source->base != MT_VILE)
+     {
+ 	// if not intent on another player,
+ 	// chase after this one
+diff --git a/doomgeneric/p_map.c b/doomgeneric/p_map.c
+index e371869..362042e 100644
+--- a/doomgeneric/p_map.c
++++ b/doomgeneric/p_map.c
+@@ -320,9 +320,9 @@ boolean PIT_CheckThing (mobj_t* thing)
+ 	    return true;		// underneath
+ 		
+ 	if (tmthing->target 
+-         && (tmthing->target->type == thing->type || 
+-	    (tmthing->target->type == MT_KNIGHT && thing->type == MT_BRUISER)||
+-	    (tmthing->target->type == MT_BRUISER && thing->type == MT_KNIGHT) ) )
++         && (tmthing->target->base == thing->base || 
++	    (tmthing->target->base == MT_KNIGHT && thing->base == MT_BRUISER)||
++	    (tmthing->target->base == MT_BRUISER && thing->base == MT_KNIGHT) ) )
+ 	{
+ 	    // Don't hit same species as originator.
+ 	    if (thing == tmthing->target)
+@@ -332,7 +332,7 @@ boolean PIT_CheckThing (mobj_t* thing)
+             // "monsters of the same species cant hurt each other" behavior
+             // through dehacked patches
+ 
+-	    if (thing->type != MT_PLAYER && !deh_species_infighting)
++	    if (thing->base != MT_PLAYER && !deh_species_infighting)
+ 	    {
+ 		// Explode, but do no damage.
+ 		// Let players missile other players.
+@@ -1219,8 +1219,8 @@ boolean PIT_RadiusAttack (mobj_t* thing)
+ 
+     // Boss spider and cyborg
+     // take no damage from concussion.
+-    if (thing->type == MT_CYBORG
+-	|| thing->type == MT_SPIDER)
++    if (thing->base == MT_CYBORG
++	|| thing->base == MT_SPIDER)
+ 	return true;	
+ 		
+     dx = abs(thing->x - bombspot->x);
+diff --git a/doomgeneric/p_mobj.c b/doomgeneric/p_mobj.c
+index a3b9c43..ce2df00 100644
+--- a/doomgeneric/p_mobj.c
++++ b/doomgeneric/p_mobj.c
+@@ -32,6 +32,7 @@
+ #include "s_sound.h"
+ 
+ #include "doomstat.h"
++#include "impy_doom.h"
+ 
+ 
+ void G_PlayerReborn (int player);
+@@ -515,9 +516,11 @@ P_SpawnMobj
+ 	
+     mobj = Z_Malloc (sizeof(*mobj), PU_LEVEL, NULL);
+     memset (mobj, 0, sizeof (*mobj));
++    if (type & IMPY_EXACT) type &= ~IMPY_EXACT; else type = Impy_Replace(type);
+     info = &mobjinfo[type];
+ 	
+     mobj->type = type;
++    mobj->base = impy_base[type];
+     mobj->info = info;
+     mobj->x = x;
+     mobj->y = y;
+@@ -555,6 +558,7 @@ P_SpawnMobj
+     mobj->thinker.function.acp1 = (actionf_p1)P_MobjThinker;
+ 	
+     P_AddThinker (&mobj->thinker);
++    Impy_Spawned (mobj);
+ 
+     return mobj;
+ }
+@@ -571,6 +575,7 @@ int		iquetail;
+ 
+ void P_RemoveMobj (mobj_t* mobj)
+ {
++    Impy_Removed (mobj);
+     if ((mobj->flags & MF_SPECIAL)
+ 	&& !(mobj->flags & MF_DROPPED)
+ 	&& (mobj->type != MT_INV)
+@@ -790,11 +795,11 @@ void P_SpawnMapThing (mapthing_t* mthing)
+ 	return;
+ 	
+     // find which type to spawn
+-    for (i=0 ; i< NUMMOBJTYPES ; i++)
++    for (i=0 ; i< IMPY_MAXTYPES ; i++)
+ 	if (mthing->type == mobjinfo[i].doomednum)
+ 	    break;
+ 	
+-    if (i==NUMMOBJTYPES)
++    if (i==IMPY_MAXTYPES)
+ 	I_Error ("P_SpawnMapThing: Unknown type %i at (%i, %i)",
+ 		 mthing->type,
+ 		 mthing->x, mthing->y);
+@@ -956,6 +961,7 @@ P_SpawnMissile
+     angle_t	an;
+     int		dist;
+ 
++    type = Impy_Missile (source, type);
+     th = P_SpawnMobj (source->x,
+ 		      source->y,
+ 		      source->z + 4*8*FRACUNIT, type);
+diff --git a/doomgeneric/p_mobj.h b/doomgeneric/p_mobj.h
+index 90ed764..a9c3a30 100644
+--- a/doomgeneric/p_mobj.h
++++ b/doomgeneric/p_mobj.h
+@@ -241,6 +241,9 @@ typedef struct mobj_s
+     int			validcount;
+ 
+     mobjtype_t		type;
++    mobjtype_t		base;	// built-in ancestor, what the engine's special cases look at
++    int			impy_id;
++    int			impy_quiet;
+     mobjinfo_t*		info;	// &mobjinfo[mobj->type]
+     
+     int			tics;	// state tic counter
+diff --git a/doomgeneric/p_saveg.c b/doomgeneric/p_saveg.c
+index 5cb8196..ae5314c 100644
+--- a/doomgeneric/p_saveg.c
++++ b/doomgeneric/p_saveg.c
+@@ -26,6 +26,7 @@
+ #include "z_zone.h"
+ #include "p_local.h"
+ #include "p_saveg.h"
++#include "impy_doom.h"
+ 
+ // State.
+ #include "doomstat.h"
+@@ -1624,6 +1625,7 @@ void P_UnArchiveThinkers (void)
+     thinker_t*		next;
+     mobj_t*		mobj;
+     
++    Impy_LevelStart (gameepisode, gamemap, gameskill, 1);
+     // remove all the current thinkers
+     currentthinker = thinkercap.next;
+     while (currentthinker != &thinkercap)
+@@ -1657,6 +1659,9 @@ void P_UnArchiveThinkers (void)
+             mobj->tracer = NULL;
+ 	    P_SetThingPosition (mobj);
+ 	    mobj->info = &mobjinfo[mobj->type];
++	    mobj->base = impy_base[mobj->type];
++	    mobj->impy_id = mobj->impy_quiet = 0;
++	    Impy_Spawned (mobj);
+ 	    mobj->floorz = mobj->subsector->sector->floorheight;
+ 	    mobj->ceilingz = mobj->subsector->sector->ceilingheight;
+ 	    mobj->thinker.function.acp1 = (actionf_p1)P_MobjThinker;
+diff --git a/doomgeneric/p_setup.c b/doomgeneric/p_setup.c
+index 00306e8..f4b569e 100644
+--- a/doomgeneric/p_setup.c
++++ b/doomgeneric/p_setup.c
+@@ -39,6 +39,7 @@
+ #include "s_sound.h"
+ 
+ #include "doomstat.h"
++#include "impy_doom.h"
+ 
+ 
+ void	P_SpawnMapThing (mapthing_t*	mthing);
+@@ -751,6 +752,7 @@ P_SetupLevel
+     char	lumpname[9];
+     int		lumpnum;
+ 	
++    Impy_LevelStart (episode, map, skill, 0);
+     totalkills = totalitems = totalsecret = wminfo.maxfrags = 0;
+     wminfo.partime = 180;
+     for (i=0 ; i<MAXPLAYERS ; i++)
+diff --git a/doomgeneric/p_spec.c b/doomgeneric/p_spec.c
+index 17446b5..d1100dc 100644
+--- a/doomgeneric/p_spec.c
++++ b/doomgeneric/p_spec.c
+@@ -25,6 +25,7 @@
+ 
+ #include "doomdef.h"
+ #include "doomstat.h"
++#include "impy_doom.h"
+ 
+ #include "deh_main.h"
+ #include "i_system.h"
+@@ -508,6 +509,8 @@ P_CrossSpecialLine
+     int		ok;
+ 
+     line = &lines[linenum];
++    if (Impy_Line (1, line, thing, side))
++	return;
+     
+     //	Triggers that other things can activate
+     if (!thing->player)
+@@ -971,6 +974,9 @@ P_ShootSpecialLine
+   line_t*	line )
+ {
+     int		ok;
++
++    if (Impy_Line (2, line, thing, 0))
++	return;
+     
+     //	Impacts that other things can activate.
+     if (!thing->player)
+diff --git a/doomgeneric/p_switch.c b/doomgeneric/p_switch.c
+index ed4feec..87f8dce 100644
+--- a/doomgeneric/p_switch.c
++++ b/doomgeneric/p_switch.c
+@@ -23,6 +23,7 @@
+ #include "deh_main.h"
+ #include "doomdef.h"
+ #include "p_local.h"
++#include "impy_doom.h"
+ 
+ #include "g_game.h"
+ 
+@@ -272,6 +273,8 @@ P_UseSpecialLine
+   line_t*	line,
+   int		side )
+ {               
++    if (Impy_Line (0, line, thing, side))
++	return true;
+ 
+     // Err...
+     // Use the back sides of VERY SPECIAL lines...
+diff --git a/doomgeneric/p_tick.c b/doomgeneric/p_tick.c
+index 2289350..e615a16 100644
+--- a/doomgeneric/p_tick.c
++++ b/doomgeneric/p_tick.c
+@@ -22,6 +22,7 @@
+ #include "p_local.h"
+ 
+ #include "doomstat.h"
++#include "impy_doom.h"
+ 
+ 
+ int	leveltime;
+@@ -137,7 +138,8 @@ void P_Ticker (void)
+ 	return;
+     }
+     
+-		
++    Impy_Tic ();
++
+     for (i=0 ; i<MAXPLAYERS ; i++)
+ 	if (playeringame[i])
+ 	    P_PlayerThink (&players[i]);

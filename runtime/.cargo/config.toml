@@ -1,0 +1,4 @@
+[build]
+target = "wasm32-unknown-unknown"
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "link-arg=--export-table", "-C", "link-arg=--growable-table", "-C", "link-arg=-zstack-size=4194304"]

@@ -1,0 +1,118 @@
+"""JSON encoder and decoder."""
+class JSONDecodeError(ValueError):
+    def __init__(self, msg, doc, pos): self.msg = msg; self.doc = doc; self.pos = pos; self.lineno = doc.count("\n", 0, pos) + 1; self.colno = pos - doc.rfind("\n", 0, pos); super().__init__(f"{msg}: line {self.lineno} column {self.colno} (char {pos})")
+_esc = {'"': '\\"', "\\": "\\\\", "\n": "\\n", "\r": "\\r", "\t": "\\t", "\f": "\\f", "\b": "\\b"}
+def _str(s, asc):
+    o = []
+    for c in s:
+        if c in _esc: o.append(_esc[c])
+        elif c < " " or asc and c > "~":
+            n = ord(c); o.append(f"\\u{n:04x}" if n < 65536 else f"\\u{0xd800 + (n - 65536 >> 10):04x}\\u{0xdc00 + (n - 65536 & 1023):04x}")
+        else: o.append(c)
+    return '"' + "".join(o) + '"'
+def dumps(o, *, skipkeys=False, ensure_ascii=True, check_circular=True, allow_nan=True, cls=None, indent=None, separators=None, default=None, sort_keys=False):
+    isep, ksep = separators or (("," if indent is not None else ", "), ": "); ind = " " * indent if isinstance(indent, int) else indent; act = set()
+    def num(f):
+        if f != f: r = "NaN"
+        elif f in (float("inf"), float("-inf")): r = "Infinity" if f > 0 else "-Infinity"
+        else: return float.__repr__(f)
+        if not allow_nan: raise ValueError(f"Out of range float values are not JSON compliant: {f!r}")
+        return r
+    def go(o, lv):
+        if o is None: return "null"
+        if o is True: return "true"
+        if o is False: return "false"
+        if isinstance(o, str): return _str(o, ensure_ascii)
+        if isinstance(o, int): return int.__repr__(o)
+        if isinstance(o, float): return num(o)
+        if isinstance(o, (list, tuple, dict)):
+            if id(o) in act: raise ValueError("Circular reference detected")
+            act.add(id(o)); d = isinstance(o, dict)
+            if d:
+                l = []
+                for k, v in (sorted(o.items()) if sort_keys else o.items()):
+                    if isinstance(k, bool) or k is None: k = go(k, 0)
+                    elif isinstance(k, float): k = num(k)
+                    elif isinstance(k, int): k = int.__repr__(k)
+                    elif not isinstance(k, str):
+                        if skipkeys: continue
+                        raise TypeError(f"keys must be str, int, float, bool or None, not {type(k).__name__}")
+                    l.append(_str(k, ensure_ascii) + ksep + go(v, lv + 1))
+            else: l = [go(v, lv + 1) for v in o]
+            act.discard(id(o)); a, b = "{}" if d else "[]"
+            if not l: return a + b
+            if ind is None: return a + isep.join(l) + b
+            n = "\n" + ind * (lv + 1); return a + n + (isep + n).join(l) + "\n" + ind * lv + b
+        if default is None: raise TypeError(f"Object of type {type(o).__name__} is not JSON serializable")
+        return go(default(o), lv)
+    return go(o, 0)
+def dump(o, f, **k): f.write(dumps(o, **k))
+def loads(s, *, cls=None, object_hook=None, parse_float=None, parse_int=None, parse_constant=None, object_pairs_hook=None):
+    if isinstance(s, (bytes, bytearray)): s = s.decode()
+    n = len(s); pf = parse_float or float; pi = parse_int or int
+    def ws(i):
+        while i < n and s[i] in " \t\n\r": i += 1
+        return i
+    def string(i):
+        o = []; b = i - 1
+        while True:
+            j = i
+            while j < n and s[j] not in '"\\' and s[j] >= " ": j += 1
+            o.append(s[i:j])
+            if j >= n: raise JSONDecodeError("Unterminated string starting at", s, b)
+            if s[j] == '"': return "".join(o), j + 1
+            if s[j] != "\\": raise JSONDecodeError("Invalid control character at", s, j)
+            e = s[j+1:j+2]
+            if e == "u":
+                c = int(s[j+2:j+6], 16); j += 6
+                if 0xd800 <= c < 0xdc00 and s[j:j+2] == "\\u": c = 65536 + (c - 0xd800 << 10) + int(s[j+2:j+6], 16) - 0xdc00; j += 6
+                o.append(chr(c)); i = j; continue
+            if e not in tuple('"\\/bfnrt'): raise JSONDecodeError("Invalid \\escape", s, j)
+            o.append({"b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t"}.get(e, e)); i = j + 2
+    def val(i):
+        if i >= n: raise JSONDecodeError("Expecting value", s, i)
+        c = s[i]
+        if c == '"': return string(i + 1)
+        if c == "{":
+            l = []; i = ws(i + 1)
+            if s[i:i+1] == "}": i += 1
+            else:
+                while True:
+                    if s[i:i+1] != '"': raise JSONDecodeError("Expecting property name enclosed in double quotes", s, i)
+                    k, i = string(i + 1); i = ws(i)
+                    if s[i:i+1] != ":": raise JSONDecodeError("Expecting ':' delimiter", s, i)
+                    v, i = val(ws(i + 1)); l.append((k, v)); i = ws(i)
+                    if s[i:i+1] == "}": i += 1; break
+                    if s[i:i+1] != ",": raise JSONDecodeError("Expecting ',' delimiter", s, i)
+                    q = i; i = ws(i + 1)
+                    if s[i:i+1] == "}": raise JSONDecodeError("Illegal trailing comma before end of object", s, q)
+            if object_pairs_hook: return object_pairs_hook(l), i
+            d = dict(l); return (object_hook(d) if object_hook else d), i
+        if c == "[":
+            l = []; i = ws(i + 1)
+            if s[i:i+1] == "]": return l, i + 1
+            while True:
+                v, i = val(i); l.append(v); i = ws(i)
+                if s[i:i+1] == "]": return l, i + 1
+                if s[i:i+1] != ",": raise JSONDecodeError("Expecting ',' delimiter", s, i)
+                q = i; i = ws(i + 1)
+                if s[i:i+1] == "]": raise JSONDecodeError("Illegal trailing comma before end of array", s, q)
+        for t, v in (("null", None), ("true", True), ("false", False), ("NaN", float("nan")), ("Infinity", float("inf")), ("-Infinity", float("-inf"))):
+            if s.startswith(t, i): return v, i + len(t)
+        j = i + (c == "-"); b = j
+        while j < n and s[j] in "0123456789": j += 1
+        if j == b: raise JSONDecodeError("Expecting value", s, i)
+        f = False
+        if s[j:j+1] == "." and s[j+1:j+2].isdigit():
+            f = True; j += 1
+            while j < n and s[j] in "0123456789": j += 1
+        if s[j:j+1] in ("e", "E"):
+            q = j + 1 + (s[j+1:j+2] in ("+", "-"))
+            if s[q:q+1].isdigit():
+                f = True; j = q
+                while j < n and s[j] in "0123456789": j += 1
+        return (pf if f else pi)(s[i:j]), j
+    v, i = val(ws(0)); i = ws(i)
+    if i != n: raise JSONDecodeError("Extra data", s, i)
+    return v
+def load(f, **k): return loads(f.read(), **k)
