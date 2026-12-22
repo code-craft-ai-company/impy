@@ -1,10 +1,42 @@
 # Problems found in the Loup toolchain while porting the runtime
 
 Found with 1.36.1 on Linux x86-64, clang 18. `LR` numbers are ours; `L` numbers are in [loup-issues.md](loup-issues.md). Every reproduction below was run.
-Paths are under `source/runtime/compiler/`; line numbers are those of the checkout used (531fa35c2). LR4 and LR5 give wrong results with no error.
+Paths are under `source/runtime/compiler/`; line numbers are those of the checkout used (531fa35c2). LR4, LR5 and LR7 give wrong results with no error.
 
 To build one: `loup-llvm x.lpfree x.ll wasm32 library`, then `clang --target=wasm32-unknown-unknown -O1 -Wno-override-module -c x.ll -o x.o` and
 `wasm-ld --no-entry --export=f x.o -o x.wasm`.
+
+## LR7: a module-level `buffer[int32, n]` reads negative elements without their sign (wrong result)
+
+Found while porting the Doom bridge. Not reported yet.
+
+```
+@mode(freestanding)
+
+var g: buffer[int32, 4];
+
+@cexport
+@overflowWrapping
+pub func global_elem(i: int): int {
+    g[i] = -1;
+    return g[i] as int;
+}
+
+@cexport
+@overflowWrapping
+pub func local_elem(i: int): int {
+    var l: buffer[int32, 4];
+    l[i] = -1;
+    return l[i] as int;
+}
+```
+
+- Symptom: `global_elem(1)` is 4294967295, `local_elem(1)` is -1. `g[i] >= 0` is true. `int16` and `int8` do the same (65534 for -2, 253 for -3).
+- Scope: `loup-llvm … x86_64 library`, and hosted native programs from both `loup-build` and `loup-bootstrap build`. `loup run` is right.
+- Where: `buffer_elem_scalar_name` (`ir/lower_mir.loup`, 43396 on `main` at 6405bdc0f, read only) looks the name up among locals and parameters and then returns
+  `None`, so `signed_buffer_read` adds no sign extension. The changelog entry "Signed narrow buffer elements" fixed locals, parameters and struct fields.
+- Likely fix: look the name up in `module_global_decl_types` too, before that `return None`. Stage0's function of the same name needs the same.
+- Workaround used here: `buffer[int, n]`, or reading with `bufGetU32` and extending the sign.
 
 ## LR4: a struct copied into the variable that is returned shares its storage (wrong result)
 

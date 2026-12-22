@@ -31,8 +31,7 @@ guest no way to add code to itself, which is also why `eval`, `exec` and `compil
 ## Build and run
 
 Needs x86-64 Linux, the Loup toolchain 1.36.1 or later on `PATH`, `clang` and `wasm-ld`. `wasm-opt` is used if it is on `PATH`.
-The compiler and the runtime are Loup programs (`loup/`); the older Rust version is kept for comparison until it is removed
-([plan](docs/rust-phase-out.md)).
+The compiler and the runtime are Loup programs (`loup/`). They replaced a first version in Rust ([how](docs/rust-phase-out.md)).
 
 ```bash
 ./build.sh
@@ -51,7 +50,8 @@ doom/build/doom-xlib -iwad freedoom1.wad -impy doom/examples/horde.py
 ```
 
 `doom/build.sh` fetches [doomgeneric](https://github.com/ozkl/doomgeneric) at a fixed commit, applies `doomgeneric.patch` and
-adds the bridge, `impy_doom.c`. The script runs in its own sandboxed process and takes part in every game tic. If it crashes
+adds the bridge: `impy_doom.lpfree`, and `impy_engine.c` for what touches Doom's own C structures. It needs `loup-llvm` (part of the Loup
+toolchain), `clang`, `objcopy` and a C compiler. The script runs in its own sandboxed process and takes part in every game tic. If it crashes
 or hangs, the game carries on without it.
 
 **Actors.** `class Name(Actor, ...)` with `replaces=` (things of this type become yours), `base=` (what to copy; defaults to
@@ -113,6 +113,7 @@ python3.15 -I tests/differential.py $IMPY           # same output, exit code and
 python3.15 tests/syntax_errors.py $IMPY CPYTHON/Lib/test    # accept or reject like CPython
 python3.15 tests/syntax_corpus.py $IMPY LIB_DIR
 python3.15 tests/doom/run.py $IMPY doom/build/doom-headless freedoom1.wad
+python3 tests/doom/storm.py doom/build/doom-headless freedoom1.wad      # random messages must not crash the game
 ```
 
 ## Licences

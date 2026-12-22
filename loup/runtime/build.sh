@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Builds Impy's runtime module from the Loup source here: *.lpfree -> build/rt.wasm. No Rust, no C.
-# Use it with:  IMPY_RT=$PWD/build/rt.wasm cargo build --release   (in the repository root)
+# Builds Impy's runtime module from the Loup source here: *.lpfree -> build/rt.wasm.
 #
 # Needs loup-llvm of Loup 1.36.1 or later ($LOUP_LLVM, else beside the `loup` on PATH), and clang and wasm-ld of
 # LLVM 18 or later. With wasm-opt (binaryen) in $WASM_OPT or on PATH the module is optimised further.

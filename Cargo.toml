@@ -1,8 +1,0 @@
-[workspace]
-members = ["cli"]
-exclude = ["runtime"]
-resolver = "2"
-
-[profile.release]
-opt-level = 2
-debug = false

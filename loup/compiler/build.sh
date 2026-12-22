@@ -10,7 +10,7 @@ mkdir -p "$(dirname "$out")"
 index= ; at=0; cp "$here/impy" "$out.new"
 add() { local n; n=$(wc -c <"$2"); cat "$2" >>"$out.new"; index+="$1 $at $((n))"$'\n'; at=$((at + n)); }
 add rt.wasm "$runtime"
-add builtins.txt "$root/cli/src/builtins.txt"
+add builtins.txt "$here/data/builtins.txt"
 add unicode.txt "$here/data/unicode.txt"
 add names.txt "$here/data/names.txt"
 while read -r f; do add "lib/$f" "$root/lib/$f"; done < <(cd "$root/lib" && find . -name '*.py' | sed 's,^\./,,' | LC_ALL=C sort)

@@ -1,6 +1,6 @@
 @mode(freestanding)
 # The world outside: printing, files, clock. The linker supplies these functions on top of Loup's capabilities
-# (cli/src/link.rs).
+# (loup/compiler/src/link.loup).
 
 from mem import (si, trap, ui);
 from value import (NONE, builder, built, by_free, by_n, by_p, lit, put, putb, putc, puts, sn, sp, str_of, vbytes);
