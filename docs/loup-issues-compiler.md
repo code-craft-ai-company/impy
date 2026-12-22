@@ -94,3 +94,6 @@ func main(): int {
 ## Not a bug
 
 `list.map` and `list.filter` are refused in native builds (`E-CODEGEN-UNHANDLED-METHOD`). The native book says they are planned (chapter 4).
+
+Two things that cost time without being wrong: a native function's stack frame holds the locals of all its branches (one of ours took 21 KB per
+call, so 400 nested operators used up 8 MB until the function was split), and `let b = this.b` copies the whole list, as lists are values.
