@@ -6,8 +6,8 @@
 # LLVM 18 or later. With wasm-opt (binaryen) in $WASM_OPT or on PATH the module is optimised further.
 set -euo pipefail
 cd "$(dirname "$0")"
-llvm="${LOUP_LLVM:-$(command -v loup-llvm || dirname "$(command -v loup)")}"
-[ -d "$llvm" ] && llvm="$llvm/loup-llvm"
+llvm="${LOUP_LLVM:-$(command -v loup-llvm || true)}"
+[ -n "$llvm" ] || { loup="$(command -v loup)" && llvm="$(dirname "$loup")/loup-llvm"; } || { echo "loup-llvm not found; set LOUP_LLVM" >&2; exit 1; }
 out="${1:-build/rt.wasm}"
 mkdir -p build "$(dirname "$out")"
 t="build/rt"

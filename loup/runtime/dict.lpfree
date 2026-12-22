@@ -7,7 +7,7 @@
 
 from mem import (copyw, malloc, mfree, moveb, mrealloc, msize, obj, ui);
 from hooks import (h_eq, h_hash);
-from value import (K_DICT, K_SET, g_exc, is_str, kind, push, set_flags, str_eq, str_hash, vlist);
+from value import (K_DICT, K_SET, g_exc, int_of, is_i, is_str, kind, push, set_flags, str_eq, str_hash, vlist);
 
 pub const MISSING: uint64 = 0xFFFF_FFFF;
 pub const FAILED: uint64 = 0xFFFF_FFFE;
@@ -89,6 +89,14 @@ pub func is_dict(v: uint64): bool {
 
 @overflowWrapping
 pub func key_hash(k: uint64): int {
+    if (is_i(k)) {
+        let i = int_of(k);
+        return ((if (i == 0 - (1 as uint64)) {
+            0 - (2 as uint64)
+        } else {
+            i
+        }) & 0xFFFF_FFFF) as int;
+    }
     if (is_str(k)) {
         return str_hash(k) as int;
     }
@@ -139,23 +147,35 @@ pub func d_find(d: uint64, k: uint64, h: uint64): uint64 {
         }
         return MISSING;
     }
-    var p = d_slot(h, bufGetU32(d, 4) - 1);
+    var m = bufGetU32(d, 4) - 1;
+    var p = d_slot(h, m);
     while (true) {
         let i = bufGetU32(bufGetU32(d, 3), p);
         if (i == MISSING) {
             return MISSING;
         }
         if (i < bufGetU32(d, 1)) {
-            let r = d_same(d_ent(d, i), k, h);
-            if (r != 0) {
-                return if (r == 1) {
-                    i
-                } else {
-                    FAILED
-                };
+            let e = d_ent(d, i);
+            if (bufGetU64(e, 1) == k) {
+                return i;
+            }
+            # A comparison may run Python code that changes the table.
+            if (bufGetU32(e, 0) == h) {
+                let r = d_same(e, k, h);
+                if (r != 0) {
+                    return if (r == 1) {
+                        i
+                    } else {
+                        FAILED
+                    };
+                }
+                if (bufGetU32(d, 4) == 0) {
+                    return MISSING;
+                }
+                m = bufGetU32(d, 4) - 1;
             }
         }
-        p = (p + 1) & (bufGetU32(d, 4) - 1);
+        p = (p + 1) & m;
     }
     return MISSING;
 }

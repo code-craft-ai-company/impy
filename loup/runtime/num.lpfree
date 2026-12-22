@@ -966,7 +966,7 @@ pub func fsqrt(x: float): float {
     };
 }
 
-# A float `const` is 0 in a library build (LR5), so these are functions.
+# An imported float `const` is 0 in a library build (LR5), so these are functions.
 @overflowWrapping
 pub func ln2a(): float {
     return 0.6931471805599453;
