@@ -1,6 +1,5 @@
 @mode(host.dual)
 # Reading source files: encodings, the text of error reports, and all checks of one module.
-from system.text import (toBytes);
 from tree import (SynErr, T);
 from parser import (Parser);
 from check import (Checker, Errors);
@@ -154,6 +153,18 @@ pub func load(name: string, file: string, text: bytes, pkg: bool): Source {
       let sc = analyze(body);
       sc.errors.raise();
       return Source(name, file, src, body, sc, pkg);
+    }
+  } catch (SynErr as e) {
+    throw Failure(report(file, src, e.at, e.size, e.message));
+  }
+}
+## Only the syntax tree, without the checks that follow parsing.
+pub func parse(file: string, text: bytes): int {
+  let src = normal(text);
+  try {
+    safe {
+      let p = Parser(src);
+      return p.module();
     }
   } catch (SynErr as e) {
     throw Failure(report(file, src, e.at, e.size, e.message));

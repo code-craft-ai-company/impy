@@ -1,0 +1,794 @@
+@mode(host.dual)
+# Combine the prebuilt object runtime with freshly generated functions, on top of Loup's host ABI.
+from tree import (text);
+from program import (C_BYTES, C_COMPLEX, C_MODULE, C_TUPLE, Module, Program);
+from ir import (BLOCK, BR, BR_IF, CALL, DROP, END, Frame, GET, GLOBAL_GET, GLOBAL_SET, I32_ADD, I32_EQ, I32_GE, I32_NE, I32_SUB, I64_LOAD, I64_STORE, IF, LOAD8, LOOP, RETURN, SET, STORE8, TEE, T_EMPTY, T_EXTERN, T_I32, T_I64, WRAP, sleb, uleb);
+# Loup host functions used by the shims: module, name, parameters, results; e externref, i i32, l i64.
+const HOST: string = "loup_value string_from_data ii e;loup_value method_dispatch eee e;loup_value option_none - e;loup_value tuple_new_1 e e;loup_value box_int l e;loup_value unbox_int e l;loup_value render_str e e;loup_value enum_discriminant e i;loup_value enum_destructure ei e;loup_capability io.print e -;loup_capability io.eprintln e -;loup_capability fs.read_text e e;loup_capability fs.write_text ee e;loup_capability fs.exists e i;loup_value list_get el e;loup_value int_parse e e;loup_capability fs.delete e e;loup_capability proc.env e e;loup_capability time.clock_ns l l;loup_capability time.sleep_ns l l;loup_capability proc.exit e -";
+const SOME: int = 0;
+func str(edits o: list[int], s: string): void {
+  uleb(edits: o, s.byteLength());
+  for (i in 0..s.byteLength()) {
+    o.push(s.byteAt(i));
+  }
+}
+func copy(edits o: list[int], b: bytes, a: int, e: int): void {
+  for (i in a..e) {
+    o.push(b[i] as int);
+  }
+}
+func append(edits o: list[int], x: list[int]): void {
+  for (v in x) {
+    o.push(v);
+  }
+}
+func section(edits o: list[int], id: int, count: int, body: list[int]): void {
+  let c: list[int] = [];
+  uleb(edits: c, count);
+  o.push(id);
+  uleb(edits: o, c.len() + body.len());
+  append(edits: o, c);
+  append(edits: o, body);
+}
+func signature(edits o: list[int], a: string, r: string): void {
+  o.push(96);
+  for (s in [a, r]) {
+    if (s == "-") {
+      o.push(0);
+      continue;
+    }
+    o.push(s.len());
+    for (i in 0..s.len()) {
+      let c = s.byteAt(i);
+      o.push(if (c == 101) {
+        T_EXTERN
+      } else if (c == 105) {
+        T_I32
+      } else {
+        T_I64
+      });
+    }
+  }
+}
+## The runtime module, taken apart.
+pub class ObjectRuntime {
+  let b: bytes;
+  var p: int;
+  let from_: list[int];
+  let to: list[int]; # by section id: the contents after the count
+  let count: list[int];
+  let bodies: list[int]; # start and end of each function body, its size prefix left out
+  let hosts: list[string];
+  let shims: list[string];
+  let shim_types: list[int];
+  pub var pages: int;
+  pub var table: int;
+  pub let exports: dict[string, int];
+  let arity: list[int];
+  new(b: bytes) {
+    this.b = b;
+    this.p = 0;
+    this.from_ = [];
+    this.to = [];
+    this.count = [];
+    this.bodies = [];
+    this.hosts = [];
+    this.shims = [];
+    this.shim_types = [];
+    this.pages = 0;
+    this.table = 0;
+    this.exports = {};
+    this.arity = [];
+    for (h in HOST.split(";")) {
+      this.hosts.push(h);
+    }
+    for (i in 0..13) {
+      this.from_.push(0);
+      this.to.push(0);
+      this.count.push(0);
+    }
+  }
+  safe modifier func u(): int {
+    var v = 0;
+    var s = 0;
+    while (true) {
+      let c = this.b[this.p] as int;
+      this.p = this.p + 1;
+      v = v | (c & 127) << s;
+      s += 7;
+      if (c < 128) {
+        return v;
+      }
+    }
+    return v;
+  }
+  safe modifier func name(): string {
+    let n = this.u();
+    this.p = this.p + n;
+    return this.b.slice(this.p - n, this.p).decode();
+  }
+  pub safe modifier func read(): void {
+    this.p = 8;
+    while (this.p < this.b.len()) {
+      let id = this.b[this.p] as int;
+      this.p = this.p + 1;
+      let size = this.u();
+      let end = this.p + size;
+      if (id == 0 or id == 12) {
+        this.p = end;
+        continue;
+      }
+      let n = this.u();
+      this.count[id] = n;
+      this.from_[id] = this.p;
+      this.to[id] = end;
+      if (id == 1) {
+        for (i in 0..n) {
+          this.p = this.p + 1;
+          let np = this.u();
+          this.arity.push(np);
+          this.p = this.p + np;
+          let nr = this.u();
+          this.p = this.p + nr;
+        }
+      }
+      if (id == 2) {
+        for (i in 0..n) {
+          let m = this.name();
+          let f = this.name();
+          if (m != "impy_host" or (this.b[this.p] as int) != 0) {
+            printErr("impy: the runtime has an unexpected import");
+            exit(70);
+          }
+          this.p = this.p + 1;
+          this.shims.push(f);
+          this.shim_types.push(this.u());
+        }
+      }
+      if (id == 4) {
+        this.p = this.p + 2;
+        this.table = this.u();
+      }
+      if (id == 5) {
+        this.p = this.p + 1;
+        this.pages = this.u();
+      }
+      if (id == 7) {
+        for (i in 0..n) {
+          let f = this.name();
+          let k = this.b[this.p] as int;
+          this.p = this.p + 1;
+          let x = this.u();
+          if (k == 0) {
+            this.exports[f] = x + this.hosts.len();
+          }
+        }
+      }
+      if (id == 10) {
+        for (i in 0..n) {
+          let l = this.u();
+          this.bodies.push(this.p);
+          this.p = this.p + l;
+          this.bodies.push(this.p);
+        }
+      }
+      this.p = end;
+    }
+  }
+  ## A function body with its calls moved past the host imports.
+  func shifted(from_: int, to: int): list[int] {
+    let b = this.b;
+    let by = this.hosts.len();
+    let o: list[int] = [];
+    var i = from_;
+    var n = b[i] as int;
+    i += 1;
+    o.push(n);
+    while (n > 0) {
+      while ((b[i] as int) > 127) {
+        o.push(b[i] as int);
+        i += 1;
+      }
+      o.push(b[i] as int);
+      o.push(b[i + 1] as int);
+      i += 2;
+      n -= 1;
+    }
+    while (i < to) {
+      let c = b[i] as int;
+      i += 1;
+      o.push(c);
+      var lebs = 0;
+      if (c == 16 or c == 210) {
+        var v = 0;
+        var s = 0;
+        while (true) {
+          let x = b[i] as int;
+          i += 1;
+          v = v | (x & 127) << s;
+          s += 7;
+          if (x < 128) {
+            break;
+          }
+        }
+        uleb(edits: o, v + by);
+        continue;
+      }
+      if (c >= 32 and c <= 38 or c == 65 or c == 66 or c == 12 or c == 13 or c >= 2 and c <= 4 or c == 63 or c == 64 or c == 208) {
+        lebs = 1;
+      } else if (c >= 40 and c <= 62 or c == 17) {
+        lebs = 2;
+      } else if (c == 67) {
+        copy(edits: o, b, i, i + 4);
+        i += 4;
+      } else if (c == 68) {
+        copy(edits: o, b, i, i + 8);
+        i += 8;
+      } else if (c == 14 or c == 28) {
+        var v = 0;
+        var s = 0;
+        while (true) {
+          let x = b[i] as int;
+          i += 1;
+          o.push(x);
+          v = v | (x & 127) << s;
+          s += 7;
+          if (x < 128) {
+            break;
+          }
+        }
+        lebs = if (c == 14) {
+          v + 1
+        } else {
+          v
+        };
+      } else if (c == 252) {
+        let k = b[i] as int;
+        i += 1;
+        o.push(k);
+        lebs = if (k < 8) {
+          0
+        } else if (k == 8 or k == 10 or k == 12 or k == 14) {
+          2
+        } else {
+          1
+        };
+      } else if (c > 196 and c != 209 or c == 18 or c == 19) {
+        printErr(i"impy: the runtime uses an unexpected instruction {$c$}");
+        exit(70);
+      }
+      while (lebs > 0) {
+        while ((b[i] as int) > 127) {
+          o.push(b[i] as int);
+          i += 1;
+        }
+        o.push(b[i] as int);
+        i += 1;
+        lebs -= 1;
+      }
+    }
+    return o;
+  }
+  func host(n: string): int {
+    for (i in 0..this.hosts.len()) {
+      if (this.hosts[i].split(" ")[1] == n) {
+        return i;
+      }
+    }
+    return 0 - 1;
+  }
+  ## The finished module. `table` goes behind the slots; `main` and `argv` are constant slots.
+  pub safe modifier func link(p: Program, table: list[int], main: int, argv: int): bytes {
+    let nh = this.hosts.len();
+    let b = this.b;
+    let nc = p.codes.len();
+    let stream = p.sbase + p.nslots * 8;
+    let pages = (stream + table.len() + 65535) / 65536;
+    let nglob = this.count[6];
+    let types: list[int] = [];
+    let imports: list[int] = [];
+    let funcs: list[int] = [];
+    let code: list[int] = [];
+    var nt = this.count[1];
+    copy(edits: types, b, this.from_[1], this.to[1]);
+    for (h in this.hosts) {
+      let w = h.split(" ");
+      signature(edits: types, w[2], w[3]);
+      str(edits: imports, w[0]);
+      str(edits: imports, w[1]);
+      imports.push(0);
+      uleb(edits: imports, nt);
+      nt += 1;
+    }
+    str(edits: imports, "loup_env");
+    str(edits: imports, "memory");
+    imports.push(2);
+    imports.push(0);
+    uleb(edits: imports, pages);
+    signature(edits: types, "ili", "l");
+    signature(edits: types, "-", "e");
+    signature(edits: types, "-", "-");
+    for (t in this.shim_types) {
+      uleb(edits: funcs, t);
+    }
+    copy(edits: funcs, b, this.from_[3], this.to[3]);
+    for (i in 0..nc) {
+      uleb(edits: funcs, nt);
+    }
+    uleb(edits: funcs, nt + 1);
+    uleb(edits: funcs, nt + 2);
+    let tables = [112, 0];
+    uleb(edits: tables, this.table + nc);
+    # globals: the exception, its flag, and the stash for host results
+    let globals: list[int] = [];
+    copy(edits: globals, b, this.from_[6], this.to[6]);
+    append(edits: globals, [T_EXTERN, 1, 208, T_EXTERN, 11, T_I32, 1, 65, 0, 11, T_EXTERN, 1, 208, T_EXTERN, 11]);
+    let user = nh + this.shims.len() + this.count[3];
+    let exports: list[int] = [];
+    str(edits: exports, "_start");
+    exports.push(0);
+    uleb(edits: exports, user + nc + 1);
+    str(edits: exports, "__loup_entry_main");
+    exports.push(0);
+    uleb(edits: exports, user + nc);
+    str(edits: exports, "__loup_exception");
+    exports.push(3);
+    uleb(edits: exports, nglob);
+    str(edits: exports, "__loup_exception_active");
+    exports.push(3);
+    uleb(edits: exports, nglob + 1);
+    let elems = this.elements();
+    append(edits: elems, [2, 0, 65]);
+    sleb(edits: elems, p.tbase);
+    append(edits: elems, [11, 0]);
+    uleb(edits: elems, nc);
+    for (i in 0..nc) {
+      uleb(edits: elems, user + i);
+    }
+    for (i in 0..this.shims.len()) {
+      let f = this.shim(this.shims[i], this.arity[this.shim_types[i]], nglob);
+      uleb(edits: code, f.len());
+      append(edits: code, f);
+    }
+    for (i in 0..this.count[10]) {
+      let f = this.shifted(this.bodies[2 * i], this.bodies[2 * i + 1]);
+      uleb(edits: code, f.len());
+      append(edits: code, f);
+    }
+    for (c in p.codes) {
+      let f = c.body;
+      uleb(edits: code, f.len());
+      copy(edits: code, f, 0, f.len());
+    }
+    let s = Frame(0, 0);
+    s.op(0);
+    s.i32(p.sbase);
+    s.i32(p.nslots);
+    s.op1(CALL, p.rt["rt_init"]);
+    s.i32(stream);
+    s.op1(CALL, p.rt["rt_load"]);
+    s.i32(0);
+    s.mem(I64_LOAD, p.sbase + argv * 8);
+    s.i32(0);
+    s.mem(I64_LOAD, p.sbase + main * 8);
+    s.op1(CALL, p.rt["rt_main"]);
+    s.op(208);
+    s.op(T_EXTERN);
+    s.op(END);
+    uleb(edits: code, s.c.len());
+    append(edits: code, s.c);
+    append(edits: code, [2, 0, END]);
+    let data: list[int] = [];
+    copy(edits: data, b, this.from_[11], this.to[11]);
+    append(edits: data, [0, 65]);
+    sleb(edits: data, stream);
+    data.push(11);
+    uleb(edits: data, table.len());
+    append(edits: data, table);
+    let nm: list[int] = [];
+    uleb(edits: nm, nc);
+    for (i in 0..nc) {
+      uleb(edits: nm, user + i);
+      str(edits: nm, text(p.codes[i].qualname));
+    }
+    let names: list[int] = [];
+    str(edits: names, "name");
+    names.push(1);
+    uleb(edits: names, nm.len());
+    append(edits: names, nm);
+    let o = [0, 97, 115, 109, 1, 0, 0, 0];
+    section(edits: o, 1, nt + 3, types);
+    section(edits: o, 2, nh + 1, imports);
+    section(edits: o, 3, this.shims.len() + this.count[3] + nc + 2, funcs);
+    section(edits: o, 4, this.count[4], tables);
+    section(edits: o, 6, nglob + 3, globals);
+    section(edits: o, 7, 4, exports);
+    section(edits: o, 9, this.count[9] + 1, elems);
+    section(edits: o, 10, this.shims.len() + this.count[10] + nc + 2, code);
+    section(edits: o, 11, this.count[11] + 1, data);
+    o.push(0);
+    uleb(edits: o, names.len());
+    append(edits: o, names);
+    return bytesFromInts(o);
+  }
+  safe modifier func elements(): list[int] {
+    let o: list[int] = [];
+    this.p = this.from_[9];
+    for (i in 0..this.count[9]) {
+      let a = this.p;
+      let k = this.u();
+      let c = this.b[this.p] as int;
+      this.p = this.p + 1;
+      let off = this.u();
+      if (k != 0 or c != 65 or (this.b[this.p] as int) != 11) {
+        printErr("impy: the runtime has an unexpected element segment");
+        exit(70);
+      }
+      this.p = this.p + 1;
+      copy(edits: o, this.b, a, this.p);
+      let n = this.u();
+      uleb(edits: o, n);
+      for (j in 0..n) {
+        uleb(edits: o, this.u() + this.hosts.len());
+      }
+    }
+    return o;
+  }
+  ## The body of one of the runtime's `impy_host` imports. The globals are the exception `g`, its flag and the stash.
+  func shim(name: string, np: int, g: int): list[int] {
+    let f = Shim(this, np, g);
+    let l0 = np;
+    let l1 = np + 1;
+    let le = np + 2;
+    if (name == "h_print") {
+      f.str(0, 1);
+      f.host("io.print");
+      f.clear();
+    } else if (name == "h_eprint") {
+      # eprintln adds a newline, so drop ours
+      f.get(1);
+      f.op(IF);
+      f.op(T_EMPTY);
+      f.get(1);
+      f.get(0);
+      f.get(1);
+      f.op(I32_ADD);
+      f.i32(1);
+      f.op(I32_SUB);
+      f.op(LOAD8);
+      f.op(0);
+      f.op(0);
+      f.i32(10);
+      f.op(I32_EQ);
+      f.op(I32_SUB);
+      f.set(1);
+      f.op(END);
+      f.str(0, 1);
+      f.host("io.eprintln");
+      f.clear();
+    } else if (name == "h_read") {
+      f.str(0, 1);
+      f.host("fs.read_text");
+      f.stash();
+      f.guard();
+      f.length();
+    } else if (name == "h_error") {
+      f.length();
+    } else if (name == "h_copy") {
+      f.length();
+      f.set(l1);
+      f.lit("byteAt");
+      f.set(le);
+      f.loop_until(l0, l1);
+      f.get(0);
+      f.get(l0);
+      f.op(I32_ADD);
+      f.stashed();
+      f.get(le);
+      f.get(l0);
+      f.op(173);
+      f.host("box_int");
+      f.host("tuple_new_1");
+      f.host("method_dispatch");
+      f.host("unbox_int");
+      f.op(WRAP);
+      f.op(STORE8);
+      f.op(0);
+      f.op(0);
+      f.get(l0);
+      f.i32(1);
+      f.op(I32_ADD);
+      f.set(l0);
+      f.op(BR);
+      f.op(0);
+      f.op(END);
+      f.op(END);
+    } else if (name == "h_write") {
+      f.str(0, 1);
+      f.str(2, 3);
+      f.host("fs.write_text");
+      f.op(DROP);
+      f.guard();
+      f.i32(0);
+    } else if (name == "h_packed") {
+      # text packed 7 bytes to a decimal word: Loup can only hand strings over one byte per call, integers eight
+      f.str(0, 1);
+      f.host("fs.read_text");
+      f.stash();
+      f.guard();
+      f.stashed();
+      f.lit("split");
+      f.lit(" ");
+      f.host("tuple_new_1");
+      f.host("method_dispatch");
+      f.stash();
+      f.guard();
+      f.stashed();
+      f.op(66);
+      f.op(0);
+      f.host("list_get");
+      f.host("int_parse");
+      f.host("unbox_int");
+      f.op(WRAP);
+    } else if (name == "h_unpack") {
+      f.loop_until(l0, 1);
+      f.get(0);
+      f.stashed();
+      f.get(l0);
+      f.i32(1);
+      f.op(I32_ADD);
+      f.op(TEE);
+      f.op(l0);
+      f.op(173);
+      f.host("list_get");
+      f.host("int_parse");
+      f.host("unbox_int");
+      f.op(I64_STORE);
+      f.op(0);
+      f.op(0);
+      f.get(0);
+      f.i32(7);
+      f.op(I32_ADD);
+      f.set(0);
+      f.op(BR);
+      f.op(0);
+      f.op(END);
+      f.op(END);
+    } else if (name == "h_remove") {
+      f.str(0, 1);
+      f.host("fs.delete");
+      f.op(DROP);
+      f.guard();
+      f.i32(0);
+    } else if (name == "h_exists") {
+      f.str(0, 1);
+      f.host("fs.exists");
+      f.clear();
+    } else if (name == "h_env") {
+      f.str(0, 1);
+      f.host("proc.env");
+      f.set(le);
+      f.guard();
+      f.get(le);
+      f.host("enum_discriminant");
+      f.i32(SOME);
+      f.op(I32_NE);
+      f.op(IF);
+      f.op(T_EMPTY);
+      f.i32(0 - 1);
+      f.op(RETURN);
+      f.op(END);
+      f.get(le);
+      f.i32(0);
+      f.host("enum_destructure");
+      f.stash();
+      f.length();
+    } else if (name == "h_clock") {
+      f.get(0);
+      f.host("time.clock_ns");
+    } else if (name == "h_sleep") {
+      f.get(0);
+      f.host("time.sleep_ns");
+    } else if (name == "h_exit") {
+      f.get(0);
+      f.host("box_int");
+      f.host("proc.exit");
+    } else {
+      printErr(i"impy: the runtime asks for an unknown host function {$name$}");
+      exit(70);
+    }
+    f.op(END);
+    return f.f.c;
+  }
+}
+class Shim {
+  pub let f: Frame;
+  let r: ObjectRuntime;
+  let g: int;
+  new(r: ObjectRuntime, np: int, g: int) {
+    this.f = Frame(0, 0);
+    this.r = r;
+    this.g = g;
+    append(edits: this.f.c, [2, 2, T_I32, 1, T_EXTERN]);
+  }
+  pub func op(b: int): void {
+    this.f.op(b);
+  }
+  pub func i32(v: int): void {
+    this.f.i32(v);
+  }
+  pub func get(l: int): void {
+    this.f.op1(GET, l);
+  }
+  pub func set(l: int): void {
+    this.f.op1(SET, l);
+  }
+  pub func host(n: string): void {
+    this.f.op1(CALL, this.r.host(n));
+  }
+  pub func str(p: int, n: int): void {
+    this.get(p);
+    this.get(n);
+    this.host("string_from_data");
+  }
+  pub func stash(): void {
+    this.f.op1(GLOBAL_SET, this.g + 2);
+  }
+  pub func stashed(): void {
+    this.f.op1(GLOBAL_GET, this.g + 2);
+  }
+  pub func clear(): void {
+    this.i32(0);
+    this.f.op1(GLOBAL_SET, this.g + 1);
+  }
+  ## A short ASCII text, built at address 16, which the runtime leaves free.
+  pub func lit(s: string): void {
+    for (i in 0..s.len()) {
+      this.i32(16 + i);
+      this.i32(s.byteAt(i));
+      this.op(STORE8);
+      this.op(0);
+      this.op(0);
+    }
+    this.i32(16);
+    this.i32(s.len());
+    this.host("string_from_data");
+  }
+  pub func length(): void {
+    this.stashed();
+    this.lit("byteLength");
+    this.host("option_none");
+    this.host("method_dispatch");
+    this.host("unbox_int");
+    this.op(WRAP);
+  }
+  ## After a host exception: stash its text, clear the flag and return -1.
+  pub func guard(): void {
+    this.f.op1(GLOBAL_GET, this.g + 1);
+    this.op(IF);
+    this.op(T_EMPTY);
+    this.clear();
+    this.f.op1(GLOBAL_GET, this.g);
+    this.host("render_str");
+    this.stash();
+    this.i32(0 - 1);
+    this.op(RETURN);
+    this.op(END);
+  }
+  pub func loop_until(i: int, n: int): void {
+    this.op(BLOCK);
+    this.op(T_EMPTY);
+    this.op(LOOP);
+    this.op(T_EMPTY);
+    this.get(i);
+    this.get(n);
+    this.op(I32_GE);
+    this.op(BR_IF);
+    this.op(1);
+  }
+}
+func u32(edits o: list[int], v: int): void {
+  o.push(v & 255);
+  o.push(v >> 8 & 255);
+  o.push(v >> 16 & 255);
+  o.push(v >> 24 & 255);
+}
+func latin1(s: string): list[int] {
+  let o: list[int] = [];
+  for (c in s.scalars()) {
+    o.push(c.toInt());
+  }
+  return o;
+}
+func utf8(s: string): list[int] {
+  let o: list[int] = [];
+  for (i in 0..s.byteLength()) {
+    o.push(s.byteAt(i));
+  }
+  return o;
+}
+## Constants, code objects and modules in the form `rt_load` reads.
+pub func table(program: Program, mods: list[Module]): list[int] {
+  let p = program;
+  let base = p.sbase + p.nslots * 8;
+  let w: list[int] = [];
+  let at: list[int] = [];
+  let blobs: list[list[int]] = [];
+  u32(edits: w, p.slots.len());
+  safe {
+    for (i in 0..p.slots.len()) {
+      let t = p.tags[i];
+      u32(edits: w, p.slots[i]);
+      u32(edits: w, t);
+      if (t == C_TUPLE) {
+        let l = p.items[p.a[i]];
+        u32(edits: w, l.len() / 2);
+        for (j in 0..l.len() / 2) {
+          let v = l[2 * j];
+          u32(edits: w, v);
+          if (l[2 * j + 1] == 0) {
+            u32(edits: w, v >> 32);
+          } else {
+            u32(edits: w, 4294967295);
+          }
+        }
+        continue;
+      }
+      if (t == C_MODULE) {
+        let m = mods[p.a[i]];
+        let l: list[int] = [];
+        for (n in m.names) {
+          l.push(p.name(n));
+          l.push(1);
+        }
+        u32(edits: w, 0);
+        u32(edits: w, p.name(m.name));
+        u32(edits: w, p.name(m.path));
+        u32(edits: w, m.code);
+        u32(edits: w, m.base);
+        u32(edits: w, p.tuple(l));
+        continue;
+      }
+      let b: list[int] = if (t == C_COMPLEX) {
+        []
+      } else if (t == C_BYTES) {
+        latin1(text(p.a[i]))
+      } else {
+        utf8(text(p.a[i]))
+      };
+      if (t == C_COMPLEX) {
+        for (v in [p.a[i], p.b[i]]) {
+          u32(edits: b, v);
+          u32(edits: b, v >> 32);
+        }
+      }
+      u32(edits: w, b.len());
+      at.push(w.len());
+      blobs.push(b);
+      u32(edits: w, 0);
+    }
+  }
+  u32(edits: w, p.codes.len());
+  var i = 0;
+  for (c in p.codes) {
+    for (v in [p.tbase + i, c.nslots, c.npos, c.nposonly, c.nkw, c.flags, c.line, c.params.len(), c.name, c.qual, c.file, if (c.doc < 0) {
+      4294967295
+    } else {
+      c.doc
+    }]) {
+      u32(edits: w, v);
+    }
+    for (v in c.params) {
+      u32(edits: w, v);
+    }
+    i += 1;
+  }
+  for (j in 0..blobs.len()) {
+    let a = base + w.len();
+    for (k in 0..4) {
+      w[at[j] + k] = a >> 8 * k & 255;
+    }
+    append(edits: w, blobs[j]);
+  }
+  return w;
+}

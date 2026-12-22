@@ -1,0 +1,533 @@
+@mode(host.dual)
+# One Wasm function while it is being compiled: instructions with labels, lowered to structured Wasm at the end.
+# Plain functions use nested blocks and loops; generators dispatch on a state number.
+# Operations, three integers each. Runs of plain Wasm instructions are encoded at once and kept as one range.
+const O_W: int = 0; # from to
+const O_LABEL: int = 1; # label
+const O_JUMP: int = 2; # label
+const O_IF: int = 3; # label; takes an i32
+# i64 on the stack, 0 = exception pending: add a traceback entry and go to the handler. The D form drops the value; the 32 form checks for -1.
+const O_CHK: int = 4; # line label
+const O_CHKD: int = 5; # line label
+const O_CHK32: int = 6; # line label
+const O_SAFE: int = 7; # the Wasm operand stack is empty here, so a block may open
+const O_STATE: int = 8; # label; pushes its dispatch index
+# Wasm locals: parameters fp, func, state/pc, then scratch.
+pub const FP: int = 0;
+pub const FUNC: int = 1;
+pub const PC: int = 2;
+pub const LT: int = 3;
+pub const LA: int = 4;
+pub const LB: int = 5;
+pub const LX: int = 6;
+pub const LN: int = 7;
+pub const LM: int = 8;
+# Wasm opcodes and types.
+pub const UNREACHABLE: int = 0;
+pub const BLOCK: int = 2;
+pub const LOOP: int = 3;
+pub const IF: int = 4;
+pub const ELSE: int = 5;
+pub const END: int = 11;
+pub const BR: int = 12;
+pub const BR_IF: int = 13;
+pub const BR_TABLE: int = 14;
+pub const RETURN: int = 15;
+pub const CALL: int = 16;
+pub const DROP: int = 26;
+pub const GET: int = 32;
+pub const SET: int = 33;
+pub const TEE: int = 34;
+pub const GLOBAL_GET: int = 35;
+pub const GLOBAL_SET: int = 36;
+pub const I64_LOAD: int = 41;
+pub const LOAD8: int = 45;
+pub const I64_STORE: int = 55;
+pub const STORE8: int = 58;
+pub const I32: int = 65;
+pub const I64: int = 66;
+pub const I32_EQZ: int = 69;
+pub const I32_EQ: int = 70;
+pub const I32_NE: int = 71;
+pub const I32_LT: int = 72;
+pub const I32_GT: int = 74;
+pub const I32_LE: int = 76;
+pub const I32_GE: int = 78;
+pub const I64_EQZ: int = 80;
+pub const I64_EQ: int = 81;
+pub const I64_NE: int = 82;
+pub const I64_GEU: int = 90;
+pub const I32_ADD: int = 106;
+pub const I32_SUB: int = 107;
+pub const I64_ADD: int = 124;
+pub const I64_SUB: int = 125;
+pub const I64_MUL: int = 126;
+pub const I64_AND: int = 131;
+pub const I64_OR: int = 132;
+pub const I64_XOR: int = 133;
+pub const WRAP: int = 167;
+pub const EXTEND_U: int = 173;
+pub const EXTEND32_S: int = 196;
+pub const T_EMPTY: int = 64;
+pub const T_I32: int = 127;
+pub const T_I64: int = 126;
+pub const T_EXTERN: int = 111;
+pub func uleb(edits o: list[int], v0: int): void {
+  var v = v0;
+  while (v > 127) {
+    o.push(v & 127 | 128);
+    v = v >> 7;
+  }
+  o.push(v);
+}
+pub func sleb(edits o: list[int], v0: int): void {
+  var v = v0;
+  while (v < 0 - 64 or v > 63) {
+    o.push(v & 127 | 128);
+    v = v >> 7;
+  }
+  o.push(v & 127);
+}
+pub class Frame {
+  pub let ops: list[int];
+  pub let c: list[int];
+  var from_: int;
+  pub var nl: int;
+  pub var scope: int;
+  pub let host: int;
+  pub var tsp: int;
+  pub var max: int;
+  pub let slots: dict[int, int];
+  pub var handler: int;
+  pub var unw: list[int]; # contexts to leave on the way out, three integers each: see gen.loup
+  pub var hs: list[int];
+  pub var line: int;
+  pub var gen_: bool;
+  pub var agen: bool;
+  pub let id: int;
+  pub var bound: list[int]; # bit set of the slots known to be assigned
+  pub let compiled: dict[int, int];
+  new(scope: int, id: int) {
+    this.ops = [];
+    this.c = [];
+    this.from_ = 0;
+    this.nl = 0;
+    this.scope = scope;
+    this.host = scope;
+    this.tsp = 0;
+    this.max = 0;
+    this.slots = {};
+    this.handler = 0;
+    this.unw = [];
+    this.hs = [];
+    this.line = 1;
+    this.gen_ = false;
+    this.agen = false;
+    this.id = id;
+    this.bound = [];
+    this.compiled = {};
+  }
+  pub func op(b: int): void {
+    this.c.push(b);
+  }
+  pub func op1(b: int, v: int): void {
+    this.c.push(b);
+    if (v < 128) {
+      this.c.push(v);
+    } else {
+      uleb(edits: this.c, v);
+    }
+  }
+  pub func i32(v: int): void {
+    this.c.push(I32);
+    sleb(edits: this.c, v);
+  }
+  pub func i64(v: int): void {
+    this.c.push(I64);
+    sleb(edits: this.c, v);
+  }
+  ## An i64 load or store at a constant offset.
+  pub func mem(b: int, off: int): void {
+    this.c.push(b);
+    this.c.push(3);
+    uleb(edits: this.c, off);
+  }
+  safe modifier func mark(k: int, a: int, b: int): void {
+    let n = this.c.len();
+    if (n > this.from_) {
+      this.ops.push(O_W);
+      this.ops.push(this.from_);
+      this.ops.push(n);
+      this.from_ = n;
+    }
+    this.ops.push(k);
+    this.ops.push(a);
+    this.ops.push(b);
+  }
+  pub safe modifier func label(): int {
+    this.nl = this.nl + 1;
+    return this.nl - 1;
+  }
+  pub safe modifier func place(l: int): void {
+    this.mark(O_LABEL, l, 0);
+  }
+  pub safe modifier func jump(l: int): void {
+    this.mark(O_JUMP, l, 0);
+  }
+  pub safe modifier func ji(l: int): void {
+    this.mark(O_IF, l, 0);
+  }
+  pub safe modifier func jz(l: int): void {
+    this.c.push(I32_EQZ);
+    this.mark(O_IF, l, 0);
+  }
+  pub safe modifier func safe_(): void {
+    this.mark(O_SAFE, 0, 0);
+  }
+  pub safe modifier func state(l: int): void {
+    this.mark(O_STATE, l, 0);
+  }
+  pub safe modifier func chk(): void {
+    this.mark(O_CHK, this.line, this.handler);
+  }
+  pub safe modifier func chkd(): void {
+    this.mark(O_CHKD, this.line, this.handler);
+  }
+  pub safe modifier func chk32(): void {
+    this.mark(O_CHK32, this.line, this.handler);
+  }
+  ## The finished function body: locals and code. `tb` is the function that adds a traceback entry.
+  pub safe modifier func lower(tb: int): bytes {
+    this.mark(O_SAFE, 0, 0);
+    let w = Lowering(this, tb);
+    if (this.gen_) {
+      w.dispatch();
+    } else {
+      w.structured();
+    }
+    w.o.push(UNREACHABLE);
+    w.o.push(END);
+    let o: list[int] = [];
+    for (x in w.o) {
+      o.push(x);
+    }
+    return bytesFromInts(o); # a copy: LC3 in docs/loup-issues-compiler.md
+  }
+}
+class Lowering {
+  let f: Frame;
+  let n: int;
+  let tb: int;
+  pub let o: list[int];
+  let pos: list[int];
+  let ix: list[int];
+  var seg: int;
+  var count: int; # dispatch
+  let iend: list[int];
+  let ilabel: list[int];
+  let iloop: list[int];
+  var here: int; # open blocks
+  new(f: Frame, tb: int) {
+    this.f = f;
+    this.n = f.ops.len() / 3;
+    this.tb = tb;
+    this.o = [2, 4, T_I64, 2, T_I32];
+    this.pos = [];
+    this.ix = [];
+    this.seg = 0;
+    this.count = 0;
+    this.iend = [];
+    this.ilabel = [];
+    this.iloop = [];
+    this.here = 0;
+    for (i in 0..f.nl) {
+      this.pos.push(0 - 1);
+    }
+    for (i in 0..this.n) {
+      if (f.ops[3 * i] == O_LABEL) {
+        this.pos[f.ops[3 * i + 1]] = i;
+      }
+    }
+  }
+  func target(i: int): int {
+    let k = this.f.ops[3 * i];
+    return if (k == O_JUMP or k == O_IF or k == O_STATE) {
+      this.f.ops[3 * i + 1]
+    } else if (k >= O_CHK and k <= O_CHK32) {
+      this.f.ops[3 * i + 2]
+    } else {
+      0 - 1
+    };
+  }
+  func b(x: int): void {
+    this.o.push(x);
+  }
+  ## A branch to a label from inside `more` extra blocks.
+  func br(l: int, more: int): void {
+    if (this.f.gen_) {
+      this.b(I32);
+      sleb(edits: this.o, this.ix[l]);
+      this.b(SET);
+      this.b(PC);
+      this.b(BR);
+      uleb(edits: this.o, this.count - this.seg + more);
+      return;
+    }
+    this.b(BR);
+    uleb(edits: this.o, this.depth(l) + more);
+  }
+  func depth(l: int): int {
+    let back = if (this.pos[l] <= this.here) {
+      1
+    } else {
+      0
+    };
+    var i = this.iend.len() - 1;
+    var d = 0;
+    while (i >= 0) {
+      if (this.ilabel[i] == l and this.iloop[i] == back) {
+        return d;
+      }
+      i -= 1;
+      d += 1;
+    }
+    printErr("impy: internal error: label not open");
+    exit(70);
+    return 0;
+  }
+  func failed(line: int, l: int): void {
+    this.b(IF);
+    this.b(T_EMPTY);
+    if (line != 0) {
+      this.b(I32);
+      sleb(edits: this.o, line);
+      this.b(I32);
+      sleb(edits: this.o, this.f.id);
+      this.b(CALL);
+      uleb(edits: this.o, this.tb);
+    }
+    this.br(l, 1);
+    this.b(END);
+  }
+  func simple(i: int): void {
+    let k = this.f.ops[3 * i];
+    let x = this.f.ops[3 * i + 1];
+    let y = this.f.ops[3 * i + 2];
+    if (k == O_W) {
+      for (j in x..y) {
+        this.o.push(this.f.c[j]);
+      }
+    } else if (k == O_CHK) {
+      this.b(TEE);
+      this.b(LT);
+      this.b(I64_EQZ);
+      this.failed(x, y);
+      this.b(GET);
+      this.b(LT);
+    } else if (k == O_CHKD) {
+      this.b(I64_EQZ);
+      this.failed(x, y);
+    } else if (k == O_CHK32) {
+      this.b(TEE);
+      this.b(LN);
+      this.b(I32);
+      this.b(127);
+      this.b(I32_EQ);
+      this.failed(x, y);
+      this.b(GET);
+      this.b(LN);
+    } else if (k == O_JUMP) {
+      this.br(x, 0);
+    } else if (k == O_IF) {
+      if (this.f.gen_) {
+        this.b(IF);
+        this.b(T_EMPTY);
+        this.br(x, 1);
+        this.b(END);
+      } else {
+        this.b(BR_IF);
+        uleb(edits: this.o, this.depth(x));
+      }
+    }
+  }
+  pub safe modifier func dispatch(): void {
+    let nl = this.pos.len();
+    let used: list[bool] = [];
+    for (i in 0..nl) {
+      used.push(false);
+      this.ix.push(0);
+    }
+    for (i in 0..this.n) {
+      let l = this.target(i);
+      if (l >= 0) {
+        used[l] = true;
+      }
+    }
+    # labels numbered in program order
+    var c = 0;
+    for (i in 0..this.n) {
+      if (this.f.ops[3 * i] == O_LABEL) {
+        let l = this.f.ops[3 * i + 1];
+        if (used[l]) {
+          c += 1;
+          this.ix[l] = c;
+        }
+      }
+    }
+    this.count = c;
+    this.b(LOOP);
+    this.b(T_EMPTY);
+    for (i in 0..c + 1) {
+      this.b(BLOCK);
+      this.b(T_EMPTY);
+    }
+    this.b(GET);
+    this.b(PC);
+    this.b(BR_TABLE);
+    uleb(edits: this.o, c);
+    for (i in 0..c + 1) {
+      uleb(edits: this.o, i);
+    }
+    this.b(END);
+    for (i in 0..this.n) {
+      let k = this.f.ops[3 * i];
+      let l = this.f.ops[3 * i + 1];
+      if (k == O_STATE) {
+        this.b(I32);
+        sleb(edits: this.o, this.ix[l]);
+      } else if (k == O_LABEL) {
+        if (used[l]) {
+          this.b(END);
+          this.seg = this.seg + 1;
+        }
+      } else {
+        this.simple(i);
+      }
+    }
+    this.b(UNREACHABLE);
+    this.b(END);
+  }
+  ## Forward labels are blocks that end at the label, backward labels are loops that start there.
+  pub safe modifier func structured(): void {
+    let nl = this.pos.len();
+    let n = this.n;
+    let fwd: list[int] = [];
+    let back: list[int] = [];
+    for (i in 0..nl) {
+      fwd.push(0 - 1);
+      back.push(0);
+    }
+    var s = 0;
+    for (i in 0..n) {
+      let k = this.f.ops[3 * i];
+      if (k == O_SAFE or k == O_LABEL) {
+        s = i;
+      }
+      let l = this.target(i);
+      if (l >= 0) {
+        if (this.pos[l] > i) {
+          if (fwd[l] < 0) {
+            fwd[l] = s;
+          }
+        } else {
+          back[l] = i + 1;
+        }
+      }
+    }
+    let ls: list[int] = [];
+    let le: list[int] = [];
+    let keys: list[int] = [];
+    let big = 16777216;
+    for (l in 0..nl) {
+      if (back[l] > 0) {
+        ls.push(this.pos[l]);
+        le.push(back[l]);
+        keys.push((this.pos[l] * big + big - 1 - back[l]) * 2 + 1);
+      }
+    }
+    for (i in 0..n) {
+      if (this.f.ops[3 * i] != O_LABEL) {
+        continue;
+      }
+      let l = this.f.ops[3 * i + 1];
+      if (fwd[l] < 0) {
+        continue;
+      }
+      var st = fwd[l];
+      while (true) {
+        var ch = false;
+        for (j in 0..ls.len()) {
+          if (ls[j] < st and st < le[j] and le[j] < i) {
+            st = ls[j];
+            ch = true;
+          }
+        }
+        if (not ch) {
+          break;
+        }
+      }
+      ls.push(st);
+      le.push(i);
+      keys.push((st * big + big - 1 - i) * 2);
+    }
+    keys.sort(func(a: int, b: int): int {
+      return if (a < b) {
+        0 - 1
+      } else if (a > b) {
+        1
+      } else {
+        0
+      };
+    });
+    var k = 0;
+    let nk = keys.len();
+    var nexts = if (nk > 0) {
+      keys[0] / 2 / big
+    } else {
+      0 - 1
+    };
+    var top = 0 - 1;
+    for (i in 0..n) {
+      while (top == i) {
+        this.b(END);
+        this.iend.pop();
+        this.ilabel.pop();
+        this.iloop.pop();
+        top = if (this.iend.len() > 0) {
+          this.iend[this.iend.len() - 1]
+        } else {
+          0 - 1
+        };
+      }
+      while (nexts == i) {
+        let lp = keys[k] % 2;
+        let e = big - 1 - keys[k] / 2 % big;
+        this.b(if (lp == 1) {
+          LOOP
+        } else {
+          BLOCK
+        });
+        this.b(T_EMPTY);
+        this.iend.push(e);
+        this.ilabel.push(this.f.ops[3 * (if (lp == 1) {
+          i
+        } else {
+          e
+        }) + 1]);
+        this.iloop.push(lp);
+        top = e;
+        k += 1;
+        nexts = if (k < nk) {
+          keys[k] / 2 / big
+        } else {
+          0 - 1
+        };
+      }
+      this.here = i;
+      this.simple(i);
+    }
+    for (e in this.iend) {
+      this.b(END);
+    }
+  }
+}

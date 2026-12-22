@@ -1,0 +1,59 @@
+@mode(host.dual)
+# Running a compiled module: this process becomes loup-launcher, so exit codes and signals need no forwarding.
+from io.fs import (isFile);
+extern native "c" func memfd_create(name: string, flags: int32): int32;
+extern native "c" func dup2(a: int32, b: int32): int32;
+extern native "c" func getpid(): int32;
+func launcher(): string {
+  let own = env("IMPY_LOUP");
+  if (own.is_some()) {
+    return own.unwrap();
+  }
+  var dirs = (env("PATH") ?? "").split(":");
+  let home = env("HOME");
+  if (home.is_some()) {
+    dirs.push(home.unwrap() + "/.loup/bin");
+  }
+  for (d in dirs) {
+    let f = (if (d == "") {
+      "."
+    } else {
+      d
+    }) + "/loup-launcher";
+    if (isFile(f)) {
+      return f;
+    }
+  }
+  printErr("impy: loup-launcher not found. Install Loup, put it on PATH, or set IMPY_LOUP=/path/to/loup-launcher");
+  exit(127);
+  return "";
+}
+func quote(s: string): string {
+  return "'" + s.replace("'", "'\\''") + "'";
+}
+## The module arrives on standard input, so the program's own input moves to descriptor 3.
+pub func run(wasm: bytes): void {
+  let l = quote(launcher());
+  dup2(0 as int32, 3 as int32);
+  let fd = memfd_create("impy", 0 as int32) as int;
+  var file = "";
+  var before = "";
+  if (fd >= 0) {
+    file = i"/proc/self/fd/{$fd$}";
+  } else {
+    file = (env("TMPDIR") ?? "/tmp") + i"/impy-{$getpid() as int$}.wasm";
+    before = i"rm -f {$quote(file)$};";
+  }
+  try {
+    writeBytes(file, wasm);
+  } catch (IoError as e) {
+    printErr("impy: cannot store the compiled module");
+    exit(70);
+  }
+  try {
+    execReplace(i"exec <{$quote(file)$}; {$before$} exec {$l$} --run-bare /dev/stdin");
+  } catch (IoError as e) {
+    printErr("impy: cannot start loup-launcher");
+  }
+  exit(127);
+}

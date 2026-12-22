@@ -104,6 +104,7 @@ pub class Parser {
   let v: list[int];
   var i: int;
   var barry: bool;
+  var in_template: bool;
   let lx: Lexer;
   new(src: bytes) {
     let lx = Lexer(src);
@@ -118,6 +119,7 @@ pub class Parser {
     this.v = lx.v;
     this.i = 0;
     this.barry = false;
+    this.in_template = false;
   }
   func cur(): int {
     return this.k[this.i];
@@ -1877,7 +1879,10 @@ pub class Parser {
         parts.push(mk4(FLIT, at, this.pe(), T.sym(t), 0, 0, 0));
       } else {
         this.next();
+        let old = this.in_template;
+        this.in_template = w == 4;
         this.elements(edits: parts);
+        this.in_template = old;
         this.need(FEND, "end of string");
       }
     }
@@ -1922,8 +1927,10 @@ pub class Parser {
       var spec = 0 - 1;
       var et = 0;
       if (this.eat(EQUAL)) {
+        et = T.sym(uncomment(this.src.slice(s + 1, this.s[this.i - 1]).decode()));
         debug = T.sym(uncomment(this.src.slice(s + 1, this.here()).decode()));
-        et = T.sym(this.src.slice(start(x), end(x)).decode());
+      } else if (this.in_template) {
+        et = T.sym(uncomment(this.src.slice(s + 1, this.here()).decode()));
       }
       if (this.eat(EXCLAMATION)) {
         if (this.cur() != IDENTIFIER or this.here() != this.pe()) {

@@ -36,7 +36,7 @@ pub const NONE: int = 30;
 pub const BOOL: int = 31; # value
 pub const ELLIPSIS: int = 32;
 pub const FLIT: int = 33; # text
-pub const FINTERP: int = 34; # expr conversion(0 none 1 s 2 r 3 a) debug-text(-1 none) spec(-1 none) debug-expr-text
+pub const FINTERP: int = 34; # expr conversion(0 none 1 s 2 r 3 a) debug-text(-1 none) spec(-1 none) source-text (t-strings and `=` only)
 # Statements.
 pub const S_EXPR: int = 40; # value
 pub const S_ASSIGN: int = 41; # targets value

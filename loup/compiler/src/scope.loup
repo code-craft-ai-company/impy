@@ -112,6 +112,7 @@ pub class Scopes {
   pub let lazy: dict[int, bool];
   pub let imports: list[list[int]]; # [-1, module] or [level, module or -1, names...]
   pub let needs: dict[string, bool];
+  pub let inlined: list[list[int]]; # by host scope: the scopes that live in its frame, itself included
   # Result of the last `lookup`: the scope, and for V_CLASSDICT the class.
   pub var at: int;
   new() {
@@ -122,6 +123,7 @@ pub class Scopes {
     this.lazy = {};
     this.imports = [];
     this.needs = {};
+    this.inlined = [];
     this.at = 0;
   }
   ## The scope whose compiled function hosts `s`: comprehensions and type parameters are inlined.
@@ -216,6 +218,12 @@ pub class Scopes {
     }
   }
   pub safe modifier func finish(): void {
+    for (i in 0..this.s.len()) {
+      this.inlined.push([]);
+    }
+    for (i in 1..this.s.len()) {
+      this.inlined[this.host(i)].push(i);
+    }
     for (i in 0..this.s.len()) {
       let sc = this.s[i];
       let all: dict[int, bool] = {};

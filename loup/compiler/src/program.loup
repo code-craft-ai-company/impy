@@ -1,0 +1,161 @@
+@mode(host.dual)
+# What all modules of one program share: the constants, the compiled functions, and the numbers of the runtime's functions.
+from tree import (T, text);
+from scope import (Scopes);
+from source import (Source);
+from ir import (Frame);
+# Constant tags, as the runtime's `rt_load` reads them.
+pub const C_NAME: int = 0; # interned text
+pub const C_TEXT: int = 1;
+pub const C_BYTES: int = 2;
+pub const C_BIG: int = 3;
+pub const C_COMPLEX: int = 4;
+pub const C_TUPLE: int = 5;
+pub const C_MODULE: int = 7;
+pub const C_BUILTIN: int = 8;
+pub class Code {
+  pub let name: int;
+  pub let qual: int;
+  pub let file: int;
+  pub let doc: int;
+  pub let params: list[int]; # constant slots; doc -1 if there is none
+  pub let npos: int;
+  pub let nposonly: int;
+  pub let nkw: int;
+  pub let flags: int;
+  pub let line: int;
+  pub var nslots: int;
+  pub var body: bytes;
+  pub let qualname: int;
+  new(name: int, qual: int, file: int, doc: int, params: list[int], npos: int, nposonly: int, nkw: int, flags: int, line: int, qualname: int) {
+    this.name = name;
+    this.qual = qual;
+    this.file = file;
+    this.doc = doc;
+    this.params = params;
+    this.npos = npos;
+    this.nposonly = nposonly;
+    this.nkw = nkw;
+    this.flags = flags;
+    this.line = line;
+    this.nslots = 0;
+    this.body = b"";
+    this.qualname = qualname;
+  }
+}
+pub class Module {
+  pub let name: int;
+  pub let file: int;
+  pub let path: int;
+  pub let src: bytes;
+  pub let body: int;
+  pub let scopes: Scopes;
+  pub let lines: list[int];
+  pub let package: string;
+  pub let base: int;
+  pub let names: list[int];
+  pub let index: dict[int, int]; # module-level slots: base + index[name]
+  pub let slot: int;
+  pub let future_ann: bool;
+  pub var code: int;
+  new(s: Source, path: string, base: int, names: list[int], slot: int, future_ann: bool) {
+    this.name = T.sym(s.name);
+    this.file = T.sym(s.file);
+    this.path = T.sym(path);
+    this.src = s.src;
+    this.body = s.body;
+    this.scopes = s.scopes;
+    this.lines = s.lines;
+    this.package = s.package();
+    this.base = base;
+    this.names = names;
+    this.index = {};
+    for (i in 0..names.len()) {
+      this.index[names[i]] = i;
+    }
+    this.slot = slot;
+    this.future_ann = future_ann;
+    this.code = 0;
+  }
+}
+pub class Program {
+  # Constants: slot, tag and two numbers. A tuple's items are `items[a]`: an immediate value or a slot, each followed by 0 or 1.
+  pub let slots: list[int];
+  pub let tags: list[int];
+  pub let a: list[int];
+  pub let b: list[int];
+  pub let items: list[list[int]];
+  let strs: dict[int, int];
+  let others: dict[string, int];
+  pub var nslots: int;
+  pub let codes: list[Code];
+  pub let sbase: int;
+  pub let tbase: int;
+  pub let rt: dict[string, int];
+  pub let builtins: dict[int, bool];
+  pub let libnames: dict[int, bool];
+  new(sbase: int, tbase: int, rt: dict[string, int], builtins: dict[int, bool], libnames: dict[int, bool]) {
+    this.slots = [];
+    this.tags = [];
+    this.a = [];
+    this.b = [];
+    this.items = [];
+    this.strs = {};
+    this.others = {};
+    this.nslots = 0;
+    this.codes = [];
+    this.sbase = sbase;
+    this.tbase = tbase;
+    this.rt = rt;
+    this.builtins = builtins;
+    this.libnames = libnames;
+  }
+  safe modifier func add(tag: int, a: int, b: int): int {
+    let i = this.nslots;
+    this.nslots = i + 1;
+    this.slots.push(i);
+    this.tags.push(tag);
+    this.a.push(a);
+    this.b.push(b);
+    return i;
+  }
+  ## The slot of a constant, made the first time it is asked for. `tag` is C_NAME or C_TEXT.
+  pub safe modifier func str(s: int, tag: int): int {
+    let k = s * 2 + tag;
+    let g = this.strs.get(k);
+    if (g.is_some()) {
+      return g.unwrap();
+    }
+    let i = this.add(tag, s, 0);
+    this.strs[k] = i;
+    return i;
+  }
+  pub safe modifier func name(s: int): int {
+    return this.str(s, C_NAME);
+  }
+  pub safe modifier func cnst(tag: int, a: int, b: int): int {
+    let k = i"{$tag$} {$a$} {$b$}";
+    let g = this.others.get(k);
+    if (g.is_some()) {
+      return g.unwrap();
+    }
+    let i = this.add(tag, a, b);
+    this.others[k] = i;
+    return i;
+  }
+  pub safe modifier func tuple(l: list[int]): int {
+    var p: list[string] = ["t"];
+    for (x in l) {
+      p.push(x.to_string());
+    }
+    let k = p.join(" ");
+    let g = this.others.get(k);
+    if (g.is_some()) {
+      return g.unwrap();
+    }
+    let i = this.add(C_TUPLE, this.items.len(), 0);
+    this.items.push(l);
+    this.others[k] = i;
+    return i;
+  }
+}

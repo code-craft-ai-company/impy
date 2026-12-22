@@ -1,0 +1,3637 @@
+@mode(host.dual)
+# Code generation: the syntax tree of a module to Wasm functions that call the runtime.
+from tree import (ATTR, AWAIT, BINOP, BOOL, BOOLOP, BYTES, CALL, COMPARE, DICT, DICTCOMP, ELLIPSIS, FINTERP, FLIT, FSTRING, GENEXP, IFEXP, LAMBDA, LIST, LISTCOMP, NAME, NONE, NUM, P_AS, P_CLASS, P_KW, P_MAP, P_OR, P_SEQ, P_SINGLE, P_STAR, P_VALUE, SET, SETCOMP, SLICE, STARRED, STR, SUBSCRIPT, S_ANN, S_ASSERT, S_ASSIGN, S_AUG, S_BREAK, S_CLASS, S_CONTINUE, S_DEF, S_DELETE, S_EXPR, S_FOR, S_FROM, S_GLOBAL, S_IF, S_IMPORT, S_MATCH, S_NONLOCAL, S_PASS, S_RAISE, S_RETURN, S_TRY, S_TYPE, S_WHILE, S_WITH, T, TSTRING, TUPLE, TYPEVAR, TYPEVARTUPLE, UNARY, WALRUS, YIELD, YIELDFROM, Y_ANNOTATE, Y_CLASS, Y_CLASSDICT, Y_DEBUG, Y_DOT0, Y_DOTFORMAT, Y_DOTNS, Y_DOTTP, Y_STAR, Y_SUPER, end, f0, f1, f2, f3, f4, f5, f6, f7, kind, li, ll, plain_params, start, text);
+from scope import (CLASS, K_ANNOT, K_BOUND, K_CLASSANN, K_DEFAULT, K_TPARAMS, Scope, Scopes, V_CELL, V_CLASS, V_CLASSDICT, V_FAST, V_GLOBAL, before, collect_ann, fn_annotations, mangle);
+from program import (C_BIG, C_BUILTIN, C_BYTES, C_COMPLEX, C_NAME, C_TEXT, Code, Module, Program);
+from ir import (CALL as W_CALL, DROP, ELSE, END, EXTEND32_S, EXTEND_U, FP, FUNC, Frame, GET, I32, I32_ADD, I32_EQ, I32_EQZ, I32_GE, I32_GT, I32_LE, I32_LT, I32_NE, I64, I64_ADD, I64_AND, I64_EQ, I64_EQZ, I64_GEU, I64_LOAD, I64_MUL, I64_NE, I64_OR, I64_STORE, I64_SUB, I64_XOR, IF, LA, LB, LM, LN, LT, LX, PC, RETURN, SET as W_SET, TEE, T_EMPTY, T_I32, T_I64, WRAP);
+# Python values as the runtime tags them. INT is the tag of a 32-bit integer (0xFFFE in the top 16 bits); a float is its bits plus FLOAT.
+const V_NONE: int = 2;
+const V_FALSE: int = 6;
+const V_TRUE: int = 7;
+const V_ELLIPSIS: int = 14;
+const INT: int = -562949953421312;
+const FLOAT: int = 562949953421312;
+# Contexts to leave when control jumps out of them: kind and two numbers.
+const U_LOOP: int = 0; # break label, continue label
+const U_FINALLY: int = 1; # statements
+const U_WITH: int = 2; # slot of __exit__, async
+const U_HANDLER: int = 3; # slot of the saved handled exception
+const U_UNBIND: int = 4; # name
+const U_PLAIN: int = 5;
+const HI: int = 4294967296;
+## A value that needs no evaluation: k is 1 for an immediate value, 2 for a static slot, 3 for a frame slot, 0 for none.
+struct Opd {
+  let k: int;
+  let v: int;
+}
+func imm(v: int): Opd {
+  return Opd(k = 1, v = v);
+}
+func no_opd(): Opd {
+  return Opd(k = 0, v = 0);
+}
+func has(b: list[int], i: int): bool {
+  let w = i / 32;
+  return w < b.len() and (b[w] >> i % 32 & 1) == 1;
+}
+func with_bit(b: list[int], i: int): list[int] {
+  var o = b;
+  let w = i / 32;
+  while (o.len() <= w) {
+    o.push(0);
+  }
+  o[w] = o[w] | (1 << i % 32);
+  return o;
+}
+func common(a: list[int], b: list[int]): list[int] {
+  var o: list[int] = [];
+  let n = if (a.len() < b.len()) {
+    a.len()
+  } else {
+    b.len()
+  };
+  for (i in 0..n) {
+    o.push(a[i] & b[i]);
+  }
+  return o;
+}
+func terminates(b: int): bool {
+  if (ll(b) == 0) {
+    return false;
+  }
+  let k = kind(li(b, ll(b) - 1));
+  return k == S_RETURN or k == S_RAISE or k == S_BREAK or k == S_CONTINUE;
+}
+func starred(l: int): bool {
+  for (i in 0..ll(l)) {
+    if (kind(li(l, i)) == STARRED) {
+      return true;
+    }
+  }
+  return false;
+}
+func is_blank(s: string): bool {
+  for (i in 0..s.byteLength()) {
+    let c = s.byteAt(i);
+    if (c != 32 and not (c >= 9 and c <= 13)) {
+      return s.trim() == "";
+    }
+  }
+  return true;
+}
+func cleandoc(s: string): string {
+  let l: list[string] = [];
+  for (x in s.split("\n")) {
+    l.push(x.replace("\t", "        "));
+  }
+  var ind = 0 - 1;
+  for (i in 1..l.len()) {
+    if (is_blank(l[i])) {
+      continue;
+    }
+    var n = 0;
+    while (l[i].byteAt(n) == 32) {
+      n += 1;
+    }
+    if (ind < 0 or n < ind) {
+      ind = n;
+    }
+  }
+  if (ind < 0) {
+    ind = 0;
+  }
+  var a = 0;
+  while (a < l[0].byteLength() and l[0].byteAt(a) == 32) {
+    a += 1;
+  }
+  var o = [l[0].slice(a)];
+  for (i in 1..l.len()) {
+    o.push(if (l[i].byteLength() >= ind) {
+      l[i].slice(ind)
+    } else {
+      ""
+    });
+  }
+  return o.join("\n");
+}
+## The docstring of a body, or -1.
+func doc(b: int): int {
+  if (ll(b) == 0) {
+    return 0 - 1;
+  }
+  let s = li(b, 0);
+  if (kind(s) != S_EXPR) {
+    return 0 - 1;
+  }
+  let e = f0(s);
+  return if (kind(e) == STR) {
+    T.sym(cleandoc(text(f0(e))))
+  } else {
+    0 - 1
+  };
+}
+## The module a relative import names, or None outside a package.
+pub func resolve(package: string, level: int, m: string): string? {
+  if (level == 0) {
+    return Some(m);
+  }
+  if (package == "") {
+    return None;
+  }
+  var p = package.split(".");
+  if (level > p.len()) {
+    return None;
+  }
+  p = p.slice(0, p.len() - level + 1);
+  if (m != "") {
+    p.push(m);
+  }
+  return Some(p.join("."));
+}
+## The names a pattern binds, in order.
+func binds(p: int, edits o: list[int]): void {
+  let k = kind(p);
+  if (k == P_AS) {
+    if (f0(p) > 0) {
+      binds(f0(p), edits: o);
+    }
+    if (f1(p) >= 0) {
+      o.push(f1(p));
+    }
+  } else if (k == P_STAR) {
+    if (f0(p) >= 0) {
+      o.push(f0(p));
+    }
+  } else if (k == P_SEQ) {
+    for (i in 0..ll(f0(p))) {
+      binds(li(f0(p), i), edits: o);
+    }
+  } else if (k == P_OR) {
+    binds(li(f0(p), 0), edits: o);
+  } else if (k == P_MAP) {
+    for (i in 0..ll(f0(p))) {
+      let m = li(f0(p), i);
+      if (f0(m) == 0) {
+        o.push(f2(m));
+      } else {
+        binds(f1(m), edits: o);
+      }
+    }
+  } else if (k == P_CLASS) {
+    for (i in 0..ll(f1(p))) {
+      let q = li(f1(p), i);
+      binds(if (kind(q) == P_KW) {
+        f1(q)
+      } else {
+        q
+      }, edits: o);
+    }
+  }
+}
+pub class Gen {
+  let p: Program;
+  let m: Module;
+  let sc: Scopes;
+  var f: Frame;
+  let outer: list[Frame];
+  let rts: dict[string, int];
+  let nothing: Opd;
+  let saved: list[int]; # what `fn_close` needs from `fn_open`
+  new(p: Program, m: Module) {
+    this.p = p;
+    this.m = m;
+    this.sc = m.scopes;
+    this.f = Frame(0, 0);
+    this.outer = [];
+    this.saved = [];
+    this.rts = p.rt;
+    this.nothing = imm(0);
+  }
+  ## Compile the module's own code; returns the number of its function.
+  pub safe modifier func module(): int {
+    let d = doc(this.m.body);
+    let s = T.sym("<module>");
+    let id = this.open(0, s, s, 0, 0, 0, 0, [], d);
+    if (d >= 0) {
+      let y = T.sym("__doc__");
+      if (this.m.index.containsKey(y)) {
+        this.cstr(d, C_TEXT);
+        this.store(y);
+      }
+    }
+    if (this.sc.s[0].annotated) {
+      this.annotate(this.m.body, K_ANNOT);
+      this.store(Y_ANNOTATE);
+    }
+    this.stmts(this.m.body);
+    this.close();
+    return id;
+  }
+  # ---- emission
+  func op(b: int): void {
+    this.f.c.push(b);
+  }
+  func lget(l: int): void {
+    this.f.c.push(GET);
+    this.f.c.push(l);
+  }
+  func lset(l: int): void {
+    this.f.c.push(W_SET);
+    this.f.c.push(l);
+  }
+  func tee(l: int): void {
+    this.f.c.push(TEE);
+    this.f.c.push(l);
+  }
+  func rt(n: string): void {
+    this.f.op1(W_CALL, this.rts[n]);
+  }
+  func i32(v: int): void {
+    this.f.i32(v);
+  }
+  func imm(v: int): void {
+    this.f.i64(v);
+  }
+  func addr(slot: int): int {
+    return this.p.sbase + slot * 8;
+  }
+  func stat(slot: int): void {
+    this.f.i32(0);
+    this.f.mem(I64_LOAD, this.addr(slot));
+  }
+  func get(s: int): void {
+    this.lget(FP);
+    this.f.mem(I64_LOAD, s * 8);
+  }
+  ## Pop the i64 on the Wasm stack into a frame slot.
+  func put(s: int): void {
+    this.lset(LX);
+    this.lget(FP);
+    this.lget(LX);
+    this.f.mem(I64_STORE, s * 8);
+  }
+  func putimm(s: int, v: int): void {
+    this.lget(FP);
+    this.imm(v);
+    this.f.mem(I64_STORE, s * 8);
+  }
+  func ptr(s: int): void {
+    this.lget(FP);
+    this.i32(s * 8);
+    this.op(I32_ADD);
+  }
+  safe modifier func safe_(): void {
+    let f = this.f;
+    f.safe_();
+  }
+  safe modifier func chk(): void {
+    let f = this.f;
+    f.chk();
+  }
+  safe modifier func chkd(): void {
+    let f = this.f;
+    f.chkd();
+  }
+  safe modifier func label(): int {
+    let f = this.f;
+    return f.label();
+  }
+  safe modifier func place(l: int): void {
+    let f = this.f;
+    f.place(l);
+  }
+  safe modifier func jump(l: int): void {
+    let f = this.f;
+    f.jump(l);
+  }
+  safe modifier func ji(l: int): void {
+    let f = this.f;
+    f.ji(l);
+  }
+  safe modifier func jz(l: int): void {
+    let f = this.f;
+    f.jz(l);
+  }
+  safe modifier func fail(): void {
+    this.i32(this.f.line);
+    this.i32(this.f.id);
+    this.rt("rt_tb");
+    this.jump(this.f.handler);
+  }
+  safe modifier func cstr(s: int, tag: int): void {
+    let p = this.p;
+    this.stat(p.str(s, tag));
+  }
+  safe modifier func name(s: int): void {
+    this.cstr(s, C_NAME);
+  }
+  safe modifier func names(s: string): void {
+    this.cstr(T.sym(s), C_NAME);
+  }
+  safe modifier func builtin(s: string): void {
+    let p = this.p;
+    this.stat(p.cnst(C_BUILTIN, T.sym(s), 0));
+  }
+  func modv(): void {
+    this.stat(this.m.slot);
+  }
+  safe modifier func temps(n: int): int {
+    let f = this.f;
+    let t = f.tsp;
+    f.tsp = t + n;
+    if (f.tsp > f.max) {
+      f.max = f.tsp;
+    }
+    return t;
+  }
+  safe modifier func reset(t: int): void {
+    let f = this.f;
+    f.tsp = t;
+  }
+  func slot(scope: int, n: int): int {
+    return this.f.slots[scope * HI + n];
+  }
+  safe modifier func at(n: int): void {
+    this.at_pos(start(n));
+  }
+  safe modifier func at_pos(o: int): void {
+    let l = this.m.lines;
+    var lo = 0;
+    var hi = l.len();
+    while (lo < hi) {
+      let x = (lo + hi) / 2;
+      if (l[x] <= o) {
+        lo = x + 1;
+      } else {
+        hi = x;
+      }
+    }
+    let f = this.f;
+    f.line = lo;
+  }
+  safe modifier func line(n: int): void {
+    let f = this.f;
+    f.line = n;
+  }
+  safe modifier func bound(b: list[int]): void {
+    let f = this.f;
+    f.bound = b;
+  }
+  safe modifier func scope(s: int): void {
+    let f = this.f;
+    f.scope = s;
+  }
+  safe modifier func handler(l: int): void {
+    let f = this.f;
+    f.handler = l;
+  }
+  func mg(n: int): int {
+    return mangle(this.sc.s[this.f.scope].private, n);
+  }
+  ## Where a name lives; `this.sc.at` is its scope.
+  safe modifier func var_(n: int): int {
+    let s = this.sc;
+    return s.lookup(this.f.scope, n);
+  }
+  safe modifier func lib(m: string, n: string): void {
+    this.names(m);
+    this.rt("rt_import");
+    this.chk();
+    this.names(n);
+    this.rt("rt_import_from");
+    this.chk();
+  }
+  ## Begin a Wasm function; what follows is its body, up to `close`.
+  safe modifier func open(scope: int, name: int, qual: int, flags: int, npos: int, nposonly: int, nkw: int, params: list[int], doc: int): int {
+    let p = this.p;
+    let id = p.codes.len();
+    let sc = this.sc;
+    let n0 = p.name(name);
+    let q = p.name(qual);
+    let fl = p.name(this.m.file);
+    let d = if (doc >= 0) {
+      p.str(doc, C_TEXT)
+    } else {
+      0 - 1
+    };
+    var ps: list[int] = [];
+    for (i in 0..npos + nkw) {
+      ps.push(p.name(params[i]));
+    }
+    p.codes.push(Code(n0, q, fl, d, ps, npos, nposonly, nkw, flags, this.f.line, qual));
+    let f = Frame(scope, id);
+    f.line = this.f.line;
+    f.gen_ = (flags & 12) != 0;
+    f.agen = (flags & 12) == 12;
+    this.outer.push(this.f);
+    this.f = f;
+    # frame layout: parameters, then every other local of this function and its inlined scopes, then captured cells
+    var n = 0;
+    for (x in params) {
+      f.slots[scope * HI + x] = n;
+      n += 1;
+    }
+    for (i in sc.inlined[scope]) {
+      let s = sc.s[i];
+      if (s.kind == CLASS) {
+        for (x in this.sorted_cells(s)) {
+          let k = i * HI + x;
+          if (not f.slots.containsKey(k)) {
+            f.slots[k] = n;
+            n += 1;
+          }
+        }
+        continue;
+      }
+      let plain = s.globals.len() == 0 and s.nonlocals.len() == 0;
+      for (x in s.order) {
+        if (plain or not s.globals.containsKey(x) and not s.nonlocals.containsKey(x)) {
+          let k = i * HI + x;
+          if (not f.slots.containsKey(k)) {
+            f.slots[k] = n;
+            n += 1;
+          }
+        }
+      }
+    }
+    let free = sc.s[scope].free;
+    let base = n;
+    var i = 0;
+    while (i < free.len()) {
+      f.slots[free[i] * HI + free[i + 1]] = n;
+      n += 1;
+      i += 2;
+    }
+    f.tsp = n;
+    f.max = n;
+    f.handler = f.label();
+    this.safe_();
+    if (free.len() > 0) {
+      this.lget(FUNC);
+      this.ptr(base);
+      this.rt("rt_closure");
+    }
+    if (scope != 0 or params.len() > 0) {
+      this.cells(scope);
+    }
+    this.poll();
+    for (x in params) {
+      if (not sc.s[scope].dels.containsKey(x)) {
+        f.bound = with_bit(f.bound, f.slots[scope * HI + x]);
+      }
+    }
+    return id;
+  }
+  safe modifier func close(): void {
+    let f = this.f;
+    f.safe_();
+    this.imm(V_NONE);
+    this.op(RETURN);
+    f.place(0);
+    this.imm(0);
+    this.op(RETURN);
+    let c = this.p.codes[f.id];
+    c.nslots = f.max;
+    c.body = f.lower(this.rts["rt_tb"]);
+    this.f = this.outer.pop();
+  }
+  func sorted_cells(s: Scope): list[int] {
+    var c: list[int] = s.cells.keys();
+    if (c.len() > 1) {
+      c.sort(before);
+    }
+    return c;
+  }
+  ## Box captured variables of a scope that begins executing.
+  safe modifier func cells(s: int): void {
+    for (n in this.sorted_cells(this.sc.s[s])) {
+      let i = this.slot(s, n);
+      this.get(if (n == Y_CLASSDICT) {
+        0
+      } else {
+        i
+      });
+      this.rt("rt_cell");
+      this.put(i);
+    }
+  }
+  safe modifier func poll(): void {
+    this.rt("rt_poll");
+    this.op(I32_EQZ);
+    let ok = this.label();
+    this.ji(ok);
+    this.fail();
+    this.place(ok);
+  }
+  # ---- names
+  safe modifier func load(n: int): void {
+    let v = this.var_(n);
+    this.load_var(n, v, this.sc.at);
+  }
+  safe modifier func load_var(n: int, v: int, s: int): void {
+    if (v == V_FAST) {
+      let i = this.slot(s, n);
+      this.get(i);
+      if (s != this.f.host or not has(this.f.bound, i)) {
+        this.unbound(n, 1);
+      }
+    } else if (v == V_CELL) {
+      this.get(this.slot(s, n));
+      this.rt("rt_cell_get");
+      this.unbound(n, if (this.sc.host(s) == this.f.host) {
+        1
+      } else {
+        2
+      });
+    } else if (v == V_CLASS) {
+      this.get(0);
+      this.name(n);
+      this.rt("rt_ns_get");
+      this.or_global(n);
+    } else if (v == V_CLASSDICT) {
+      if (this.sc.host(s) == this.f.host) {
+        this.get(0);
+      } else {
+        this.get(this.slot(s, Y_CLASSDICT));
+        this.rt("rt_cell_get");
+      }
+      this.name(n);
+      this.rt("rt_ns_get");
+      this.or_global(n);
+    } else {
+      this.global_(n);
+    }
+  }
+  ## Value or 0 on the stack; the caller has nothing else pending except spilled temporaries.
+  safe modifier func or_global(n: int): void {
+    let t = this.temps(1);
+    this.put(t);
+    this.get(t);
+    this.op(I64_EQZ);
+    this.op(I32_EQZ);
+    let l = this.label();
+    this.ji(l);
+    this.global_(n);
+    this.put(t);
+    this.place(l);
+    this.get(t);
+    this.reset(this.f.tsp - 1);
+  }
+  safe modifier func unbound(n: int, kind: int): void {
+    let p = this.p;
+    let a = this.addr(p.name(n));
+    this.tee(LT);
+    this.op(I64_EQZ);
+    this.op(IF);
+    this.op(T_EMPTY);
+    this.i32(0);
+    this.f.mem(I64_LOAD, a);
+    this.i32(kind);
+    this.rt("rt_unbound");
+    this.op(END);
+    this.lget(LT);
+    this.chk();
+  }
+  ## The slot of a module-level name, or -1.
+  func gslot(n: int): int {
+    let i = this.m.index.get(n);
+    return if (i.is_some()) {
+      this.m.base + i.unwrap()
+    } else {
+      0 - 1
+    };
+  }
+  safe modifier func global_(n: int): void {
+    let s = this.gslot(n);
+    let p = this.p;
+    if (s < 0) {
+      if (not this.sc.star_import) {
+        if (p.builtins.containsKey(n)) {
+          this.stat(p.cnst(C_BUILTIN, n, 0));
+          return;
+        }
+        if (p.libnames.containsKey(n)) {
+          this.lib("_builtins", text(n));
+          return;
+        }
+      }
+      # unknown name: ask the runtime each time (module dict, builtins, NameError)
+      let t = this.temps(1);
+      this.putimm(t, 0);
+      this.ptr(t);
+      this.modv();
+      this.name(n);
+      this.rt("rt_global");
+      this.chk();
+      this.reset(this.f.tsp - 1);
+      return;
+    }
+    let a = this.addr(s);
+    if (this.sc.lazy.containsKey(n)) {
+      this.i32(a);
+      this.modv();
+      this.name(n);
+      this.rt("rt_global");
+      this.chk();
+      return;
+    }
+    let na = p.name(n);
+    this.stat(s);
+    this.tee(LT);
+    this.op(I64_EQZ);
+    this.op(IF);
+    this.op(T_I64);
+    this.i32(a);
+    this.modv();
+    this.stat(na);
+    this.rt("rt_global");
+    this.op(ELSE);
+    this.lget(LT);
+    this.op(END);
+    this.chk();
+  }
+  ## Store the value on the Wasm stack.
+  safe modifier func store(n: int): void {
+    let v = this.var_(n);
+    let s = this.sc.at;
+    if (v == V_FAST) {
+      let i = this.slot(s, n);
+      this.put(i);
+      if (s == this.f.host and not this.sc.s[s].dels.containsKey(n)) {
+        this.bound(with_bit(this.f.bound, i));
+      }
+    } else if (v == V_CELL) {
+      let i = this.slot(s, n);
+      this.lset(LX);
+      this.get(i);
+      this.lget(LX);
+      this.rt("rt_cell_set");
+    } else if (v == V_CLASS) {
+      this.lset(LX);
+      this.get(0);
+      this.name(n);
+      this.lget(LX);
+      this.rt("rt_dict_set");
+      this.chkd();
+    } else {
+      this.lset(LX);
+      this.i32(0);
+      this.lget(LX);
+      this.f.mem(I64_STORE, this.addr(this.gslot(n)));
+    }
+  }
+  safe modifier func del_(n: int): void {
+    let v = this.var_(n);
+    let s = this.sc.at;
+    if (v == V_FAST) {
+      let i = this.slot(s, n);
+      this.get(i);
+      this.unbound(n, 1);
+      this.op(DROP);
+      this.putimm(i, 0);
+    } else if (v == V_CELL) {
+      let i = this.slot(s, n);
+      this.get(i);
+      this.rt("rt_cell_get");
+      this.unbound(n, 1);
+      this.op(DROP);
+      this.get(i);
+      this.imm(0);
+      this.rt("rt_cell_set");
+    } else if (v == V_CLASS) {
+      this.get(0);
+      this.name(n);
+      this.rt("rt_ns_del");
+      this.chkd();
+    } else {
+      let g = this.gslot(n);
+      if (g < 0) {
+        this.global_(n);
+        this.op(DROP);
+        return;
+      }
+      this.stat(g);
+      this.unbound(n, 0);
+      this.op(DROP);
+      this.i32(0);
+      this.imm(0);
+      this.f.mem(I64_STORE, this.addr(g));
+    }
+  }
+  ## Unbind silently, after `except ... as e`.
+  safe modifier func clear(n: int): void {
+    let v = this.var_(n);
+    let s = this.sc.at;
+    if (v == V_FAST) {
+      this.putimm(this.slot(s, n), 0);
+    } else if (v == V_CELL) {
+      this.get(this.slot(s, n));
+      this.imm(0);
+      this.rt("rt_cell_set");
+    } else if (v == V_CLASS) {
+      this.get(0);
+      this.name(n);
+      this.imm(V_NONE);
+      this.rt("rt_dict_set");
+      this.op(DROP);
+      this.get(0);
+      this.name(n);
+      this.rt("rt_ns_del");
+      this.op(DROP);
+    } else {
+      this.i32(0);
+      this.imm(0);
+      this.f.mem(I64_STORE, this.addr(this.gslot(n)));
+    }
+  }
+  # ---- operands
+  safe modifier func constant(e: int): Opd {
+    let k = kind(e);
+    let p = this.p;
+    if (k == NAME) {
+      return if (f0(e) == Y_DEBUG) {
+        imm(V_TRUE)
+      } else {
+        no_opd()
+      };
+    }
+    if (k == NUM) {
+      return this.number(e, false);
+    }
+    if (k == STR) {
+      let s = f0(e);
+      return Opd(k = 2, v = p.str(s, if (text(s).byteLength() < 40) {
+        C_NAME
+      } else {
+        C_TEXT
+      }));
+    }
+    if (k == NONE) {
+      return imm(V_NONE);
+    }
+    if (k == BOOL) {
+      return imm(if (f0(e) == 1) {
+        V_TRUE
+      } else {
+        V_FALSE
+      });
+    }
+    if (k == ELLIPSIS) {
+      return imm(V_ELLIPSIS);
+    }
+    if (k == UNARY) {
+      let x = f0(e);
+      if (f1(e) == 0 and kind(x) == NUM) {
+        if (f0(x) != 3) {
+          return this.number(x, true);
+        }
+      }
+      return no_opd();
+    }
+    if (k == BYTES) {
+      return Opd(k = 2, v = p.cnst(C_BYTES, f0(e), 0));
+    }
+    if (k == TUPLE) {
+      var l: list[int] = [];
+      for (i in 0..ll(f0(e))) {
+        let c = this.constant(li(f0(e), i));
+        if (c.k == 0) {
+          return c;
+        }
+        l.push(c.v);
+        l.push(c.k - 1);
+      }
+      return Opd(k = 2, v = p.tuple(l));
+    }
+    return no_opd();
+  }
+  safe modifier func number(e: int, neg: bool): Opd {
+    let c = f0(e);
+    let v0 = f1(e);
+    let p = this.p;
+    if (c == 0) {
+      let v = if (neg) {
+        0 - v0
+      } else {
+        v0
+      };
+      if (v >= 0 - 2147483648 and v <= 2147483647) {
+        return imm(INT | (v & 4294967295));
+      }
+      return Opd(k = 2, v = p.cnst(C_BIG, T.sym(v.to_string()), 0));
+    }
+    if (c == 1) {
+      return Opd(k = 2, v = p.cnst(C_BIG, if (neg) {
+        T.sym("-" + text(v0))
+      } else {
+        v0
+      }, 0));
+    }
+    if (c == 2) {
+      return imm(if (neg) {
+        v0 - 9223372036854775807 - 1 + FLOAT
+      } else {
+        v0 + FLOAT
+      });
+    }
+    return Opd(k = 2, v = p.cnst(C_COMPLEX, 0, v0));
+  }
+  ## Evaluate so the value survives later evaluation; plain bound locals are read in place.
+  safe modifier func opd(e: int): Opd {
+    let c = this.constant(e);
+    if (c.k > 0) {
+      return c;
+    }
+    if (kind(e) == NAME) {
+      let n = this.mg(f0(e));
+      if (this.var_(n) == V_FAST) {
+        let s = this.sc.at;
+        if (s == this.f.host and not this.sc.s[s].walrus.containsKey(n)) {
+          let i = this.slot(s, n);
+          if (has(this.f.bound, i)) {
+            return Opd(k = 3, v = i);
+          }
+        }
+      }
+    }
+    this.expr(e);
+    let t = this.temps(1);
+    this.put(t);
+    this.safe_();
+    return Opd(k = 3, v = t);
+  }
+  func push(o: Opd): void {
+    if (o.k == 1) {
+      this.imm(o.v);
+    } else if (o.k == 2) {
+      this.stat(o.v);
+    } else {
+      this.get(o.v);
+    }
+  }
+  ## Load two operands into the Wasm locals A and B.
+  safe modifier func pair(a: int, b: int): void {
+    let m = this.f.tsp;
+    let x = this.opd(a);
+    let y = this.constant(b);
+    if (y.k > 0) {
+      this.push(x);
+      this.lset(LA);
+      this.push(y);
+      this.lset(LB);
+    } else {
+      this.expr(b);
+      this.lset(LB);
+      this.push(x);
+      this.lset(LA);
+    }
+    this.reset(m);
+  }
+  ## Evaluate a list into consecutive temporaries.
+  safe modifier func args(l: list[int]): int {
+    let b = this.temps(l.len());
+    for (i in 0..l.len()) {
+      this.expr(l[i]);
+      this.put(b + i);
+      this.safe_();
+    }
+    return b;
+  }
+  safe modifier func call_rt(p: int, n: int): void {
+    this.ptr(p);
+    this.i32(n);
+    this.imm(0);
+    this.rt("rt_call");
+    this.chk();
+  }
+  # ---- expressions
+  ## Expects an empty Wasm operand stack. Leaves one i64.
+  safe modifier func expr(e: int): void {
+    let c = this.constant(e);
+    if (c.k > 0) {
+      this.push(c);
+      return;
+    }
+    let m = this.f.tsp;
+    let line = this.f.line;
+    let k = kind(e);
+    if (k == NAME) {
+      this.load(this.mg(f0(e)));
+    } else if (k == ATTR) {
+      this.expr(f0(e));
+      this.at_pos(f3(e));
+      this.name(this.mg(f1(e)));
+      this.rt("rt_getattr");
+      this.chk();
+    } else if (k == CALL) {
+      this.call(e);
+    } else if (k == BINOP) {
+      this.pair(f0(e), f1(e));
+      this.at(e);
+      this.binop(f2(e));
+    } else if (k == SUBSCRIPT) {
+      this.pair(f0(e), f1(e));
+      this.at(e);
+      this.lget(LA);
+      this.lget(LB);
+      this.rt("rt_getitem");
+      this.chk();
+    } else if (k == UNARY) {
+      if (f1(e) == 3) {
+        this.cond_value(e);
+      } else {
+        this.expr(f0(e));
+        this.lset(LA);
+        this.i32(f1(e));
+        this.lget(LA);
+        this.rt("rt_unary");
+        this.chk();
+      }
+    } else if (k == BOOLOP) {
+      let t = this.temps(1);
+      let end = this.label();
+      let l = f0(e);
+      for (i in 0..ll(l)) {
+        let bd = this.f.bound;
+        this.expr(li(l, i));
+        this.put(t);
+        this.safe_();
+        if (i + 1 < ll(l)) {
+          this.get(t);
+          this.truth();
+          if (f1(e) == 0) {
+            this.op(I32_EQZ);
+          }
+          this.ji(end);
+        }
+        if (i > 0) {
+          this.bound(bd);
+        }
+      }
+      this.place(end);
+      this.get(t);
+    } else if (k == WALRUS) {
+      this.expr(f1(e));
+      let t = this.temps(1);
+      this.put(t);
+      this.get(t);
+      this.store(this.mg(f0(f0(e))));
+      this.safe_();
+      this.get(t);
+    } else if (k == IFEXP) {
+      let els = this.label();
+      let end = this.label();
+      let t = this.temps(1);
+      this.jump_if(f0(e), false, els);
+      let b0 = this.f.bound;
+      this.expr(f1(e));
+      this.put(t);
+      this.jump(end);
+      let b1 = this.f.bound;
+      this.bound(b0);
+      this.place(els);
+      this.expr(f2(e));
+      this.put(t);
+      this.place(end);
+      this.bound(common(this.f.bound, b1));
+      this.get(t);
+    } else if (k == COMPARE) {
+      this.compare(e);
+      if (ll(f1(e)) == 1) {
+        return;
+      }
+    } else if (k == SLICE) {
+      # keeps its temporary and line, as the first compiler did
+      let a = this.opd_or(f0(e));
+      let b = this.opd_or(f1(e));
+      let s = this.opd_or(f2(e));
+      this.push(a);
+      this.push(b);
+      this.push(s);
+      this.rt("rt_slice");
+    } else if (k == TUPLE) {
+      this.seq(f0(e), "rt_tuple");
+    } else if (k == LIST) {
+      this.seq(f0(e), "rt_list");
+    } else if (k == SET) {
+      this.seq(f0(e), "rt_set");
+    } else if (k == DICT) {
+      this.dict(f0(e));
+    } else if (k == LAMBDA) {
+      let s = T.sym("<lambda>");
+      if (this.fn_open(e * 8, f0(e), s, 0 - 1)) {
+        this.expr(f1(e));
+        this.ret_value();
+      }
+      this.fn_close(e * 8, f0(e), this.nothing);
+    } else if (k >= LISTCOMP and k <= DICTCOMP) {
+      this.comp(e);
+    } else if (k == GENEXP) {
+      this.genexp(e);
+    } else if (k == AWAIT) {
+      this.expr(f0(e));
+      this.await_();
+    } else if (k == YIELD) {
+      if (f0(e) > 0) {
+        this.expr(f0(e));
+      } else {
+        this.imm(V_NONE);
+      }
+      this.yield_();
+    } else if (k == YIELDFROM) {
+      this.expr(f0(e));
+      this.lset(LA);
+      this.lget(LA);
+      this.rt("rt_iter");
+      this.chk();
+      this.yield_from();
+    } else if (k == FSTRING) {
+      this.fstring(f0(e));
+    } else if (k == TSTRING) {
+      this.tstring(f0(e));
+    } else if (k == STARRED) {
+      this.expr(f0(e));
+    }
+    this.reset(m);
+    this.line(line);
+  }
+  safe modifier func opd_or(e: int): Opd {
+    return if (e > 0) {
+      this.opd(e)
+    } else {
+      imm(V_NONE)
+    };
+  }
+  safe modifier func compare(e: int): void {
+    let l = f0(e);
+    let o = f1(e);
+    let n = ll(o);
+    if (n == 1) {
+      if (li(o, 0) < 6) {
+        this.pair(li(l, 0), li(l, 1));
+        this.at(e);
+        this.fast_cmp(li(o, 0), false);
+      } else {
+        this.cond_value(e);
+      }
+      return;
+    }
+    let t = this.temps(1);
+    let end = this.label();
+    var a = this.opd(li(l, 0));
+    for (i in 0..n) {
+      let b = this.opd(li(l, i + 1));
+      this.push(a);
+      this.lset(LA);
+      this.push(b);
+      this.lset(LB);
+      this.fast_cmp(li(o, i), false);
+      this.put(t);
+      this.safe_();
+      if (i + 1 < n) {
+        this.get(t);
+        this.truth();
+        this.jz(end);
+      }
+      a = b;
+    }
+    this.place(end);
+    this.get(t);
+  }
+  safe modifier func dict(l: int): void {
+    let n = ll(l) / 2;
+    var plain = true;
+    for (i in 0..n) {
+      if (li(l, 2 * i) == 0) {
+        plain = false;
+      }
+    }
+    if (plain) {
+      let b = this.temps(2 * n);
+      for (i in 0..2 * n) {
+        this.expr(li(l, i));
+        this.put(b + i);
+        this.safe_();
+      }
+      this.ptr(b);
+      this.i32(n);
+      this.rt("rt_dict");
+      this.chk();
+      return;
+    }
+    let t = this.temps(1);
+    this.i32(0);
+    this.i32(0);
+    this.rt("rt_dict");
+    this.put(t);
+    this.safe_();
+    for (i in 0..n) {
+      let m = this.f.tsp;
+      let k = li(l, 2 * i);
+      let v = li(l, 2 * i + 1);
+      if (k > 0) {
+        let a = this.opd(k);
+        let b = this.opd(v);
+        this.get(t);
+        this.push(a);
+        this.push(b);
+        this.rt("rt_dict_set");
+        this.chkd();
+      } else {
+        let b = this.opd(v);
+        this.get(t);
+        this.push(b);
+        this.i32(0);
+        this.rt("rt_dict_update");
+        this.chkd();
+      }
+      this.safe_();
+      this.reset(m);
+    }
+    this.get(t);
+  }
+  safe modifier func tstring(l: int): void {
+    let b = this.temps(ll(l) * 2);
+    var n = 0;
+    for (i in 0..ll(l)) {
+      let x = li(l, i);
+      if (kind(x) == FLIT) {
+        this.cstr(f0(x), C_TEXT);
+        this.put(b + n);
+        this.safe_();
+        n += 1;
+        continue;
+      }
+      if (f2(x) >= 0) {
+        this.cstr(f2(x), C_TEXT);
+        this.put(b + n);
+        this.safe_();
+        n += 1;
+      }
+      let m = this.f.tsp;
+      let a = this.temps(4);
+      this.expr(f0(x));
+      this.put(a);
+      this.safe_();
+      this.cstr(f4(x), C_TEXT);
+      this.put(a + 1);
+      let cv = if (f1(x) == 0 and f2(x) >= 0 and f3(x) < 0) {
+        2
+      } else {
+        f1(x)
+      };
+      if (cv > 0) {
+        this.names(["s", "r", "a"][cv - 1]);
+      } else {
+        this.imm(V_NONE);
+      }
+      this.put(a + 2);
+      this.safe_();
+      if (f3(x) >= 0) {
+        this.fstring(f3(x));
+      } else {
+        this.names("");
+      }
+      this.put(a + 3);
+      this.safe_();
+      this.lib("string.templatelib", "Interpolation");
+      this.call_rt(a, 4);
+      this.put(b + n);
+      this.safe_();
+      n += 1;
+      this.reset(m);
+    }
+    this.lib("string.templatelib", "Template");
+    this.call_rt(b, n);
+  }
+  safe modifier func fstring(l: int): void {
+    # neighbouring literals join; a field is its node, a literal is -1 - its text
+    var o: list[int] = [];
+    var parts: list[string] = [];
+    var open = false;
+    for (i in 0..ll(l) + 1) {
+      let x = if (i < ll(l)) {
+        li(l, i)
+      } else {
+        0
+      };
+      if (x > 0) {
+        if (kind(x) == FLIT) {
+          parts.push(text(f0(x)));
+          open = true;
+          continue;
+        }
+        if (f2(x) >= 0) {
+          parts.push(text(f2(x)));
+          open = true;
+        }
+      }
+      if (open) {
+        o.push(0 - 1 - T.sym(parts.join("")));
+        parts = [];
+        open = false;
+      }
+      if (x > 0) {
+        o.push(x);
+      }
+    }
+    if (o.len() == 0) {
+      this.names("");
+      return;
+    }
+    let b = this.temps(o.len());
+    for (i in 0..o.len()) {
+      let x = o[i];
+      if (x < 0) {
+        this.cstr(0 - 1 - x, C_TEXT);
+      } else {
+        let m = this.f.tsp;
+        let v = this.opd(f0(x));
+        var sp = imm(0);
+        if (f3(x) >= 0) {
+          this.fstring(f3(x));
+          let t = this.temps(1);
+          this.put(t);
+          this.safe_();
+          sp = Opd(k = 3, v = t);
+        }
+        this.push(v);
+        this.push(sp);
+        this.i32(if (f1(x) == 0 and f2(x) >= 0 and f3(x) < 0) {
+          2
+        } else {
+          f1(x)
+        });
+        this.rt("rt_format");
+        this.chk();
+        this.reset(m);
+      }
+      this.put(b + i);
+      this.safe_();
+    }
+    this.ptr(b);
+    this.i32(o.len());
+    this.rt("rt_concat");
+  }
+  func scope_of(k: int): int {
+    return this.sc.map[k];
+  }
+  safe modifier func seq(l: int, make: string): void {
+    let set = make == "rt_set";
+    let n = ll(l);
+    if (not starred(l)) {
+      let b = this.temps(n);
+      for (i in 0..n) {
+        this.expr(li(l, i));
+        this.put(b + i);
+        this.safe_();
+      }
+      this.ptr(b);
+      this.i32(n);
+      this.rt(make);
+      if (set) {
+        this.chk();
+      }
+      return;
+    }
+    let t = this.temps(1);
+    this.i32(0);
+    this.i32(0);
+    this.rt(if (set) {
+      make
+    } else {
+      "rt_list"
+    });
+    this.put(t);
+    this.safe_();
+    for (i in 0..n) {
+      this.add_item(li(l, i), t, set);
+    }
+    this.get(t);
+    if (make == "rt_tuple") {
+      this.rt("rt_to_tuple");
+    }
+  }
+  ## Add an item or the items of `*x` to the list or set in slot `t`.
+  safe modifier func add_item(x: int, t: int, set: bool): void {
+    let star = kind(x) == STARRED;
+    this.expr(if (star) {
+      f0(x)
+    } else {
+      x
+    });
+    this.lset(LA);
+    this.get(t);
+    this.lget(LA);
+    if (star) {
+      this.rt(if (set) {
+        "rt_set_update"
+      } else {
+        "rt_extend"
+      });
+      this.chkd();
+    } else {
+      this.add(set);
+    }
+    this.safe_();
+  }
+  safe modifier func add(set: bool): void {
+    if (set) {
+      this.rt("rt_set_add");
+      this.chkd();
+    } else {
+      this.rt("rt_append");
+    }
+  }
+  safe modifier func slow_binop(op: int): void {
+    this.i32(op);
+    this.lget(LA);
+    this.lget(LB);
+    this.rt("rt_binop");
+  }
+  safe modifier func binop(op: int): void {
+    let o = op & 15;
+    let w = if (o == 0) {
+      I64_ADD
+    } else if (o == 1) {
+      I64_SUB
+    } else if (o == 2) {
+      I64_MUL
+    } else if (o == 9) {
+      I64_OR
+    } else if (o == 10) {
+      I64_XOR
+    } else if (o == 11) {
+      I64_AND
+    } else {
+      0
+    };
+    if (w == 0) {
+      this.slow_binop(op);
+      this.chk();
+      return;
+    }
+    this.both_int();
+    this.op(IF);
+    this.op(T_I64);
+    this.lget(LA);
+    this.op(EXTEND32_S);
+    this.lget(LB);
+    this.op(EXTEND32_S);
+    this.op(w);
+    this.tee(LX);
+    this.op(EXTEND32_S);
+    this.lget(LX);
+    this.op(I64_EQ);
+    this.op(IF);
+    this.op(T_I64);
+    this.lget(LX);
+    this.imm(4294967295);
+    this.op(I64_AND);
+    this.imm(INT);
+    this.op(I64_OR);
+    this.op(ELSE);
+    this.slow_binop(op);
+    this.op(END);
+    this.op(ELSE);
+    this.slow_binop(op);
+    this.op(END);
+    this.chk();
+  }
+  func both_int(): void {
+    this.lget(LA);
+    this.lget(LB);
+    this.op(I64_AND);
+    this.imm(INT);
+    this.op(I64_GEU);
+  }
+  ## Compare A and B; leaves an i32 if `flag`, else a value.
+  safe modifier func fast_cmp(op: int, flag: bool): void {
+    if (op == 6 or op == 7) {
+      this.lget(LA);
+      this.lget(LB);
+      this.op(if (op == 6) {
+        I64_EQ
+      } else {
+        I64_NE
+      });
+      if (not flag) {
+        this.boolv();
+      }
+      return;
+    }
+    let slow = if (flag) {
+      "rt_cmpb"
+    } else {
+      "rt_cmp"
+    };
+    if (op < 6) {
+      this.both_int();
+      this.op(IF);
+      this.op(if (flag) {
+        T_I32
+      } else {
+        T_I64
+      });
+      this.lget(LA);
+      this.op(WRAP);
+      this.lget(LB);
+      this.op(WRAP);
+      this.op([I32_EQ, I32_NE, I32_LT, I32_LE, I32_GT, I32_GE][op]);
+      if (not flag) {
+        this.boolv();
+      }
+      this.op(ELSE);
+      this.i32(op);
+      this.lget(LA);
+      this.lget(LB);
+      this.rt(slow);
+      this.op(END);
+    } else {
+      this.i32(op);
+      this.lget(LA);
+      this.lget(LB);
+      this.rt(slow);
+    }
+    if (flag) {
+      let f = this.f;
+      f.chk32();
+    } else {
+      this.chk();
+    }
+  }
+  func boolv(): void {
+    this.op(EXTEND_U);
+    this.imm(V_FALSE);
+    this.op(I64_ADD);
+  }
+  ## A value to its truth as an i32.
+  safe modifier func truth(): void {
+    this.tee(LX);
+    this.imm(1);
+    this.op(I64_OR);
+    this.imm(V_TRUE);
+    this.op(I64_EQ);
+    this.op(IF);
+    this.op(T_I32);
+    this.lget(LX);
+    this.imm(V_TRUE);
+    this.op(I64_EQ);
+    this.op(ELSE);
+    this.lget(LX);
+    this.rt("rt_truth");
+    this.op(END);
+    let f = this.f;
+    f.chk32();
+  }
+  safe modifier func cond_value(e: int): void {
+    let t = this.temps(1);
+    let y = this.label();
+    let end = this.label();
+    let b = this.f.bound;
+    this.jump_if(e, true, y);
+    this.putimm(t, V_FALSE);
+    this.jump(end);
+    this.place(y);
+    this.putimm(t, V_TRUE);
+    this.place(end);
+    this.bound(b);
+    this.get(t);
+  }
+  ## Jump to `l` if the truth of `e` is `want`.
+  safe modifier func jump_if(e: int, want: bool, l: int): void {
+    let m = this.f.tsp;
+    let line = this.f.line;
+    let k = kind(e);
+    if (k == UNARY and f1(e) == 3) {
+      this.jump_if(f0(e), not want, l);
+    } else if (k == BOOLOP) {
+      let short = f1(e) == 1;
+      let v = f0(e);
+      let n = ll(v); # `short` is the value that decides early
+      if (short == want) {
+        let bd = this.f.bound;
+        for (i in 0..n) {
+          this.jump_if(li(v, i), want, l);
+        }
+        if (want) {
+          this.bound(bd);
+        }
+      } else {
+        let out = this.label();
+        var bd: list[int] = [];
+        for (i in 0..n - 1) {
+          this.jump_if(li(v, i), short, out);
+          if (i == 0) {
+            bd = this.f.bound;
+          }
+        }
+        this.jump_if(li(v, n - 1), want, l);
+        this.place(out);
+        this.bound(bd);
+      }
+    } else if (k == COMPARE and ll(f1(e)) == 1) {
+      this.pair(li(f0(e), 0), li(f0(e), 1));
+      this.at(e);
+      this.fast_cmp(li(f1(e), 0), true);
+      if (want) {
+        this.ji(l);
+      } else {
+        this.jz(l);
+      }
+    } else if (k == BOOL) {
+      if ((f0(e) == 1) == want) {
+        this.jump(l);
+      }
+    } else {
+      this.expr(e);
+      this.truth();
+      if (want) {
+        this.ji(l);
+      } else {
+        this.jz(l);
+      }
+    }
+    this.safe_();
+    this.reset(m);
+    this.line(line);
+  }
+  # ---- calls
+  ## globals(), locals(), vars(), dir() and super() without arguments need the frame.
+  safe modifier func special(c: int): bool {
+    let fn_ = f0(c);
+    if (kind(fn_) != NAME or f1(c) > 0 or f2(c) > 0) {
+      return false;
+    }
+    let n = f0(fn_);
+    let t = text(n);
+    if (n != Y_SUPER and t != "globals" and t != "locals" and t != "vars" and t != "dir") {
+      return false;
+    }
+    if (this.var_(n) != V_GLOBAL or this.gslot(n) >= 0) {
+      return false;
+    }
+    let h = this.f.host;
+    if (t == "globals") {
+      this.modv();
+      this.rt("rt_globals");
+      return true;
+    }
+    if (n == Y_SUPER) {
+      let v = this.var_(Y_CLASS);
+      if (v == V_CELL or v == V_FAST) {
+        this.get(this.slot(this.sc.at, Y_CLASS));
+        if (v == V_CELL) {
+          this.rt("rt_cell_get");
+        }
+      } else {
+        this.imm(0);
+      }
+      let ps = this.sc.s[h].params;
+      if (ps.len() > 0 and ps[0] != Y_DOT0) {
+        this.get(this.slot(h, ps[0]));
+        if (this.sc.s[h].cells.containsKey(ps[0])) {
+          this.rt("rt_cell_get");
+        }
+      } else {
+        this.imm(0);
+      }
+      this.rt("rt_super");
+      this.chk();
+      return true;
+    }
+    if (h == 0) {
+      this.modv();
+      this.rt("rt_globals");
+    } else if (this.sc.s[h].kind == CLASS) {
+      this.get(0);
+    } else {
+      let d = this.temps(1);
+      this.i32(0);
+      this.i32(0);
+      this.rt("rt_dict");
+      this.put(d);
+      this.safe_();
+      let by: dict[int, int] = {};
+      for (k in this.f.slots.keys()) {
+        by[this.f.slots[k]] = k;
+      }
+      for (i in 0..this.f.max) {
+        let g = by.get(i);
+        if (g.is_some()) {
+          let y = g.unwrap() % HI;
+          if (y != Y_CLASSDICT and y != Y_CLASS and not text(y).startsWith(".")) {
+            this.get(d);
+            this.name(y);
+            this.get(i);
+            if (this.sc.s[g.unwrap() / HI].cells.containsKey(y)) {
+              this.rt("rt_cell_get");
+            }
+            this.rt("rt_locals");
+            this.safe_();
+          }
+        }
+      }
+      this.get(d);
+    }
+    if (t == "dir") {
+      let d = this.temps(1);
+      this.put(d);
+      this.safe_();
+      this.builtin("sorted");
+      this.call_rt(d, 1);
+    }
+    return true;
+  }
+  safe modifier func kwnames(l: int): void {
+    if (ll(l) == 0) {
+      this.imm(0);
+      return;
+    }
+    let p = this.p;
+    var o: list[int] = [];
+    for (i in 0..ll(l)) {
+      o.push(p.name(f0(li(l, i))));
+      o.push(1);
+    }
+    this.stat(p.tuple(o));
+  }
+  safe modifier func call(c: int): void {
+    if (this.special(c)) {
+      return;
+    }
+    let fn_ = f0(c);
+    let a = f1(c);
+    let kw = f2(c);
+    this.at(fn_);
+    var plain = not starred(a);
+    for (i in 0..ll(kw)) {
+      if (f0(li(kw, i)) < 0) {
+        plain = false;
+      }
+    }
+    if (not plain) {
+      let f = this.opd(fn_);
+      let l = this.collect_args(a, kw, no_opd());
+      this.at(c);
+      this.push(f);
+      this.get(l);
+      if (ll(kw) > 0) {
+        this.get(l + 1);
+      } else {
+        this.imm(0);
+      }
+      this.rt("rt_call_ex");
+      this.chk();
+      return;
+    }
+    var all: list[int] = [];
+    for (i in 0..ll(a)) {
+      all.push(li(a, i));
+    }
+    for (i in 0..ll(kw)) {
+      all.push(f1(li(kw, i)));
+    }
+    let n = all.len();
+    if (kind(fn_) == ATTR) {
+      let b = this.temps(n + 1);
+      this.expr(f0(fn_));
+      this.put(b);
+      this.safe_();
+      for (i in 0..n) {
+        this.expr(all[i]);
+        this.put(b + 1 + i);
+        this.safe_();
+      }
+      this.at_pos(f3(fn_));
+      this.name(this.mg(f1(fn_)));
+      this.ptr(b);
+      this.i32(n + 1);
+      this.kwnames(kw);
+      this.rt("rt_callm");
+    } else {
+      let f = this.opd(fn_);
+      let b = this.args(all);
+      this.at(c);
+      this.push(f);
+      this.ptr(b);
+      this.i32(n);
+      this.kwnames(kw);
+      this.rt("rt_call");
+    }
+    this.chk();
+  }
+  ## Collect arguments with `*` and `**` into a list and, if there are keywords, a dict in the next slot.
+  safe modifier func collect_args(a: int, kw: int, extra: Opd): int {
+    let l = this.temps(2);
+    this.i32(0);
+    this.i32(0);
+    this.rt("rt_list");
+    this.put(l);
+    this.safe_();
+    for (i in 0..ll(a)) {
+      this.add_item(li(a, i), l, false);
+    }
+    if (extra.k > 0) {
+      this.get(l);
+      this.push(extra);
+      this.rt("rt_append");
+      this.safe_();
+    }
+    if (ll(kw) == 0) {
+      return l;
+    }
+    this.i32(0);
+    this.i32(0);
+    this.rt("rt_dict");
+    this.put(l + 1);
+    this.safe_();
+    var star = false;
+    for (i in 0..ll(kw)) {
+      let k = li(kw, i);
+      let n = f0(k);
+      if (n < 0) {
+        star = true;
+        this.expr(f1(k));
+        this.lset(LA);
+        this.get(l + 1);
+        this.lget(LA);
+        this.i32(1);
+        this.rt("rt_dict_update");
+      } else if (not star) {
+        this.expr(f1(k));
+        this.lset(LA);
+        this.get(l + 1);
+        this.name(n);
+        this.lget(LA);
+        this.rt("rt_dict_set");
+      } else {
+        let t = this.temps(2);
+        this.name(n);
+        this.put(t);
+        this.expr(f1(k));
+        this.put(t + 1);
+        this.safe_();
+        this.get(l + 1);
+        this.ptr(t);
+        this.i32(1);
+        this.rt("rt_dict");
+        this.i32(1);
+        this.rt("rt_dict_update");
+      }
+      this.chkd();
+      this.safe_();
+    }
+    return l;
+  }
+  # ---- generators
+  safe modifier func yield_(): void {
+    if (this.f.agen) {
+      this.rt("rt_agval");
+    }
+    this.suspend_();
+    this.rt("rt_sent");
+    this.chk();
+  }
+  safe modifier func suspend_(): void {
+    let l = this.label();
+    this.lset(LX);
+    let f = this.f;
+    f.state(l);
+    this.rt("rt_yield");
+    this.lget(LX);
+    this.op(RETURN);
+    this.place(l);
+  }
+  safe modifier func await_(): void {
+    this.rt("rt_await");
+    this.chk();
+    this.yield_from();
+  }
+  safe modifier func yield_from(): void {
+    let t = this.temps(2);
+    this.put(t);
+    this.rt("rt_send_none");
+    let l = this.label();
+    let d = this.label();
+    this.place(l);
+    this.get(t);
+    this.rt("rt_yf_step");
+    this.chk();
+    this.put(t + 1);
+    this.rt("rt_yf_done");
+    this.ji(d);
+    this.get(t + 1);
+    this.suspend_();
+    this.jump(l);
+    this.place(d);
+    this.get(t + 1);
+    this.reset(this.f.tsp - 2);
+  }
+  # ---- comprehensions
+  safe modifier func iter_of(g: int): void {
+    this.expr(f1(g));
+    this.at(f1(g));
+    if (f3(g) == 1) {
+      let t = this.temps(1);
+      this.put(t);
+      this.dunder_call(t, "__aiter__");
+      this.reset(this.f.tsp - 1);
+    } else {
+      this.rt("rt_iter");
+      this.chk();
+    }
+  }
+  safe modifier func dunder_call(obj: int, n: string): void {
+    this.get(obj);
+    this.names(n);
+    this.rt("rt_dunder");
+    this.chk();
+    this.i32(0);
+    this.i32(0);
+    this.imm(0);
+    this.rt("rt_call");
+    this.chk();
+  }
+  safe modifier func comp(e: int): void {
+    let k = kind(e);
+    let t = this.temps(2);
+    this.iter_of(li(f1(e), 0));
+    this.put(t + 1);
+    this.safe_();
+    this.i32(0);
+    this.i32(0);
+    this.rt(if (k == LISTCOMP) {
+      "rt_list"
+    } else if (k == SETCOMP) {
+      "rt_set"
+    } else {
+      "rt_dict"
+    });
+    this.put(t);
+    this.safe_();
+    let id = this.scope_of(e * 8);
+    let old = this.f.scope;
+    this.scope(id);
+    let bd = this.f.bound;
+    this.cells(id);
+    this.comp_loop(e, 0, t + 1, t);
+    this.scope(old);
+    this.bound(bd);
+    this.get(t);
+  }
+  ## The innermost part of a comprehension: add an element to slot `t`, or yield it.
+  safe modifier func comp_body(e: int, t: int): void {
+    let k = kind(e);
+    let x = f0(e);
+    let m = this.f.tsp;
+    if (k == GENEXP) {
+      if (kind(x) == STARRED) {
+        let i = this.temps(1);
+        this.expr(f0(x));
+        this.rt("rt_iter");
+        this.chk();
+        this.put(i);
+        let top = this.label();
+        let out = this.label();
+        this.place(top);
+        this.next(i, out);
+        this.yield_();
+        this.op(DROP);
+        this.jump(top);
+        this.place(out);
+        this.exhausted();
+      } else {
+        this.expr(x);
+        this.yield_();
+        this.op(DROP);
+      }
+      if (kind(x) == STARRED) {
+        this.reset(m);
+      }
+      this.safe_();
+      return;
+    }
+    if (k == DICTCOMP) {
+      if (x > 0) {
+        let a = this.opd(x);
+        let b = this.opd(f2(e));
+        this.get(t);
+        this.push(a);
+        this.push(b);
+        this.rt("rt_dict_set");
+      } else {
+        let v = this.opd(f2(e));
+        this.get(t);
+        this.push(v);
+        this.i32(0);
+        this.rt("rt_dict_update");
+      }
+      this.chkd();
+    } else if (kind(x) == STARRED) {
+      let v = this.opd(f0(x));
+      this.get(t);
+      this.push(v);
+      this.rt(if (k == SETCOMP) {
+        "rt_set_update"
+      } else {
+        "rt_extend"
+      });
+      this.chkd();
+    } else {
+      this.expr(x);
+      this.lset(LA);
+      this.get(t);
+      this.lget(LA);
+      this.add(k == SETCOMP);
+    }
+    this.safe_();
+    this.reset(m);
+  }
+  safe modifier func comp_loop(e: int, i: int, it: int, t: int): void {
+    let gens = f1(e);
+    let g = li(gens, i);
+    let top = this.label();
+    let out = this.label();
+    let m = this.f.tsp;
+    this.place(top);
+    this.poll();
+    if (f3(g) == 1) {
+      this.anext(it, out);
+    } else {
+      this.next(it, out);
+    }
+    this.assign(f0(g));
+    this.safe_();
+    for (j in 0..ll(f2(g))) {
+      this.jump_if(li(f2(g), j), false, top);
+    }
+    if (i + 1 < ll(gens)) {
+      let x = this.temps(1);
+      this.iter_of(li(gens, i + 1));
+      this.put(x);
+      this.safe_();
+      this.comp_loop(e, i + 1, x, t);
+    } else {
+      this.comp_body(e, t);
+    }
+    this.jump(top);
+    this.place(out);
+    if (f3(g) == 0) {
+      this.exhausted();
+    }
+    this.reset(m);
+  }
+  safe modifier func next(it: int, out: int): void {
+    this.get(it);
+    this.rt("rt_next");
+    this.lset(LA);
+    this.lget(LA);
+    this.op(I64_EQZ);
+    this.ji(out);
+    this.lget(LA);
+  }
+  safe modifier func exhausted(): void {
+    let ok = this.label();
+    this.rt("rt_pending");
+    this.jz(ok);
+    this.fail();
+    this.place(ok);
+  }
+  ## Await `it.__anext__()`; jumps to `out` on StopAsyncIteration.
+  safe modifier func anext(it: int, out: int): void {
+    let h = this.label();
+    let ok = this.label();
+    let old = this.f.handler;
+    this.handler(h);
+    let t = this.temps(1);
+    this.dunder_call(it, "__anext__");
+    this.await_();
+    this.put(t);
+    this.handler(old);
+    this.jump(ok);
+    this.place(h);
+    this.rt("rt_stop_async");
+    this.ji(out);
+    this.jump(old);
+    this.place(ok);
+    this.get(t);
+    this.reset(this.f.tsp - 1);
+  }
+  safe modifier func genexp(e: int): void {
+    let id = this.scope_of(e * 8);
+    let t = this.temps(2);
+    this.iter_of(li(f1(e), 0));
+    this.put(t + 1);
+    this.safe_();
+    let s = this.sc.s[id];
+    this.at(e);
+    let code = this.open(id, T.sym("<genexpr>"), T.sym(s.qualname), if (s.is_async) {
+      12
+    } else {
+      4
+    }, 1, 1, 0, [Y_DOT0], 0 - 1);
+    this.comp_loop(e, 0, this.slot(id, Y_DOT0), 0);
+    this.close();
+    this.closure(id, code, this.nothing, this.nothing, this.nothing);
+    this.put(t);
+    this.safe_();
+    this.get(t);
+    this.call_rt(t + 1, 1);
+  }
+  # ---- functions and classes
+  ## Make a function object from compiled code; leaves it on the Wasm stack.
+  safe modifier func closure(id: int, code: int, def: Opd, kwd: Opd, ann: Opd): void {
+    let free = this.sc.s[id].free;
+    let n = free.len() / 2;
+    var clo = this.nothing;
+    if (n > 0) {
+      let b = this.temps(n);
+      for (i in 0..n) {
+        this.get(this.slot(free[2 * i], free[2 * i + 1]));
+        this.put(b + i);
+      }
+      this.ptr(b);
+      this.i32(n);
+      this.rt("rt_tuple");
+      this.put(b);
+      this.safe_();
+      clo = Opd(k = 3, v = b);
+    }
+    this.i32(code);
+    this.push(def);
+    this.push(kwd);
+    this.push(clo);
+    this.modv();
+    this.push(ann);
+    this.rt("rt_func");
+  }
+  ## Evaluate the defaults and begin the function's code. Returns false if it is compiled already (`finally` is emitted twice);
+  ## otherwise the body follows. `fn_close` ends it and leaves the function object on the Wasm stack.
+  safe modifier func fn_open(key: int, ps: int, name: int, dc: int): bool {
+    this.saved.push(this.f.tsp);
+    let d = this.temps(2);
+    this.saved.push(d);
+    var defs: list[int] = [];
+    var kws: list[int] = [];
+    let sc = this.sc.s[this.scope_of(key)];
+    var names: list[int] = [];
+    var npos = 0;
+    var flags = 0;
+    if (ps > 0) {
+      npos = ll(f0(ps)) + ll(f1(ps));
+      var i = 0;
+      for (x in plain_params(ps)) {
+        names.push(this.mg(f0(x)));
+        if (f2(x) > 0) {
+          if (i < npos) {
+            defs.push(f2(x));
+          } else {
+            kws.push(this.mg(f0(x)));
+            kws.push(f2(x));
+          }
+        }
+        i += 1;
+      }
+      if (f2(ps) > 0) {
+        flags = 1;
+        names.push(this.mg(f0(f2(ps))));
+      }
+      if (f4(ps) > 0) {
+        flags += 2;
+        names.push(this.mg(f0(f4(ps))));
+      }
+    }
+    this.saved.push(defs.len());
+    this.saved.push(kws.len());
+    if (defs.len() > 0) {
+      let b = this.args(defs);
+      this.ptr(b);
+      this.i32(defs.len());
+      this.rt("rt_tuple");
+      this.put(d);
+      this.safe_();
+    }
+    if (kws.len() > 0) {
+      let n = kws.len() / 2;
+      let b = this.temps(2 * n);
+      for (i in 0..n) {
+        this.expr(kws[2 * i + 1]);
+        this.put(b + 2 * i + 1);
+        this.name(kws[2 * i]);
+        this.put(b + 2 * i);
+        this.safe_();
+      }
+      this.ptr(b);
+      this.i32(n);
+      this.rt("rt_dict");
+      this.chk();
+      this.put(d + 1);
+      this.safe_();
+    }
+    let id = this.scope_of(key);
+    if (this.f.compiled.containsKey(id)) {
+      this.saved.push(0);
+      return false;
+    }
+    if (sc.is_gen) {
+      flags += 4;
+    }
+    if (sc.is_async) {
+      flags += 8;
+    }
+    let code = this.open(id, name, T.sym(sc.qualname), flags, npos, if (ps > 0) {
+      ll(f0(ps))
+    } else {
+      0
+    }, if (ps > 0) {
+      ll(f3(ps))
+    } else {
+      0
+    }, names, dc);
+    this.outer[this.outer.len() - 1].compiled[id] = code;
+    this.saved.push(1);
+    return true;
+  }
+  safe modifier func fn_close(key: int, ps: int, ann: Opd): void {
+    if (this.saved.pop() == 1) {
+      this.close();
+    }
+    let kw = this.saved.pop();
+    let df = this.saved.pop();
+    let d = this.saved.pop();
+    let id = this.scope_of(key);
+    this.closure(id, this.f.compiled[id], if (df > 0) {
+      Opd(k = 3, v = d)
+    } else {
+      this.nothing
+    }, if (kw > 0) {
+      Opd(k = 3, v = d + 1)
+    } else {
+      this.nothing
+    }, ann);
+    this.reset(this.saved.pop());
+  }
+  safe modifier func ret_value(): void {
+    this.op(RETURN);
+    this.safe_();
+  }
+  ## Begin a one-argument (`format`) function that evaluates annotations or a lazy type expression.
+  safe modifier func thunk(key: int, name: int): int {
+    let id = this.scope_of(key);
+    return this.open(id, name, T.sym(this.sc.s[id].qualname), 0, 1, 1, 0, [Y_DOTFORMAT], 0 - 1);
+  }
+  safe modifier func thunk_close(key: int, code: int): void {
+    this.close();
+    let m = this.f.tsp;
+    this.closure(this.scope_of(key), code, this.nothing, this.nothing, this.nothing);
+    this.reset(m);
+  }
+  ## The body of `__annotate__` for name, annotation, name, annotation, ...
+  safe modifier func ann_dict(l: list[int]): void {
+    let n = l.len() / 2;
+    let b = this.temps(2 * n);
+    for (i in 0..n) {
+      let e = l[2 * i + 1];
+      this.at(e);
+      let s = T.sym(this.m.src.slice(start(e), end(e)).decode());
+      let v = b + 2 * i + 1;
+      if (this.m.future_ann) {
+        this.cstr(s, C_TEXT);
+      } else {
+        # VALUE evaluates, STRING yields the source text, FORWARDREF turns a NameError into a ForwardRef
+        let txt = this.label();
+        let bad = this.label();
+        let end = this.label();
+        this.get(0);
+        this.rt("rt_ann_format");
+        this.i32(4);
+        this.op(I32_EQ);
+        this.ji(txt);
+        let old = this.f.handler;
+        this.handler(bad);
+        this.star_ann(e);
+        this.put(v);
+        this.handler(old);
+        this.jump(end);
+        this.place(bad);
+        this.get(0);
+        this.cstr(s, C_TEXT);
+        this.rt("rt_ann_fwd");
+        this.chk();
+        this.put(v);
+        this.jump(end);
+        this.place(txt);
+        this.cstr(s, C_TEXT);
+        this.put(v);
+        this.place(end);
+        this.get(v);
+      }
+      this.put(v);
+      this.name(l[2 * i]);
+      this.put(v - 1);
+      this.safe_();
+    }
+    this.ptr(b);
+    this.i32(n);
+    this.rt("rt_dict");
+    this.chk();
+    this.ret_value();
+  }
+  safe modifier func star_ann(e: int): void {
+    if (kind(e) != STARRED) {
+      this.expr(e);
+      return;
+    }
+    this.expr(f0(e));
+    let t = this.temps(5);
+    this.put(t);
+    this.safe_();
+    this.get(t);
+    this.i32(1);
+    this.i32(0 - 1);
+    this.ptr(t + 1);
+    this.rt("rt_unpack");
+    this.chkd();
+    this.get(t + 1);
+    this.reset(this.f.tsp - 5);
+  }
+  safe modifier func annotate(body: int, key: int): void {
+    var l: list[int] = [];
+    for (a in collect_ann(body)) {
+      l.push(this.mg(f0(f0(a))));
+      l.push(f1(a));
+    }
+    let c = this.thunk(key, Y_ANNOTATE);
+    this.ann_dict(l);
+    this.thunk_close(key, c);
+  }
+  ## Enter the inlined scope of type parameters and make them; returns the slot of their tuple, or -1 without any.
+  safe modifier func tparams(tp: int): int {
+    if (tp == 0) {
+      return 0 - 1;
+    }
+    let id = this.scope_of(tp * 8 + K_TPARAMS);
+    this.scope(id);
+    let l = f0(tp);
+    let n = ll(l);
+    this.cells(id);
+    let b = this.temps(n + 1);
+    for (i in 0..n) {
+      let p = li(l, i);
+      let nm = f0(p);
+      let what = if (kind(p) == TYPEVAR) {
+        "_mk_TypeVar"
+      } else if (kind(p) == TYPEVARTUPLE) {
+        "_mk_TypeVarTuple"
+      } else {
+        "_mk_ParamSpec"
+      };
+      let a = this.temps(4);
+      this.name(nm);
+      this.put(a);
+      var tuple = false;
+      if (f1(p) > 0) {
+        let k = p * 8 + K_BOUND;
+        let c = this.thunk(k, nm);
+        this.expr(f1(p));
+        this.ret_value();
+        this.thunk_close(k, c);
+        tuple = kind(f1(p)) == TUPLE;
+      } else {
+        this.imm(V_NONE);
+      }
+      this.put(a + 1);
+      this.imm(if (tuple) {
+        V_TRUE
+      } else {
+        V_FALSE
+      });
+      this.put(a + 2);
+      if (f2(p) > 0) {
+        let k = p * 8 + K_DEFAULT;
+        let c = this.thunk(k, nm);
+        this.star_ann(f2(p));
+        this.ret_value();
+        this.thunk_close(k, c);
+      } else {
+        this.imm(V_NONE);
+      }
+      this.put(a + 3);
+      this.safe_();
+      this.lib("_typing", what);
+      this.call_rt(a, 4);
+      this.put(b + i);
+      this.get(b + i);
+      this.reset(a);
+      this.store(this.mg(nm));
+      this.safe_();
+    }
+    this.ptr(b);
+    this.i32(n);
+    this.rt("rt_tuple");
+    this.put(b + n);
+    this.safe_();
+    return b + n;
+  }
+  safe modifier func decorators(l: int): list[Opd] {
+    var o: list[Opd] = [];
+    for (i in 0..ll(l)) {
+      this.at(li(l, i));
+      o.push(this.opd(li(l, i)));
+    }
+    return o;
+  }
+  safe modifier func decorate(ds: list[Opd], l: int, v: int): void {
+    var i = ds.len() - 1;
+    while (i >= 0) {
+      this.at(li(l, i));
+      this.push(ds[i]);
+      this.call_rt(v, 1);
+      this.put(v);
+      this.safe_();
+      i -= 1;
+    }
+  }
+  safe modifier func def(s: int): void {
+    let ds = this.decorators(f3(s));
+    this.at_pos(f7(s));
+    let v = this.temps(1);
+    let old = this.f.scope;
+    let tp = this.tparams(f5(s));
+    let l = fn_annotations(s);
+    var ann = this.nothing;
+    if (l.len() > 0) {
+      var m: list[int] = [];
+      for (i in 0..l.len() / 2) {
+        m.push(this.mg(l[2 * i]));
+        m.push(l[2 * i + 1]);
+      }
+      let k = s * 8 + K_ANNOT;
+      let c = this.thunk(k, Y_ANNOTATE);
+      this.ann_dict(m);
+      this.thunk_close(k, c);
+      let t = this.temps(1);
+      this.put(t);
+      this.safe_();
+      ann = Opd(k = 3, v = t);
+    }
+    this.at_pos(f7(s));
+    if (this.fn_open(s * 8, f1(s), f0(s), doc(f2(s)))) {
+      this.stmts(f2(s));
+    }
+    this.fn_close(s * 8, f1(s), ann);
+    this.put(v);
+    this.safe_();
+    if (tp >= 0) {
+      this.get(v);
+      this.names("__type_params__");
+      this.get(tp);
+      this.rt("rt_setattr");
+      this.chkd();
+      this.safe_();
+    }
+    this.scope(old);
+    this.decorate(ds, f3(s), v);
+    this.get(v);
+    this.store(this.mg(f0(s)));
+  }
+  safe modifier func set_ns(n: string): void {
+    this.lset(LA);
+    this.get(0);
+    this.names(n);
+    this.lget(LA);
+    this.rt("rt_dict_set");
+    this.chkd();
+    this.safe_();
+  }
+  safe modifier func class_(s: int): void {
+    let ds = this.decorators(f3(s));
+    this.at_pos(f7(s));
+    let v = this.temps(1);
+    let old = this.f.scope;
+    let tp = this.tparams(f5(s));
+    var gen_ = no_opd();
+    if (tp >= 0) {
+      this.get(tp);
+      this.store(Y_DOTTP);
+      this.safe_();
+      let x = this.temps(2);
+      this.lib("_typing", "_generic");
+      this.put(x);
+      this.get(tp);
+      this.put(x + 1);
+      this.get(x);
+      this.call_rt(x + 1, 1);
+      this.put(x);
+      this.safe_();
+      gen_ = Opd(k = 3, v = x);
+    }
+    let b = this.collect_args(f1(s), f4(s), gen_);
+    this.get(b);
+    this.rt("rt_to_tuple");
+    this.put(b);
+    this.safe_();
+    let ns = this.temps(1);
+    this.i32(0);
+    this.i32(0);
+    this.rt("rt_dict");
+    this.put(ns);
+    this.safe_();
+    let id = this.scope_of(s * 8);
+    let sc = this.sc.s[id];
+    if (not this.f.compiled.containsKey(id)) {
+      let q = T.sym(sc.qualname);
+      let code = this.open(id, f0(s), q, 16, 1, 1, 0, [Y_DOTNS], 0 - 1);
+      this.outer[this.outer.len() - 1].compiled[id] = code;
+      this.name(this.m.name);
+      this.set_ns("__module__");
+      this.name(q);
+      this.set_ns("__qualname__");
+      let d = doc(f2(s));
+      if (d >= 0) {
+        this.cstr(d, C_TEXT);
+        this.set_ns("__doc__");
+      }
+      if (tp >= 0) {
+        this.load(Y_DOTTP);
+        this.set_ns("__type_params__");
+      }
+      if (sc.annotated) {
+        this.annotate(f2(s), s * 8 + K_CLASSANN);
+        this.set_ns("__annotate__");
+      }
+      if (sc.cells.containsKey(Y_CLASS)) {
+        this.get(this.slot(id, Y_CLASS));
+        this.set_ns("__classcell__");
+      }
+      this.stmts(f2(s));
+      this.close();
+    }
+    this.closure(id, this.f.compiled[id], this.nothing, this.nothing, this.nothing);
+    this.put(v);
+    this.safe_();
+    this.get(v);
+    this.ptr(ns);
+    this.i32(1);
+    this.imm(0);
+    this.rt("rt_call");
+    this.chkd();
+    this.safe_();
+    this.name(f0(s));
+    this.get(b);
+    if (ll(f4(s)) > 0) {
+      this.get(b + 1);
+    } else {
+      this.imm(0);
+    }
+    this.get(ns);
+    this.rt("rt_build_class");
+    this.chk();
+    this.put(v);
+    this.safe_();
+    this.scope(old);
+    this.decorate(ds, f3(s), v);
+    this.get(v);
+    this.store(this.mg(f0(s)));
+  }
+  # ---- assignment
+  ## Assign the value on the Wasm stack.
+  safe modifier func assign(t: int): void {
+    let m = this.f.tsp;
+    let k = kind(t);
+    if (k == NAME) {
+      this.store(this.mg(f0(t)));
+    } else if (k == ATTR) {
+      let v = this.temps(1);
+      this.put(v);
+      this.safe_();
+      this.expr(f0(t));
+      this.name(this.mg(f1(t)));
+      this.get(v);
+      this.rt("rt_setattr");
+      this.chkd();
+    } else if (k == SUBSCRIPT) {
+      let v = this.temps(1);
+      this.put(v);
+      this.safe_();
+      this.pair(f0(t), f1(t));
+      this.lget(LA);
+      this.lget(LB);
+      this.get(v);
+      this.rt("rt_setitem");
+      this.chkd();
+    } else if (k == STARRED) {
+      this.assign(f0(t));
+    } else {
+      let l = f0(t);
+      let n = ll(l);
+      let v = this.temps(n + 1);
+      this.put(v);
+      this.safe_();
+      this.get(v);
+      this.i32(n);
+      this.i32(star_at(l, STARRED));
+      this.ptr(v + 1);
+      this.rt("rt_unpack");
+      this.chkd();
+      this.safe_();
+      for (i in 0..n) {
+        this.get(v + 1 + i);
+        this.assign(li(l, i));
+        this.safe_();
+      }
+    }
+    this.reset(m);
+  }
+  safe modifier func delete(t: int): void {
+    let k = kind(t);
+    if (k == NAME) {
+      this.del_(this.mg(f0(t)));
+    } else if (k == ATTR) {
+      this.expr(f0(t));
+      this.name(this.mg(f1(t)));
+      this.imm(0);
+      this.rt("rt_setattr");
+      this.chkd();
+    } else if (k == SUBSCRIPT) {
+      this.pair(f0(t), f1(t));
+      this.lget(LA);
+      this.lget(LB);
+      this.imm(0);
+      this.rt("rt_setitem");
+      this.chkd();
+    } else {
+      for (i in 0..ll(f0(t))) {
+        this.delete(li(f0(t), i));
+        this.safe_();
+      }
+    }
+  }
+  # ---- statements
+  safe modifier func stmts(b: int): void {
+    for (i in 0..ll(b)) {
+      let s = li(b, i);
+      let m = this.f.tsp;
+      this.at(s);
+      this.safe_();
+      this.stmt(s);
+      this.safe_();
+      this.reset(m);
+    }
+  }
+  ## Leave every context down to depth `to`, running finally, with and except epilogues.
+  safe modifier func unwind(to: int): void {
+    let f = this.f;
+    let saved = f.unw;
+    let hs = f.hs;
+    let h = f.handler;
+    let bd = f.bound;
+    var d = saved.len() / 3;
+    while (d > to) {
+      d -= 1;
+      let k = saved[3 * d];
+      let x = saved[3 * d + 1];
+      f.unw = saved.slice(0, 3 * d);
+      f.handler = hs[d];
+      if (k == U_FINALLY) {
+        this.stmts(x);
+      } else if (k == U_WITH) {
+        this.exit_ok(x, saved[3 * d + 2] == 1);
+      } else if (k == U_HANDLER) {
+        this.get(x);
+        this.rt("rt_uncatch");
+      } else if (k == U_UNBIND) {
+        this.clear(x);
+      }
+      this.safe_();
+    }
+    f.unw = saved;
+    f.hs = hs;
+    f.handler = h;
+    f.bound = bd;
+  }
+  safe modifier func enter(k: int, a: int, b: int, handler: int): void {
+    let f = this.f;
+    let d = f.unw.len() / 3;
+    f.hs = f.hs.slice(0, d);
+    f.hs.push(f.handler);
+    f.unw.push(k);
+    f.unw.push(a);
+    f.unw.push(b);
+    f.handler = handler;
+  }
+  safe modifier func leave(): void {
+    let f = this.f;
+    let d = f.unw.len() / 3 - 1;
+    f.unw = f.unw.slice(0, 3 * d);
+    f.handler = f.hs[d];
+    f.hs = f.hs.slice(0, d);
+  }
+  safe modifier func stmt(s: int): void {
+    let k = kind(s);
+    if (k == S_EXPR) {
+      let c = this.constant(f0(s));
+      if (c.k == 0) {
+        this.expr(f0(s));
+        this.op(DROP);
+      }
+    } else if (k == S_ASSIGN) {
+      this.assign_stmt(s);
+    } else if (k == S_RETURN) {
+      if (f0(s) > 0) {
+        this.expr(f0(s));
+      } else {
+        this.imm(V_NONE);
+      }
+      var any = false;
+      for (i in 0..this.f.unw.len() / 3) {
+        let u = this.f.unw[3 * i];
+        if (u != U_LOOP and u != U_PLAIN) {
+          any = true;
+        }
+      }
+      if (any) {
+        let t = this.temps(1);
+        this.put(t);
+        this.safe_();
+        this.unwind(0);
+        this.get(t);
+      }
+      this.ret_value();
+    } else if (k == S_IF) {
+      this.if_stmt(s);
+    } else if (k == S_FOR) {
+      this.for_stmt(s);
+    } else if (k == S_AUG) {
+      this.aug_stmt(s);
+    } else if (k == S_DEF) {
+      this.def(s);
+    } else if (k == S_CLASS) {
+      this.class_(s);
+    } else if (k == S_WHILE) {
+      let top = this.label();
+      let els = this.label();
+      let brk = this.label();
+      this.place(top);
+      this.poll();
+      this.jump_if(f0(s), false, els);
+      let bd = this.f.bound;
+      this.enter(U_LOOP, brk, top, this.f.handler);
+      this.stmts(f1(s));
+      this.leave();
+      this.jump(top);
+      this.place(els);
+      this.bound(bd);
+      this.stmts(f2(s));
+      this.place(brk);
+      this.bound(bd);
+    } else if (k == S_BREAK or k == S_CONTINUE) {
+      let u = this.f.unw;
+      var i = u.len() / 3 - 1;
+      while (u[3 * i] != U_LOOP) {
+        i -= 1;
+      }
+      this.unwind(i + 1);
+      this.jump(if (k == S_BREAK) {
+        u[3 * i + 1]
+      } else {
+        u[3 * i + 2]
+      });
+    } else if (k == S_ANN) {
+      let t = f0(s);
+      let tk = kind(t);
+      if (f2(s) > 0) {
+        this.expr(f2(s));
+        this.assign(t);
+      } else if (tk == ATTR or tk == SUBSCRIPT) {
+        this.expr(f0(t));
+        this.op(DROP);
+        if (tk == SUBSCRIPT) {
+          this.safe_();
+          this.expr(f1(t));
+          this.op(DROP);
+        }
+      }
+    } else if (k == S_RAISE) {
+      if (f0(s) == 0) {
+        this.imm(0);
+        this.rt("rt_reraise");
+        this.jump(this.f.handler);
+        return;
+      }
+      let x = this.opd(f0(s));
+      let c = if (f1(s) > 0) {
+        this.opd(f1(s))
+      } else {
+        imm(0)
+      };
+      this.push(x);
+      this.push(c);
+      this.rt("rt_raise");
+      this.at(s);
+      this.fail();
+    } else if (k == S_ASSERT) {
+      let ok = this.label();
+      this.jump_if(f0(s), true, ok);
+      let t = this.temps(1);
+      if (f1(s) > 0) {
+        this.expr(f1(s));
+        this.put(t);
+        this.safe_();
+      }
+      this.builtin("AssertionError");
+      this.call_rt(t, if (f1(s) > 0) {
+        1
+      } else {
+        0
+      });
+      this.imm(0);
+      this.rt("rt_raise");
+      this.fail();
+      this.place(ok);
+    } else if (k == S_TRY) {
+      this.try_(s);
+    } else if (k == S_WITH) {
+      this.with_(s, 0);
+    } else if (k == S_MATCH) {
+      this.match_(s);
+    } else if (k == S_IMPORT) {
+      this.import_(s);
+    } else if (k == S_FROM) {
+      this.from_import(s);
+    } else if (k == S_DELETE) {
+      for (i in 0..ll(f0(s))) {
+        this.delete(li(f0(s), i));
+        this.safe_();
+      }
+    } else if (k == S_TYPE) {
+      let n = f0(f0(s));
+      let v = this.temps(1);
+      let old = this.f.scope;
+      let tp = this.tparams(f1(s));
+      let a = this.temps(4);
+      this.name(n);
+      this.put(a);
+      let key = s * 8 + K_BOUND;
+      let c = this.thunk(key, n);
+      this.expr(f2(s));
+      this.ret_value();
+      this.thunk_close(key, c);
+      this.put(a + 1);
+      if (tp >= 0) {
+        this.get(tp);
+      } else {
+        this.i32(0);
+        this.i32(0);
+        this.rt("rt_tuple");
+      }
+      this.put(a + 2);
+      this.name(this.m.name);
+      this.put(a + 3);
+      this.safe_();
+      this.lib("_typing", "_mk_alias");
+      this.call_rt(a, 4);
+      this.put(v);
+      this.safe_();
+      this.scope(old);
+      this.get(v);
+      this.store(this.mg(n));
+    }
+  }
+  safe modifier func assign_stmt(s: int): void {
+    let t = f0(s);
+    let v = f1(s);
+    let t0 = li(t, 0);
+    if (ll(t) == 1 and kind(t0) == TUPLE and kind(v) == TUPLE) {
+      if (ll(f0(t0)) == ll(f0(v)) and not starred(f0(t0)) and not starred(f0(v))) {
+        var l: list[int] = [];
+        for (i in 0..ll(f0(v))) {
+          l.push(li(f0(v), i));
+        }
+        let b = this.args(l);
+        for (i in 0..l.len()) {
+          this.get(b + i);
+          this.assign(li(f0(t0), i));
+          this.safe_();
+        }
+        return;
+      }
+    }
+    if (ll(t) == 1) {
+      this.expr(v);
+      this.assign(t0);
+      return;
+    }
+    let o = this.opd(v);
+    for (i in 0..ll(t)) {
+      this.push(o);
+      this.assign(li(t, i));
+      this.safe_();
+    }
+  }
+  safe modifier func aug_stmt(s: int): void {
+    let t = f0(s);
+    let k = kind(t);
+    let op = f2(s) | 16;
+    if (k == NAME) {
+      this.pair(t, f1(s));
+      this.binop(op);
+      this.assign(t);
+      return;
+    }
+    let o = this.opd(f0(t));
+    var i = no_opd();
+    if (k == ATTR) {
+      this.push(o);
+      this.name(this.mg(f1(t)));
+      this.rt("rt_getattr");
+    } else {
+      i = this.opd(f1(t));
+      this.push(o);
+      this.push(i);
+      this.rt("rt_getitem");
+    }
+    this.chk();
+    let l = this.temps(1);
+    this.put(l);
+    this.safe_();
+    this.expr(f1(s));
+    this.lset(LB);
+    this.get(l);
+    this.lset(LA);
+    this.binop(op);
+    this.put(l);
+    this.safe_();
+    this.push(o);
+    if (k == ATTR) {
+      this.name(this.mg(f1(t)));
+      this.get(l);
+      this.rt("rt_setattr");
+    } else {
+      this.push(i);
+      this.get(l);
+      this.rt("rt_setitem");
+    }
+    this.chkd();
+  }
+  safe modifier func if_stmt(s: int): void {
+    let end = this.label();
+    var next = this.label();
+    let c = f2(s);
+    let n = ll(c);
+    var some = false;
+    var acc: list[int] = [];
+    var has_else = false;
+    for (i in 0..n + 1) {
+      let test = if (i == 0) {
+        f0(s)
+      } else {
+        f0(li(c, i - 1))
+      };
+      let body = if (i == 0) {
+        f1(s)
+      } else {
+        f1(li(c, i - 1))
+      };
+      if (i > 0 and test > 0) {
+        next = this.label();
+      }
+      if (test > 0) {
+        this.at(test);
+        this.jump_if(test, false, next);
+      } else {
+        has_else = true;
+      }
+      let b0 = this.f.bound;
+      this.stmts(body);
+      let b1 = this.f.bound;
+      this.bound(b0);
+      if (not terminates(body)) {
+        this.jump(end);
+        acc = if (some) {
+          common(acc, b1)
+        } else {
+          b1
+        };
+        some = true;
+      }
+      if (test > 0) {
+        this.place(next);
+      }
+    }
+    this.place(end);
+    if (some) {
+      this.bound(if (has_else) {
+        acc
+      } else {
+        common(this.f.bound, acc)
+      });
+    }
+  }
+  safe modifier func for_stmt(s: int): void {
+    let a = f4(s) == 1;
+    let it = this.temps(1);
+    this.expr(f1(s));
+    if (a) {
+      this.put(it);
+      this.dunder_call(it, "__aiter__");
+    } else {
+      this.rt("rt_iter");
+      this.chk();
+    }
+    this.put(it);
+    this.safe_();
+    let top = this.label();
+    let els = this.label();
+    let brk = this.label();
+    let bd = this.f.bound;
+    this.place(top);
+    this.poll();
+    this.at(s);
+    if (a) {
+      this.anext(it, els);
+    } else {
+      this.next(it, els);
+    }
+    this.assign(f0(s));
+    this.safe_();
+    this.enter(U_LOOP, brk, top, this.f.handler);
+    this.stmts(f2(s));
+    this.leave();
+    this.jump(top);
+    this.place(els);
+    this.at(s);
+    if (not a) {
+      this.exhausted();
+    }
+    this.bound(bd);
+    this.stmts(f3(s));
+    this.place(brk);
+    this.bound(bd);
+  }
+  safe modifier func import_(s: int): void {
+    for (i in 0..ll(f0(s))) {
+      let a = li(f0(s), i);
+      let n = f0(a);
+      let top = if (text(n).contains(".")) {
+        T.sym(text(n).split(".")[0])
+      } else {
+        n
+      };
+      if (f1(s) == 1) {
+        this.name(n);
+        this.imm(if (f1(a) >= 0) {
+          0
+        } else {
+          V_NONE
+        });
+        this.rt("rt_lazy");
+      } else {
+        this.name(n);
+        this.rt("rt_import");
+        this.chk();
+        if (f1(a) < 0 and top != n) {
+          this.op(DROP);
+          this.name(top);
+          this.rt("rt_import");
+          this.chk();
+        }
+      }
+      this.store(this.mg(if (f1(a) >= 0) {
+        f1(a)
+      } else {
+        top
+      }));
+      this.safe_();
+    }
+  }
+  safe modifier func from_import(s: int): void {
+    let lazy = f1(s) == 1;
+    let r = resolve(this.m.package, f2(s), if (f3(s) >= 0) {
+      text(f3(s))
+    } else {
+      ""
+    });
+    if (r.is_none()) {
+      this.builtin("ImportError");
+      let t = this.temps(1);
+      this.cstr(T.sym("attempted relative import with no known parent package"), C_TEXT);
+      this.put(t);
+      this.ptr(t);
+      this.i32(1);
+      this.imm(0);
+      this.rt("rt_call");
+      this.imm(0);
+      this.rt("rt_raise");
+      this.fail();
+      return;
+    }
+    let m = r.unwrap();
+    if (m == "__future__" and not lazy) {
+      return;
+    }
+    let t = this.temps(1);
+    if (not lazy) {
+      this.names(m);
+      this.rt("rt_import");
+      this.chk();
+      this.put(t);
+      this.safe_();
+    }
+    for (i in 0..ll(f0(s))) {
+      let a = li(f0(s), i);
+      let n = f0(a);
+      if (n == Y_STAR) {
+        this.get(t);
+        this.modv();
+        this.rt("rt_import_star");
+        this.chkd();
+        continue;
+      }
+      if (lazy) {
+        this.names(m);
+        this.name(n);
+        this.rt("rt_lazy");
+      } else {
+        this.get(t);
+        this.name(n);
+        this.rt("rt_import_from");
+        this.chk();
+      }
+      this.store(this.mg(if (f1(a) >= 0) {
+        f1(a)
+      } else {
+        n
+      }));
+      this.safe_();
+    }
+  }
+  # ---- exceptions
+  safe modifier func uncatch(sv: int): void {
+    this.get(sv);
+    this.rt("rt_uncatch");
+  }
+  safe modifier func try_(s: int): void {
+    let fin = f3(s);
+    if (ll(fin) == 0) {
+      this.try_except(s);
+      return;
+    }
+    let h = this.label();
+    let end = this.label();
+    let sv = this.temps(2);
+    let bd = this.f.bound;
+    this.enter(U_FINALLY, fin, 0, h);
+    if (ll(f1(s)) == 0) {
+      this.stmts(f0(s));
+      this.stmts(f2(s));
+    } else {
+      this.try_except(s);
+    }
+    this.leave();
+    this.safe_();
+    this.stmts(fin);
+    let after = this.f.bound;
+    this.bound(bd);
+    this.jump(end);
+    this.place(h);
+    this.ptr(sv);
+    this.rt("rt_catch");
+    this.put(sv + 1);
+    let h2 = this.label();
+    this.enter(U_HANDLER, sv, 0, h2);
+    this.stmts(fin);
+    this.leave();
+    this.safe_();
+    this.uncatch(sv);
+    this.get(sv + 1);
+    this.rt("rt_reraise");
+    let o = this.f.handler;
+    this.jump(o);
+    this.place(h2);
+    this.uncatch(sv);
+    this.jump(o);
+    this.place(end);
+    this.bound(after);
+  }
+  safe modifier func try_except(s: int): void {
+    let h = this.label();
+    let end = this.label();
+    let sv = this.temps(2);
+    let ex = sv + 1;
+    let bd = this.f.bound;
+    let outer = this.f.handler;
+    let hl = f1(s);
+    this.enter(U_PLAIN, 0, 0, h);
+    this.stmts(f0(s));
+    this.leave();
+    this.safe_();
+    this.stmts(f2(s));
+    this.jump(end);
+    var acc = this.f.bound;
+    this.bound(bd);
+    this.place(h);
+    this.ptr(sv);
+    this.rt("rt_catch");
+    this.put(ex);
+    this.safe_();
+    if (f4(s) == 1) {
+      this.star_handlers(hl, sv, ex, end);
+      this.bound(bd);
+      return;
+    }
+    let bad = this.label(); # an exception raised inside a handler: restore the handled state and go on
+    for (i in 0..ll(hl)) {
+      let hd = li(hl, i);
+      let next = this.label();
+      this.bound(bd);
+      this.at(hd);
+      this.enter(U_HANDLER, sv, 0, bad);
+      if (f0(hd) > 0) {
+        this.expr(f0(hd));
+        this.lset(LA);
+        this.get(ex);
+        this.lget(LA);
+        this.rt("rt_exc_match");
+        let f = this.f;
+        f.chk32();
+        this.jz(next);
+        this.safe_();
+      }
+      if (f1(hd) >= 0) {
+        let n = this.mg(f1(hd));
+        let hn = this.label();
+        this.get(ex);
+        this.store(n);
+        this.safe_();
+        this.enter(U_UNBIND, n, 0, hn);
+        this.stmts(f2(hd));
+        this.leave();
+        this.safe_();
+        this.clear(n);
+        this.leave();
+        this.uncatch(sv);
+        this.jump(end);
+        this.place(hn);
+        this.clear(n);
+        this.jump(bad);
+      } else {
+        this.stmts(f2(hd));
+        this.leave();
+        this.safe_();
+        this.uncatch(sv);
+        this.jump(end);
+      }
+      if (not terminates(f2(hd))) {
+        acc = common(acc, this.f.bound);
+      }
+      this.place(next);
+    }
+    this.uncatch(sv);
+    this.get(ex);
+    this.rt("rt_reraise");
+    this.jump(outer);
+    this.place(bad);
+    this.uncatch(sv);
+    this.jump(outer);
+    this.place(end);
+    this.bound(acc);
+  }
+  safe modifier func star_handlers(hl: int, sv: int, ex: int, end: int): void {
+    let outer = this.f.handler;
+    let bad = this.label();
+    let x = this.temps(6);
+    let rest = x;
+    let raised = x + 1;
+    let dst = x + 2;
+    let sv2 = x + 4;
+    this.get(ex);
+    this.put(rest);
+    this.i32(0);
+    this.i32(0);
+    this.rt("rt_list");
+    this.put(raised);
+    this.safe_();
+    for (i in 0..ll(hl)) {
+      let hd = li(hl, i);
+      let next = this.label();
+      this.at(hd);
+      this.enter(U_HANDLER, sv, 0, bad);
+      this.expr(f0(hd));
+      this.lset(LA);
+      this.get(rest);
+      this.lget(LA);
+      this.ptr(dst);
+      this.rt("rt_eg_match");
+      let f = this.f;
+      f.chk32();
+      this.jz(next);
+      this.safe_();
+      this.get(dst + 1);
+      this.put(rest);
+      this.get(dst);
+      this.rt("rt_reraise");
+      this.ptr(sv2);
+      this.rt("rt_catch");
+      this.op(DROP);
+      this.safe_();
+      let hn = this.label();
+      let done = this.label();
+      this.enter(U_HANDLER, sv2, 0, hn);
+      let named = f1(hd) >= 0;
+      let nm = if (named) {
+        this.mg(f1(hd))
+      } else {
+        0
+      };
+      if (named) {
+        this.get(dst);
+        this.store(nm);
+        this.safe_();
+        this.enter(U_UNBIND, nm, 0, this.f.handler);
+      }
+      this.stmts(f2(hd));
+      if (named) {
+        this.leave();
+      }
+      this.leave();
+      this.safe_();
+      this.jump(done);
+      this.place(hn);
+      this.ptr(sv2 + 1);
+      this.rt("rt_catch");
+      this.lset(LA);
+      this.get(raised);
+      this.lget(LA);
+      this.rt("rt_append");
+      this.uncatch(sv2 + 1);
+      this.place(done);
+      if (named) {
+        this.clear(nm);
+      }
+      this.uncatch(sv2);
+      this.leave();
+      this.place(next);
+    }
+    this.uncatch(sv);
+    this.get(rest);
+    this.get(raised);
+    this.rt("rt_eg_finish");
+    this.jz(end);
+    this.jump(outer);
+    this.place(bad);
+    this.uncatch(sv);
+    this.jump(outer);
+    this.place(end);
+  }
+  ## Call `__exit__(None, None, None)`.
+  safe modifier func exit_ok(x: int, a: bool): void {
+    let b = this.temps(3);
+    for (i in 0..3) {
+      this.putimm(b + i, V_NONE);
+    }
+    this.get(x);
+    this.call_rt(b, 3);
+    if (a) {
+      this.await_();
+    }
+    this.op(DROP);
+    this.reset(this.f.tsp - 3);
+  }
+  safe modifier func with_(s: int, i: int): void {
+    if (i == ll(f0(s))) {
+      this.stmts(f1(s));
+      return;
+    }
+    let it = li(f0(s), i);
+    let a = f2(s) == 1;
+    let line = this.f.line;
+    let ex = this.temps(6);
+    let val = ex + 1;
+    let sv = ex + 2;
+    let args = ex + 3;
+    this.at(it);
+    this.expr(f0(it));
+    this.put(val);
+    this.safe_();
+    this.get(val);
+    this.names(if (a) {
+      "__aexit__"
+    } else {
+      "__exit__"
+    });
+    this.rt("rt_dunder");
+    this.chk();
+    this.put(ex);
+    this.safe_();
+    this.dunder_call(val, if (a) {
+      "__aenter__"
+    } else {
+      "__enter__"
+    });
+    if (a) {
+      this.await_();
+    }
+    this.put(val);
+    this.safe_();
+    let h = this.label();
+    let end = this.label();
+    let bd = this.f.bound;
+    this.enter(U_WITH, ex, f2(s), h);
+    if (f1(it) > 0) {
+      this.get(val);
+      this.assign(f1(it));
+      this.safe_();
+    }
+    this.with_(s, i + 1);
+    this.leave();
+    this.safe_();
+    this.line(line);
+    this.exit_ok(ex, a);
+    this.safe_();
+    this.jump(end);
+    # the exception path: call exit(type, exc, tb)
+    this.place(h);
+    this.line(line);
+    this.ptr(sv);
+    this.rt("rt_catch");
+    this.put(args + 1);
+    let h2 = this.label();
+    let swallow = this.label();
+    this.enter(U_HANDLER, sv, 0, h2);
+    this.get(args + 1);
+    this.names("__class__");
+    this.rt("rt_getattr");
+    this.chk();
+    this.put(args);
+    this.get(args + 1);
+    this.names("__traceback__");
+    this.rt("rt_getattr");
+    this.chk();
+    this.put(args + 2);
+    this.get(args + 1);
+    this.put(val);
+    this.safe_();
+    this.get(ex);
+    this.call_rt(args, 3);
+    if (a) {
+      this.await_();
+    }
+    this.truth();
+    this.ji(swallow);
+    this.leave();
+    this.safe_();
+    let o = this.f.handler;
+    this.uncatch(sv);
+    this.get(val);
+    this.rt("rt_reraise");
+    this.jump(o);
+    this.place(h2);
+    this.uncatch(sv);
+    this.jump(o);
+    this.place(swallow);
+    this.uncatch(sv);
+    this.place(end);
+    this.bound(bd);
+  }
+  # ---- match
+  safe modifier func match_(s: int): void {
+    let v = this.temps(1);
+    this.expr(f0(s));
+    this.put(v);
+    this.safe_();
+    let end = this.label();
+    let bd = this.f.bound;
+    for (i in 0..ll(f1(s))) {
+      let c = li(f1(s), i);
+      let m = this.f.tsp;
+      let next = this.label();
+      var caps: list[int] = [];
+      this.at(f0(c));
+      this.pattern(f0(c), v, next, edits: caps);
+      for (j in 0..caps.len() / 2) {
+        this.get(caps[2 * j + 1]);
+        this.store(caps[2 * j]);
+        this.safe_();
+      }
+      if (f1(c) > 0) {
+        this.jump_if(f1(c), false, next);
+      }
+      this.stmts(f2(c));
+      this.jump(end);
+      this.place(next);
+      this.reset(m);
+      this.bound(bd);
+    }
+    this.place(end);
+  }
+  ## Match slot `v`; captures go to `caps` as name, slot, name, slot, ...
+  safe modifier func pattern(p: int, v: int, fail: int, edits caps: list[int]): void {
+    let k = kind(p);
+    if (k == P_VALUE) {
+      this.expr(f0(p));
+      this.lset(LB);
+      this.get(v);
+      this.lset(LA);
+      this.fast_cmp(0, true);
+      this.jz(fail);
+    } else if (k == P_SINGLE) {
+      this.get(v);
+      let x = f0(p);
+      this.imm(if (kind(x) == NONE) {
+        V_NONE
+      } else if (f0(x) == 1) {
+        V_TRUE
+      } else {
+        V_FALSE
+      });
+      this.op(I64_NE);
+      this.ji(fail);
+    } else if (k == P_AS) {
+      if (f0(p) > 0) {
+        this.pattern(f0(p), v, fail, edits: caps);
+      }
+      if (f1(p) >= 0) {
+        let t = this.temps(1);
+        this.get(v);
+        this.put(t);
+        caps.push(this.mg(f1(p)));
+        caps.push(t);
+      }
+    } else if (k == P_OR) {
+      var names: list[int] = [];
+      binds(li(f0(p), 0), edits: names);
+      let b = this.temps(names.len());
+      let ok = this.label();
+      let n = ll(f0(p));
+      for (i in 0..n) {
+        let nx = if (i + 1 < n) {
+          this.label()
+        } else {
+          fail
+        };
+        var c: list[int] = [];
+        this.pattern(li(f0(p), i), v, nx, edits: c);
+        this.safe_();
+        for (j in 0..names.len()) {
+          let x = this.mg(names[j]);
+          for (y in 0..c.len() / 2) {
+            if (c[2 * y] == x) {
+              this.get(c[2 * y + 1]);
+              break;
+            }
+          }
+          this.put(b + j);
+        }
+        this.jump(ok);
+        if (i + 1 < n) {
+          this.place(nx);
+        }
+      }
+      this.place(ok);
+      for (j in 0..names.len()) {
+        caps.push(this.mg(names[j]));
+        caps.push(b + j);
+      }
+    } else if (k == P_SEQ) {
+      let l = f0(p);
+      let n = ll(l);
+      let star = star_at(l, P_STAR);
+      this.get(v);
+      this.rt("rt_match_seq");
+      this.tee(LM);
+      this.i32(0);
+      this.op(I32_LT);
+      this.ji(fail);
+      this.lget(LM);
+      this.i32(if (star >= 0) {
+        n - 1
+      } else {
+        n
+      });
+      this.op(if (star >= 0) {
+        I32_LT
+      } else {
+        I32_NE
+      });
+      this.ji(fail);
+      this.safe_();
+      if (n == 0) {
+        return;
+      }
+      let b = this.temps(n);
+      this.get(v);
+      this.i32(n);
+      this.i32(star);
+      this.ptr(b);
+      this.rt("rt_unpack");
+      this.chkd();
+      this.safe_();
+      for (i in 0..n) {
+        let q = li(l, i);
+        if (kind(q) == P_STAR) {
+          if (f0(q) >= 0) {
+            caps.push(this.mg(f0(q)));
+            caps.push(b + i);
+          }
+        } else {
+          this.pattern(q, b + i, fail, edits: caps);
+        }
+        this.safe_();
+      }
+    } else if (k == P_MAP) {
+      let l = f0(p);
+      var n = ll(l);
+      var rest = 0 - 1;
+      if (n > 0) {
+        if (f0(li(l, n - 1)) == 0) {
+          n -= 1;
+          rest = f2(li(l, n));
+        }
+      }
+      this.get(v);
+      this.rt("rt_match_map");
+      this.jz(fail);
+      this.safe_();
+      let ks = this.temps(n);
+      let vs = this.temps(n);
+      for (i in 0..n) {
+        this.expr(f0(li(l, i)));
+        this.put(ks + i);
+        this.safe_();
+        this.get(v);
+        this.get(ks + i);
+        this.rt("rt_match_key");
+        this.lset(LA);
+        this.lget(LA);
+        this.op(I64_EQZ);
+        this.ji(fail);
+        this.lget(LA);
+        this.put(vs + i);
+        this.safe_();
+      }
+      for (i in 0..n) {
+        this.pattern(f1(li(l, i)), vs + i, fail, edits: caps);
+        this.safe_();
+      }
+      if (rest >= 0) {
+        let t = this.temps(1);
+        this.get(v);
+        this.ptr(ks);
+        this.i32(n);
+        this.rt("rt_match_rest");
+        this.chk();
+        this.put(t);
+        caps.push(this.mg(rest));
+        caps.push(t);
+      }
+    } else if (k == P_CLASS) {
+      let cl = this.opd(f0(p));
+      let l = f1(p);
+      let n = ll(l);
+      let pr = this.p;
+      var np = 0;
+      var names: list[int] = [];
+      for (i in 0..n) {
+        let q = li(l, i);
+        if (kind(q) == P_KW) {
+          names.push(pr.name(this.mg(f0(q))));
+          names.push(1);
+        } else {
+          np += 1;
+        }
+      }
+      let ns = pr.tuple(names);
+      let b = this.temps(n);
+      this.get(v);
+      this.push(cl);
+      this.i32(np);
+      this.stat(ns);
+      this.ptr(b);
+      this.rt("rt_match_class");
+      let f = this.f;
+      f.chk32();
+      this.jz(fail);
+      this.safe_();
+      for (i in 0..n) {
+        let q = li(l, i);
+        this.pattern(if (kind(q) == P_KW) {
+          f1(q)
+        } else {
+          q
+        }, b + i, fail, edits: caps);
+        this.safe_();
+      }
+    }
+  }
+}
+## Position of the first starred item of a list, or -1.
+func star_at(l: int, k: int): int {
+  for (i in 0..ll(l)) {
+    if (kind(li(l, i)) == k) {
+      return i;
+    }
+  }
+  return 0 - 1;
+}
