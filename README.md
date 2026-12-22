@@ -89,20 +89,20 @@ Python variables are not stored in saved games: after a load, scripted actors co
 
 ## Speed
 
-Milliseconds on one 4-core cloud machine, a single run each:
+Milliseconds on one 4-core cloud machine, best of five runs:
 
 | | Impy | CPython 3.15.3 |
 |---|---|---|
-| `fib(27)` | 39 | 20 |
-| 1M-step integer loop past 2³¹ | 153 | 55 |
-| Mandelbrot 100×100 | 25 | 16 |
-| 200k objects made by `__add__` | 218 | 25 |
-| sieve to 500k | 57 | 33 |
-| 500k dict updates | 73 | 33 |
-| 200k string operations | 65 | 21 |
+| `fib(27)` | 22 | 16 |
+| 1M-step integer loop past 2³¹ | 69 | 46 |
+| Mandelbrot 100×100 | 18 | 13 |
+| 200k objects made by `__add__` | 41 | 21 |
+| sieve to 500k | 42 | 25 |
+| 500k dict updates | 48 | 22 |
+| 200k string operations | 34 | 15 |
 
-So Impy is **slower than CPython** at present, by 1.6 to 9 times here. Start-up is 0.3 to 1.3 s, nearly all of it Loup compiling the module.
-In Doom, 100 actors running `on_tick` cost about 3 ms of a 28.6 ms tic.
+So Impy is **slower than CPython** at present, by 1.4 to 2.3 times here. Start-up is 0.3 to 1.3 s, nearly all of it Loup compiling the module.
+In Doom, 100 actors running `on_tick` cost about 2.3 ms of a 28.6 ms tic.
 
 ## Tests
 

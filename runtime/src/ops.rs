@@ -34,11 +34,14 @@ pub fn tname(v: V) -> &'static str { type_of(v).as_class().unwrap().name.s() }
 pub fn is_sub(c: V, base: V) -> bool { c == base || c.as_class().map_or(false, |c| c.mro.contains(&base)) }
 
 /// MRO lookup through a direct-mapped cache, invalidated by any class mutation.
-pub fn lookup(cls: V, name: V) -> Option<V> {
+#[inline(always)] pub fn lookup(cls: V, name: V) -> Option<V> {
     let r = rt();
     let ix = ((cls.0 >> 4) ^ (name.0 >> 3)) as usize & 2047;
     let e = &mut r.mcache[ix];
     if e.0 == cls && e.1 == name { return if e.2.null() { None } else { Some(e.2) } }
+    lookup_slow(cls, name, e)
+}
+#[inline(never)] fn lookup_slow(cls: V, name: V, e: &mut (V, V, V)) -> Option<V> {
     let c = cls.as_class()?;
     let mut res = NULL;
     for m in &c.mro { if let Ok(Some(v)) = m.as_class().unwrap().d.get(name) { res = v; break } }
@@ -164,7 +167,23 @@ pub fn mod_dict(m: &Module) -> V {
     for (k, v) in m.d.items() { let _ = d.set(k, v); }
     V::dict(d)
 }
-fn bump() { for e in rt().mcache.iter_mut() { *e = (NULL, NULL, NULL) } }
+/// The class's fast-path facts, refreshed if any class was changed since they were worked out.
+#[inline(always)] pub fn info(c: V) -> Info { let k = c.as_class().unwrap(); if k.ver == rt().ver { k.info } else { info_slow(c) } }
+#[inline(never)] fn info_slow(c: V) -> Info {
+    let k = c.as_class().unwrap();
+    let user = |c: V, n: &str| lookups(c, n).filter(|f| !is_native(*f));
+    let init = lookups(c, "__init__").filter(|f| matches!(f.k(), Some(K::Func(_)))).unwrap_or(NULL);
+    k.info = Info {
+        getattr: user(c, "__getattribute__").is_some(), // builtin types refuse new attributes and exceptions convert some, which is `object_setattr`'s business
+        setattr: k.builtin || is_sub(c, cls(BASEEXC)) || user(c, "__setattr__").is_some() || user(c, "__delattr__").is_some(),
+        slots: lookups(c, "\0slots").filter(|s| *s != NONE).unwrap_or(NULL), init,
+        // calling it only makes an empty instance and runs a Python __init__
+        simple: k.kind == OBJECT && !k.builtin && (!init.null() || lookups(c, "__init__").is_some_and(is_native)) && user(c, "__new__").is_none() && (k.meta == cls(TYPE) || user(k.meta, "__call__").is_none())
+            && lookups(c, "__abstractmethods__").is_none_or(|a| a.seq().is_some_and(|l| l.is_empty())),
+    };
+    k.ver = rt().ver; k.info
+}
+fn bump() { rt().ver += 1; for e in rt().mcache.iter_mut() { *e = (NULL, NULL, NULL) } }
 
 /// `type.__setattr__`: honours the metaclass's own data descriptors, never its `__setattr__`.
 pub fn type_setattr(o: V, name: V, v: V) -> R<()> {
@@ -236,11 +255,28 @@ pub fn object_setattr(o: V, name: V, v: V) -> R<()> {
             _ => {}
         }
     }
-    if name.s() == "__class__" && !v.null() { i.cls = v; return Ok(()) }
-    if name.s() == "__dict__" { if v.as_dict().is_some() { i.d.assign(v); return Ok(()) } }
+    if name.s() == "__class__" && !v.null() {
+        let Some(n) = v.as_class() else { return err(TYPEERR, format!("__class__ must be set to a class, not '{}' object", tname(v))) };
+        if n.builtin || i.cls.as_class().unwrap().builtin { return err(TYPEERR, "__class__ assignment only supported for mutable types or ModuleType subclasses".into()) }
+        i.cls = v; return Ok(())
+    }
+    if name.s() == "__dict__" && !v.null() {
+        if v.as_dict().is_none() { return err(TYPEERR, format!("__dict__ must be set to a dictionary, not a '{}'", tname(v))) }
+        i.d.assign(v); return Ok(())
+    }
+    if !v.null() && is_sub(i.cls, cls(BASEEXC)) {
+        let exc = v == NONE || is_sub(type_of(v), cls(BASEEXC));
+        match name.s() {
+            "args" => { let t = V::tuple(to_vec(v)?); return i.d.set(name, t) }
+            "__cause__" if !exc => return err(TYPEERR, "exception cause must be None or derive from BaseException".into()),
+            "__context__" if !exc => return err(TYPEERR, "exception context must be None or derive from BaseException".into()),
+            "__traceback__" if v != NONE && tname(v) != "traceback" => return err(TYPEERR, "__traceback__ must be a traceback or None".into()),
+            _ => {}
+        }
+    }
     if v.null() { if i.d.del(name)?.is_none() { return err(ATTRERR, format!("'{}' object has no attribute '{}'{}", tname(o), name.s(), if i.cls == cls(OBJECT) { " and no __dict__ for setting new attributes" } else { "" })) } Ok(()) }
     else {
-        if i.cls == cls(OBJECT) { return err(ATTRERR, format!("'object' object has no attribute '{}' and no __dict__ for setting new attributes", name.s())) }
+        if [OBJECT, ALIAS, UNION].iter().any(|t| i.cls == cls(*t)) { return err(ATTRERR, format!("'{}' object has no attribute '{}' and no __dict__ for setting new attributes", tname(o), name.s())) }
         if i.d.len == 0 || i.d.get(name)?.is_none() { if let Some(sl) = lookups(i.cls, "\0slots").filter(|s| *s != NONE) { if !contains(sl, name)? { return err(ATTRERR, format!("'{}' object has no attribute '{}' and no __dict__ for setting new attributes", tname(o), name.s())) } } }
         i.d.set(name, v)
     }

@@ -1,10 +1,12 @@
 //! Impy object runtime. Compiled scripts call the `rt_*` exports below.
 #![allow(clippy::missing_safety_doc, clippy::not_unsafe_ptr_arg_deref)]
-mod builtins; mod call; mod classes; mod dd; mod dict; mod host; mod more; mod ops; mod strfmt; mod value;
+mod builtins; mod call; mod classes; mod dd; mod dict; mod host; mod more; mod ops; mod pool; mod strfmt; mod value;
 use call::*; use classes::*; use dict::Dict; use ops::*; use value::*;
 use std::{collections::HashMap, hash::{BuildHasherDefault, Hasher}};
 
+#[global_allocator] static POOL: pool::Pool = pool::Pool;
 pub struct Rt {
+    pub ver: u32,
     pub heap: Vec<*mut Obj>, pub nalloc: usize, pub threshold: usize, pub nogc: u32, pub roots: Vec<V>,
     pub exc: V, pub handled: V, pub stopval: V, pub sent: V, pub ystate: i32, pub yfdone: i32,
     pub stack: Vec<V>, pub sp: usize, pub depth: usize, pub reclimit: usize, pub budget: i64,
@@ -55,7 +57,7 @@ fn collect() {
 fn text(p: *const u8, n: u32) -> &'static str { unsafe { core::str::from_utf8_unchecked(core::slice::from_raw_parts(p, n as usize)) } }
 
 #[no_mangle] pub extern "C" fn rt_init(sbase: u32, slen: u32) {
-    unsafe { RT = Some(Rt { heap: vec![], nalloc: 0, threshold: 100_000, nogc: 0, roots: vec![], exc: NULL, handled: NULL, stopval: NONE, sent: NULL, ystate: -1, yfdone: 0,
+    unsafe { RT = Some(Rt { ver: 1, heap: vec![], nalloc: 0, threshold: 100_000, nogc: 0, roots: vec![], exc: NULL, handled: NULL, stopval: NONE, sent: NULL, ystate: -1, yfdone: 0,
         stack: vec![NULL; 1 << 19], sp: 0, depth: 0, reclimit: 1000, budget: i64::MAX, classes: vec![], codes: vec![], modules: Dict::new(), builtins: Dict::new(), argv: NONE, sbase, slen, mcache: vec![(NULL, NULL, NULL); 2048], reprs: vec![], interned: HashMap::default(), names: vec![(0, 0, NULL); 512] }) }
     init_types();
     let r = rt();
@@ -65,7 +67,7 @@ fn text(p: *const u8, n: u32) -> &'static str { unsafe { core::str::from_utf8_un
     let mut d = Dict::new();
     for (n, f) in builtins::RT { d.sets(n, V::new(K::Native(Native::new(n, *f, false, false)))) }
     for (n, id) in [("function", FUNCTION), ("method", METHOD), ("builtin", BUILTINFN), ("module", MODULE), ("generator", GENERATOR), ("coroutine", COROUTINE), ("async_generator", ASYNCGEN), ("NoneType", NONETYPE), ("ellipsis", ELLIPSIST), ("notimpl", NOTIMPLT), ("cell", CELL), ("GenericAlias", ALIAS), ("Union", UNION), ("dict_keys", DKEYS), ("dict_values", DVALUES), ("dict_items", DITEMS), ("iterator", ITERATOR)] { d.sets(n, cls(id)) }
-    let m = |n: &str, d: Dict| V::new(K::Module(Module { name: intern(n), file: NONE, slots: Dict::new(), base: 0, d, state: 2, code: 0 }));
+    let m = |n: &str, d: Dict| V::new(K::Module(Box::new(Module { name: intern(n), file: NONE, slots: Dict::new(), base: 0, d, state: 2, code: 0 })));
     r.modules.sets("_rt", m("_rt", d)); let b = r.builtins.clone(); r.modules.sets("builtins", m("builtins", b));
 }
 #[no_mangle] pub extern "C" fn rt_str(p: *const u8, n: u32, intr: u32) -> u64 { let s = text(p, n); if intr != 0 { intern(s) } else { V::str(s) }.0 }
@@ -80,7 +82,7 @@ fn text(p: *const u8, n: u32) -> &'static str { unsafe { core::str::from_utf8_un
 }
 #[no_mangle] pub extern "C" fn rt_module(name: u64, file: u64, code: u32, base: u32, names: u64) -> u64 {
     let mut s = Dict::new(); for (i, n) in V(names).seq().unwrap().iter().enumerate() { let _ = s.set(*n, V::int32(i as i32)); }
-    let m = V::new(K::Module(Module { name: V(name), file: V(file), slots: s, base, d: Dict::new(), state: 0, code })); let _ = rt().modules.set(V(name), m); m.0
+    let m = V::new(K::Module(Box::new(Module { name: V(name), file: V(file), slots: s, base, d: Dict::new(), state: 0, code }))); let _ = rt().modules.set(V(name), m); m.0
 }
 #[no_mangle] pub extern "C" fn rt_main(argv: u64, name: u64) {
     rt().argv = V(argv);
@@ -154,8 +156,19 @@ static mut SRC: Option<HashMap<String, Option<String>>> = None;
 }
 #[no_mangle] pub extern "C" fn rt_unary(op: u32, a: u64) -> u64 { o(unary(op, V(a))) }
 #[no_mangle] pub extern "C" fn rt_truth(a: u64) -> i32 { t(truth(V(a))) }
-#[no_mangle] pub extern "C" fn rt_getattr(a: u64, n: u64) -> u64 { o(getattr(V(a), V(n))) }
-#[no_mangle] pub extern "C" fn rt_setattr(a: u64, n: u64, v: u64) -> u64 { u(setattr(V(a), V(n), V(v))) }
+#[no_mangle] pub extern "C" fn rt_getattr(a: u64, n: u64) -> u64 {
+    let (v, n) = (V(a), V(n));
+    if let Some(K::Inst(i)) = v.k() { if !info(i.cls).getattr && lookup(i.cls, n).is_none() { if let Some(r) = i.d.quick(n) { return r.0 } } }
+    o(getattr(v, n))
+}
+#[no_mangle] pub extern "C" fn rt_setattr(a: u64, n: u64, v: u64) -> u64 {
+    let (a, n, v) = (V(a), V(n), V(v));
+    if let Some(K::Inst(i)) = a.k() { let f = info(i.cls); if !f.setattr && !v.null() && lookup(i.cls, n).is_none() {
+        if let Some(s) = i.d.quick_mut(n) { *s = v; return NONE.0 }
+        if !n.s().starts_with("__") && (f.slots.null() || f.slots.seq().unwrap().contains(&n)) { return u(i.d.set(n, v)) }
+    } }
+    u(setattr(a, n, v))
+}
 #[no_mangle] pub extern "C" fn rt_getitem(a: u64, i: u64) -> u64 {
     let (a, i) = (V(a), V(i));
     if i.is_i() { if let Some(K::List(l)) = a.k() { let k = i.i(); let k = if k < 0 { k + l.len() as i32 } else { k }; if let Some(v) = l.get(k as usize) { return v.0 } } }
@@ -173,6 +186,7 @@ static mut SRC: Option<HashMap<String, Option<String>>> = None;
 /// Method call without materialising the bound method; args[0] is self.
 #[no_mangle] pub extern "C" fn rt_callm(name: u64, a: *mut V, n: u32, kw: u64) -> u64 {
     let s = unsafe { *a }; let name = V(name);
+    if let Some(K::Inst(i)) = s.k() { if kw == 0 && !info(i.cls).getattr { if let Some(f) = lookup(i.cls, name) { if let Some(K::Func(fu)) = f.k() { if i.d.len == 0 || matches!(i.d.get(name), Ok(None)) { return o(call_func(f, fu, sl(a, n), &Kw::NONE)) } } } } }
     let c = match s.k() { Some(K::Inst(i)) => if lookups(i.cls, "__getattribute__").is_some_and(|f| !matches!(f.k(), Some(K::Native(_)))) || matches!(i.d.get(name), Ok(Some(_))) { NULL } else { i.cls }, Some(K::Class(_) | K::Module(_) | K::Super(..) | K::Func(_) | K::Bound(..)) => NULL, _ => type_of(s) };
     if !c.null() { if let Some(f) = lookup(c, name) { if let Some(K::Func(_) | K::Native(_)) = f.k() { return rt_call(f.0, a, n, kw) } } }
     match getattr(s, name) { Ok(f) => { unsafe { *a = f } rt_call(f.0, unsafe { a.add(1) }, n - 1, kw) } Err(_) => 0 }
@@ -217,7 +231,7 @@ static mut SRC: Option<HashMap<String, Option<String>>> = None;
     }
     NONE.0
 }
-#[no_mangle] pub extern "C" fn rt_func(code: u32, def: u64, kwd: u64, clo: u64, module: u64, ann: u64) -> u64 { let c = rt().codes[code as usize]; V::new(K::Func(Func { code: c, defaults: V(def), kwdefaults: V(kwd), closure: V(clo), module: V(module), d: Dict::new(), annotate: V(ann), name: c.name, qualname: c.qualname })).0 }
+#[no_mangle] pub extern "C" fn rt_func(code: u32, def: u64, kwd: u64, clo: u64, module: u64, ann: u64) -> u64 { let c = rt().codes[code as usize]; V::new(K::Func(Box::new(Func { code: c, defaults: V(def), kwdefaults: V(kwd), closure: V(clo), module: V(module), d: Dict::new(), annotate: V(ann), name: c.name, qualname: c.qualname }))).0 }
 /// Copy a function's closure cells into its frame.
 #[no_mangle] pub extern "C" fn rt_closure(f: u64, dst: *mut V) { let c = func(V(f)).closure.seq().unwrap(); unsafe { core::ptr::copy_nonoverlapping(c.as_ptr(), dst, c.len()) } }
 #[no_mangle] pub extern "C" fn rt_cell(v: u64) -> u64 { V::new(K::Cell(V(v))).0 }

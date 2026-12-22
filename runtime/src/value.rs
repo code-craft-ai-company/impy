@@ -38,7 +38,11 @@ impl<'a> Kw<'a> {
     pub const NONE: Kw<'static> = Kw { names: &[], vals: &[] };
     pub fn get(&self, n: &str) -> Option<V> { self.names.iter().position(|k| k.s() == n).map(|i| self.vals[i]) }
 }
-pub struct Class { pub name: V, pub qualname: V, pub bases: Vec<V>, pub mro: Vec<V>, pub d: Dict, pub kind: u32, pub meta: V, pub builtin: bool }
+pub struct Class { pub name: V, pub qualname: V, pub bases: Vec<V>, pub mro: Vec<V>, pub d: Dict, pub kind: u32, pub meta: V, pub builtin: bool, pub ver: u32, pub info: Info, pub room: u32 }
+/// What the fast paths want to know about a class; recomputed when any class has changed (see `ops::info`).
+#[derive(Clone, Copy)]
+pub struct Info { pub getattr: bool, pub setattr: bool, pub simple: bool, pub init: V, pub slots: V }
+impl Info { pub const NONE: Info = Info { getattr: false, setattr: false, simple: false, init: NULL, slots: NULL }; }
 /// An instance namespace. `obj.__dict__` moves it into a dict object that both sides then share.
 pub struct NS { own: Dict, ext: V }
 impl From<Dict> for NS { fn from(own: Dict) -> NS { NS { own, ext: NULL } } }
@@ -57,8 +61,8 @@ pub enum It {
 }
 pub enum K {
     Str(Str), Bytes(Vec<u8>, bool), Big(BigInt), Complex(f64, f64), List(Vec<V>), Tuple(Box<[V]>),
-    Dict(Dict, bool), Set(Dict, bool), View(V, u8), Func(Func), Native(Native), Bound(V, V), Class(Class), Inst(Inst),
-    Gen(Gen), Cell(V), Iter(It), Range(i64, i64, i64), Slice(V, V, V), Module(Module), Property(V, V, V, V),
+    Dict(Dict, bool), Set(Dict, bool), View(V, u8), Func(Box<Func>), Native(Native), Bound(V, V), Class(Box<Class>), Inst(Inst),
+    Gen(Gen), Cell(V), Iter(It), Range(i64, i64, i64), Slice(V, V, V), Module(Box<Module>), Property(V, V, V, V),
     StaticM(V), ClassM(V), Super(V, V, V), AgVal(V), Lazy(V, V),
 }
 pub struct Obj { pub mark: bool, pub k: K }
@@ -98,7 +102,7 @@ impl V {
     /// String contents; empty for non-strings (use as_str to test).
     pub fn s(self) -> &'static str { self.as_str().unwrap_or("") }
     #[inline] pub fn as_str(self) -> Option<&'static str> { match self.k() { Some(K::Str(s)) => Some(&s.s), _ => None } }
-    pub fn as_class(self) -> Option<&'static mut Class> { match self.k() { Some(K::Class(c)) => Some(c), _ => None } }
+    pub fn as_class(self) -> Option<&'static mut Class> { match self.k() { Some(K::Class(c)) => Some(&mut **c), _ => None } }
     pub fn as_inst(self) -> Option<&'static mut Inst> { match self.k() { Some(K::Inst(c)) => Some(c), _ => None } }
     pub fn as_list(self) -> Option<&'static mut Vec<V>> { match self.k() { Some(K::List(c)) => Some(c), _ => None } }
     pub fn as_dict(self) -> Option<&'static mut Dict> { match self.k() { Some(K::Dict(c, _)) => Some(c), _ => None } }

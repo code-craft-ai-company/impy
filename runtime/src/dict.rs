@@ -8,8 +8,12 @@ pub struct Ent { pub h: u32, pub k: V, pub v: V }
 pub struct Dict { pub e: Vec<Ent>, ix: Vec<u32>, pub len: usize }
 const EMPTY: u32 = u32::MAX;
 
+/// Strings keep their hash, and most keys are strings.
+#[inline(always)] fn key_hash(k: V) -> R<u32> { if let Some(crate::value::K::Str(s)) = k.k() { if s.hash != 0 { return Ok(s.hash) } } Ok(hash(k)? as u32) }
+
 impl Dict {
     pub const fn new() -> Dict { Dict { e: Vec::new(), ix: Vec::new(), len: 0 } }
+    #[inline(always)] pub fn with_room(n: u32) -> Dict { Dict { e: if n == 0 { Vec::new() } else { Vec::with_capacity(n as usize) }, ix: Vec::new(), len: 0 } }
     #[inline] fn same(a: V, h: u32, e: &Ent) -> R<bool> {
         if e.k == a { return Ok(true) }
         if e.h != h || e.k.null() { return Ok(false) }
@@ -44,9 +48,12 @@ impl Dict {
         while self.ix[p] != EMPTY { p = (p + 1) & m }
         self.ix[p] = i as u32;
     }
-    pub fn get(&self, k: V) -> R<Option<V>> { if self.len == 0 && k.as_str().is_some() { return Ok(None) } Ok(self.find(k, hash(k)? as u32)?.map(|i| self.e[i].v)) }
+    /// The entry under this very (interned) key object, in a namespace small enough to have no index.
+    #[inline(always)] pub fn quick_mut(&mut self, k: V) -> Option<&mut V> { if !self.ix.is_empty() { return None } self.e.iter_mut().find(|e| e.k == k).map(|e| &mut e.v) }
+    #[inline(always)] pub fn quick(&self, k: V) -> Option<V> { if !self.ix.is_empty() { return None } self.e.iter().find(|e| e.k == k).map(|e| e.v) }
+    pub fn get(&self, k: V) -> R<Option<V>> { if self.len == 0 && k.as_str().is_some() { return Ok(None) } Ok(self.find(k, key_hash(k)?)?.map(|i| self.e[i].v)) }
     pub fn set(&mut self, k: V, v: V) -> R<()> {
-        let h = hash(k)? as u32;
+        let h = key_hash(k)?;
         if let Some(i) = self.find(k, h)? { self.e[i].v = v; return Ok(()) }
         if self.ix.is_empty() { if self.e.len() >= 8 { self.rebuild() } } else if (self.e.len() + 1) * 3 > self.ix.len() * 2 { self.rebuild() }
         self.e.push(Ent { h, k, v });
@@ -55,7 +62,7 @@ impl Dict {
         Ok(())
     }
     pub fn del(&mut self, k: V) -> R<Option<V>> {
-        match self.find(k, hash(k)? as u32)? { None => Ok(None), Some(i) => Ok(Some(self.del_at(i))) }
+        match self.find(k, key_hash(k)?)? { None => Ok(None), Some(i) => Ok(Some(self.del_at(i))) }
     }
     pub fn del_at(&mut self, i: usize) -> V {
         let v = self.e[i].v;

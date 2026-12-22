@@ -18,7 +18,8 @@ fn push_frame(n: usize) -> R<*mut V> {
     if r.depth >= r.reclimit || r.sp + n > r.stack.len() { return err(RECERR, "maximum recursion depth exceeded".into()) }
     r.depth += 1;
     let p = unsafe { r.stack.as_mut_ptr().add(r.sp) };
-    unsafe { core::ptr::write_bytes(p, 0, n) };
+    // volatile, or LLVM makes it a memory.fill, which leaves compiled code and costs more than the call itself
+    if n <= 32 { for i in 0..n { unsafe { p.add(i).write_volatile(NULL) } } } else { unsafe { core::ptr::write_bytes(p, 0, n) } }
     r.sp += n;
     Ok(p)
 }
@@ -43,6 +44,17 @@ pub fn call(f: V, a: &[V], kw: &Kw) -> R {
             else { let mut b = Vec::with_capacity(a.len() + 1); b.push(*s); b.extend_from_slice(a); call(*g, &b, kw) }
         }
         Some(K::Class(c)) => {
+            let inf = info(f);
+            if inf.simple && inf.init.null() && a.is_empty() && kw.names.is_empty() { return Ok(V::new(K::Inst(Inst { cls: f, d: Dict::new().into(), payload: NULL }))) }
+            if inf.simple && !inf.init.null() {
+                let ob = V::new(K::Inst(Inst { cls: f, d: Dict::with_room(c.room).into(), payload: NULL }));
+                let r = rt(); r.roots.push(ob);
+                let res = call_with_self(inf.init, ob, a, kw);
+                rt().roots.pop();
+                let v = res?;
+                let n = ob.as_inst().unwrap().d.len as u32; if n > c.room && n <= 8 { c.room = n } // the next one gets its table at full size
+                return if v == NONE { Ok(ob) } else { err(TYPEERR, format!("__init__() should return None, not '{}'", tname(v))) }
+            }
             if c.meta != cls(TYPE) { if let Some(m) = lookups(c.meta, "__call__") { if !matches!(m.k(), Some(K::Native(_))) { let mut b = vec![f]; b.extend_from_slice(a); return call(m, &b, kw) } } }
             instantiate(f, a, kw)
         }
@@ -57,7 +69,21 @@ pub fn call(f: V, a: &[V], kw: &Kw) -> R {
         _ => err(TYPEERR, format!("'{}' object is not callable", tname(f))),
     }
 }
-fn call_func(f: V, fu: &Func, a: &[V], kw: &Kw) -> R {
+/// Call a Python function with one more argument in front, straight into its frame where that is all it takes.
+fn call_with_self(f: V, s: V, a: &[V], kw: &Kw) -> R {
+    if let Some(K::Func(fu)) = f.k() {
+        let c = fu.code;
+        if c.flags & 15 == 0 && c.nkw == 0 && kw.names.is_empty() && a.len() + 1 == c.npos as usize {
+            let n = c.nslots as usize; let p = push_frame(n)?;
+            unsafe { *p = s; for (i, v) in a.iter().enumerate() { p.add(i + 1).write_volatile(*v) } }
+            let r = run_code(c, p, f, 0);
+            pop_frame(n);
+            return r;
+        }
+    }
+    let mut b = Vec::with_capacity(a.len() + 1); b.push(s); b.extend_from_slice(a); call(f, &b, kw)
+}
+pub fn call_func(f: V, fu: &Func, a: &[V], kw: &Kw) -> R {
     let c = fu.code;
     let n = c.nslots as usize;
     if c.flags & 12 != 0 {
@@ -67,7 +93,7 @@ fn call_func(f: V, fu: &Func, a: &[V], kw: &Kw) -> R {
     }
     let p = push_frame(n)?;
     let r = if c.flags & 3 == 0 && kw.names.is_empty() && a.len() == c.npos as usize && c.nkw == 0 {
-        unsafe { core::ptr::copy_nonoverlapping(a.as_ptr(), p, a.len()) };
+        for (i, v) in a.iter().enumerate() { unsafe { p.add(i).write_volatile(*v) } }
         Ok(())
     } else { bind_args(fu, c, a, kw, p) };
     let r = match r { Ok(()) => run_code(c, p, f, 0), Err(e) => Err(e) };
@@ -306,7 +332,7 @@ pub fn new_type(meta: V, name: V, bases: &[V], ns: &Dict, kw: &Kw) -> R {
     } else if bs.iter().any(|b| lookups(*b, "\0slots").is_some()) { d.sets("\0slots", NONE) }
     let ab = abstract_names(&bs, &d)?;
     if !ab.is_empty() { d.sets("__abstractmethods__", V::tuple(ab)) } else if bs.iter().any(|b| lookups(*b, "__abstractmethods__").is_some()) { d.sets("__abstractmethods__", V::tuple(vec![])) }
-    let c = V::new(K::Class(Class { name, qualname: qn, bases: bs.clone(), mro: vec![], d, kind, meta, builtin: false }));
+    let c = V::new(K::Class(Box::new(Class { name, qualname: qn, bases: bs.clone(), mro: vec![], d, kind, meta, builtin: false, ver: 0, info: Info::NONE, room: 0 })));
     mro.insert(0, c);
     c.as_class().unwrap().mro = mro;
     if let Some(x) = cell { if let Some(K::Cell(x)) = x.k() { *x = c } }
@@ -354,7 +380,7 @@ pub fn import(name: V) -> R {
         if let Some((p, _)) = name.s().rsplit_once('.') { import(intern(p))?; }
         mo.state = 1;
         let code = r.codes[mo.code as usize];
-        let f = V::new(K::Func(Func { code, defaults: NULL, kwdefaults: NULL, closure: NULL, module: m, d: Dict::new(), annotate: NULL, name: code.name, qualname: code.name }));
+        let f = V::new(K::Func(Box::new(Func { code, defaults: NULL, kwdefaults: NULL, closure: NULL, module: m, d: Dict::new(), annotate: NULL, name: code.name, qualname: code.name })));
         rt().roots.push(f);
         let res = call(f, &[], &Kw::NONE);
         rt().roots.pop();

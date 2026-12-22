@@ -35,7 +35,7 @@ pub fn init_types() {
     for (i, (n, b)) in TYPES.iter().enumerate() {
         let name = intern(n);
         let kind = if i as u32 >= BASEEXC { BASEEXC } else { i as u32 };
-        let c = V::new(K::Class(Class { name, qualname: name, bases: vec![], mro: vec![], d: Dict::new(), kind, meta: NULL, builtin: true }));
+        let c = V::new(K::Class(Box::new(Class { name, qualname: name, bases: vec![], mro: vec![], d: Dict::new(), kind, meta: NULL, builtin: true, ver: 0, info: Info::NONE, room: 0 })));
         r.classes.push(c);
         let cl = c.as_class().unwrap();
         cl.mro.push(c);
@@ -152,7 +152,7 @@ pub fn construct(kind: u32, a: &[V], kw: &Kw) -> R {
         }
         NONETYPE => NONE,
         METHOD => { nargs("method", a, 2, 2)?; V::new(K::Bound(a[0], a[1])) }
-        MODULE => V::new(K::Module(Module { name: a[0], file: NONE, slots: Dict::new(), base: 0, d: Dict::new(), state: 2, code: 0 })),
+        MODULE => V::new(K::Module(Box::new(Module { name: a[0], file: NONE, slots: Dict::new(), base: 0, d: Dict::new(), state: 2, code: 0 }))),
         _ => return err(TYPEERR, format!("cannot create '{}' instances", name)),
     })
 }
