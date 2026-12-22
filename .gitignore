@@ -3,3 +3,4 @@ __pycache__/
 *.wasm
 /doom/build/
 /loup/runtime/build/
+/build/

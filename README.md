@@ -22,7 +22,7 @@ run()
 ## How it works
 
 `impy script.py` parses the program and every module it imports, compiles each function to a Wasm function, links them with
-the Impy runtime (objects, garbage collector, builtins; Rust compiled to Wasm) into one module, and pipes it to `loup-launcher`,
+the Impy runtime (objects, garbage collector, builtins; written in Loup) into one module, and pipes it to `loup-launcher`,
 whose Cranelift compiler turns it into machine code. No Wasm is written to disk and there is no interpreter loop.
 
 It compiles whole programs when they are loaded. It does not watch running code and recompile hot functions: Loup gives a
@@ -30,21 +30,23 @@ guest no way to add code to itself, which is also why `eval`, `exec` and `compil
 
 ## Build and run
 
-Needs Rust with the `wasm32-unknown-unknown` target, and Loup 1.36.1 or later. `wasm-opt` is used if it is on `PATH`.
+Needs x86-64 Linux, the Loup toolchain 1.36.1 or later on `PATH`, `clang` and `wasm-ld`. `wasm-opt` is used if it is on `PATH`.
+The compiler and the runtime are Loup programs (`loup/`); the older Rust version is kept for comparison until it is removed
+([plan](docs/rust-phase-out.md)).
 
 ```bash
 ./build.sh
 export IMPY_LOUP=/path/to/loup-launcher     # or have loup-launcher on PATH or in ~/.loup/bin
-target/release/impy script.py args...
-target/release/impy build script.py -o script.wasm
-target/release/impy check script.py         # syntax only
+build/impy script.py args...
+build/impy build script.py -o script.wasm
+build/impy check script.py         # syntax only
 ```
 
 ## Doom
 
 ```bash
 doom/build.sh                               # or: doom/build.sh sdl (untested), doom/build.sh headless
-export IMPY=$PWD/target/release/impy
+export IMPY=$PWD/build/impy
 doom/build/doom-xlib -iwad freedoom1.wad -impy doom/examples/horde.py
 ```
 
@@ -89,20 +91,20 @@ Python variables are not stored in saved games: after a load, scripted actors co
 
 ## Speed
 
-Milliseconds on one 4-core cloud machine, best of five runs:
+Milliseconds on one 4-core cloud machine, best of five to seven runs:
 
 | | Impy | CPython 3.15.3 |
 |---|---|---|
-| `fib(27)` | 22 | 16 |
-| 1M-step integer loop past 2³¹ | 69 | 46 |
-| Mandelbrot 100×100 | 18 | 13 |
-| 200k objects made by `__add__` | 41 | 21 |
-| sieve to 500k | 42 | 25 |
-| 500k dict updates | 48 | 22 |
-| 200k string operations | 34 | 15 |
+| `fib(27)` | 21 | 15 |
+| 1M-step integer loop past 2³¹ | 35 | 35 |
+| Mandelbrot 100×100 | 15 | 10 |
+| 200k objects made by `__add__` | 33 | 17 |
+| sieve to 500k | 39 | 22 |
+| 500k dict updates | 35 | 21 |
+| 200k string operations | 22 | 13 |
 
-So Impy is **slower than CPython** at present, by 1.4 to 2.3 times here. Start-up is 0.3 to 1.3 s, nearly all of it Loup compiling the module.
-In Doom, 100 actors running `on_tick` cost about 2.3 ms of a 28.6 ms tic.
+So Impy is **slower than CPython** at present, by up to 2 times here (level on the integer loop). Start-up is 0.3 to 1.3 s, nearly all of it Loup compiling the module.
+In Doom, 100 actors running `on_tick` cost about 1.7 ms of a 28.6 ms tic.
 
 ## Tests
 

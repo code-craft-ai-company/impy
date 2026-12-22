@@ -1,17 +1,8 @@
 #!/usr/bin/env bash
-# Builds target/release/impy. If wasm-opt (binaryen) is on PATH or in $WASM_OPT, the embedded
-# runtime is optimised with it, which makes programs start faster; without it everything still works.
+# Builds build/impy: the runtime and the compiler, both written in Loup, in one program.
+# Needs the Loup toolchain on PATH, clang and wasm-ld. wasm-opt (binaryen), on PATH or in $WASM_OPT, makes programs start faster.
 set -euo pipefail
 cd "$(dirname "$0")"
-(cd runtime && cargo build --release)
-rt="$PWD/runtime/target/wasm32-unknown-unknown/release/impy_rt.wasm"
-opt="${WASM_OPT:-$(command -v wasm-opt || true)}"
-if [ -n "$opt" ]; then
-  # not --all-features: it switches on import encodings the linker does not read
-  "$opt" -Os --enable-bulk-memory --enable-bulk-memory-opt --enable-sign-ext --enable-mutable-globals \
-    --enable-nontrapping-float-to-int --enable-reference-types --enable-call-indirect-overlong --enable-multivalue \
-    "$rt" -o "${rt%.wasm}.opt.wasm"
-  rt="${rt%.wasm}.opt.wasm"
-fi
-IMPY_RT="$rt" cargo build --release
-echo "built $PWD/target/release/impy"
+mkdir -p build
+loup/runtime/build.sh "$PWD/build/rt.wasm"
+loup/compiler/build.sh "$PWD/build/rt.wasm" "$PWD/build/impy"

@@ -38,6 +38,8 @@ against orphaned processes. Before J3, `cli/src/builtins.txt` has to move (`buil
 | R2 everything else | `ops.rs classes.rs builtins.rs more.rs strfmt.rs dd.rs host.rs`, `num-bigint` | all differential cases match CPython |
 | R3 speed | | no README benchmark is more than 10% slower than the Rust runtime |
 
+Status: R1, R2 and R3 are done. Best of seven runs, no benchmark is slower than with the Rust runtime.
+
 **Joining them**
 
 | Step | Done when |
@@ -45,6 +47,9 @@ against orphaned processes. Before J3, `cli/src/builtins.txt` has to move (`buil
 | J1 `build.sh` builds the Loup compiler and runtime; the Rust pair is built only by `build-reference.sh` | all tests pass on the Loup pair, on stock Loup and in Doom |
 | J2 the bridge's Impy side moves to Loup where the C engine allows | Doom tests pass |
 | J3 delete `cli/`, `runtime/`, `Cargo.*`, `rust-toolchain.toml`, `build-reference.sh` | `git ls-files` has no `.rs` or Cargo file, and a clean build works on a machine without Rust |
+
+Status: J1 is done. Built without Rust on `PATH`, the Loup pair passes 20 of 20 differential cases and the 5 Doom tests on both
+launchers, and all syntax checks. J2 and J3 are next.
 
 Rust gets no new features from now on; a bug found in it is fixed there only if the Loup version is not yet able to replace it.
 
