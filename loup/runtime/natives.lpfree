@@ -1,0 +1,6163 @@
+@mode(freestanding)
+# The methods of the builtin types, the builtin functions, and the module `_rt` that lib/*.py builds on.
+#
+# Each gets `a`, the address of its arguments (for a method `a[0]` is the object), `n`, how many are positional,
+# and `kw`, the names of the keyword arguments whose values follow, or 0. Too few or too many positional
+# arguments have been refused before.
+
+from mem import (bits, g_box, si, ui, unbits, zerow);
+from hooks import (h_format_exc);
+from names import (C_0, C_CARET, C_DOT, C_GT, C_LT, C_MINUS, C_PLUS, C_p, C_x, S__0typelike, S___abs__, S___abstractmethods__, S___aiter__, S___anext__, S___call__, S___ceil__, S___dict__, S___dir__, S___divmod__, S___float__, S___floor__, S___index__, S___init__, S___new__, S___notes__, S___pow__, S___rdivmod__, S___round__, S___stdout__, S___trunc__, S__empty, S_args, S_base, S_byteorder, S_bytes_per_sep, S_capitalize, S_center, S_code, S_count, S_default, S_delete, S_end, S_endswith, S_errno, S_exceptions, S_exp, S_expandtabs, S_file, S_filename, S_find, S_flush, S_index, S_isalnum, S_isalpha, S_isascii, S_isdigit, S_islower, S_isspace, S_istitle, S_isupper, S_keepends, S_key, S_length, S_ljust, S_lower, S_lstrip, S_message, S_mod, S_name, S_name_from, S_ndigits, S_number, S_obj, S_partition, S_path, S_removeprefix, S_removesuffix, S_replace, S_reverse, S_rfind, S_rindex, S_rjust, S_rpartition, S_rsplit, S_rstrip, S_send, S_sep, S_signed, S_split, S_start, S_startswith, S_stdout, S_strerror, S_strip, S_swapcase, S_sys, S_title, S_upper, S_value, S_write, S_zfill);
+from value import (FALSE, I_ASTEP, I_CALL, I_CORO, K_BOUND, K_BYTES, K_CLASS, K_COMPLEX, K_FUNC, K_INST, K_LIST, K_MODULE, K_NATIVE, K_PROPERTY, K_SET, K_STATICM, NOLIMIT, NONE, NOTIMPL, TAG, TRUE, T_ALIAS, T_ASYNCGEN, T_ATTRERR, T_BASEEXC, T_BASEEXCGROUP, T_BUILTINFN, T_BYTEARRAY, T_BYTES, T_CLASSMETHOD, T_COMPLEX, T_COROUTINE, T_COROWRAP, T_DICT, T_DITEMS, T_DKEYS, T_ENUMT, T_EOFERR, T_EXCGROUP, T_FILTERT, T_FLOAT, T_FNFERR, T_FROZENDICT, T_FROZENSET, T_FUNCTION, T_GENERATOR, T_GENEXIT, T_IMPORTERR, T_INDEXERR, T_INT, T_ISDIRERR, T_ITERATOR, T_KEYERR, T_LIST, T_MAPT, T_METHOD, T_NAMEERR, T_NOTIMPLERR, T_OBJECT, T_OSERR, T_OVERFLOW, T_PERMERR, T_PROPERTY, T_RANGE, T_REVT, T_SET, T_SLICE, T_STATICMETHOD, T_STOPITER, T_STR, T_SYSEXIT, T_TUPLE, T_TYPE, T_TYPEERR, T_VALUEERR, T_ZERODIV, T_ZIPT, a32, ascii_str, builder, built, by_free, by_n, by_p, by_remove, by_room, by_splice, bytes_of, cell2, cell4, char_at, cls, drop_builder, ends, flags, flt, g_argv, g_exc, g_handled, g_nogc, g_sp, g_stopval, int_of, intern, intern_lit, is_ascii, is_f, is_i, is_lit, is_seq, is_str, kind, known, list_add, list_clear, list_insert, list_of, list_remove, list_take, lit, push, put, putb, puti, putl, puts, putx, reverse, schars, seq_at, seq_n, seq_p, sn, sp, str_char, str_of, tuple1, tuple2, tuple3, tuple_of, vb, vbytes, vcomplex, vf, viter, vlist, vtuple, vview, w1, w2, w3, w4);
+from dict import (MISSING, d_del, d_del_at, d_free, d_get, d_key, d_keys, d_n, d_name, d_put, d_set, d_take, dict_copy, set_copy, vdict);
+from types import (c_builtin, c_kind, c_meta, c_mro, classes_changed, code_flags, err, err2, exc_is, f_code, g_builtins, g_modules, i_cls, i_d, i_payload, is_class, is_exc, is_inst, is_sub, key_err, lookup, m_state, make_exc, type_of, un, vnative);
+from big import (as_i64, as_int, bobj, digit_val, g_i, g_ln, g_lp, g_quot, g_rem, int_abs, int_add, int_bits, int_cmp, int_digits, int_divmod, int_float, int_gcd, int_mod, int_modpow, int_mul, int_neg, int_negate, int_odd, int_popcount, int_pow, int_ratio, int_shl, int_shr, int_sqrt, int_sub, load, norm, put_mag, vint, vu64);
+from unicode import (TO_FOLD, TO_LOWER, TO_UPPER, U_ALPHA, U_DECIMAL, U_DIGIT, U_LOWER, U_NUMERIC, U_SPACE, U_UPPER, str_case, str_title);
+from num import (copysign, dec_float, digits, fabs, facos, facosh, fasin, fasinh, fatan, fatan2, fatanh, fcbrt, fceil, fcos, fcosh, fexp, fexpm1, ffloor, fhypot, finite, float_text, flog, flog10, flog1p, flog2, fmod, fnear, fneg, fpow, fsin, fsinh, fsqrt, ftan, ftanh, ftrunc, g_dexp, g_f, g_from, g_len, is_inf, is_nan, is_whole, pow2, read_float, spells, trim);
+from host import (clock, emit, env_var, eprint, file_exists, flush, g_fault, g_out, lossy, read_file, read_line, read_packed, remove_file, sleep_ns, write_file);
+from gc import (count_objects, g_threshold, subclasses);
+from ops import (args_room, as_float, bind, binop, call_method, callv, cmp, contains, cv0, cv1, cv2, dcall0, dcall1, dcall2, delitem, dict_set, eqi, exc_str, find, g_from_ix, g_returned, g_step, g_to_ix, getattr, getattr_opt, getitem, group_str, has, has_dunders, hash, index, inst_getattr, iter, len, make_alias, make_union, mod_get, next, no_attr, num_float, object_setattr, or_else, put_exc_repr, put_object_repr, put_repr, repr, set_add, set_op, setattr, setitem, slice_ix, to_list, to_seq, to_str, to_tuple, truth, type_setattr, unary, unhashable_as);
+from text import (argk, argor, ascii, byte_of, bytes_down, bytes_like, bytes_up, bytes_via, decode, encode, format, format_builtin, has_affix, kwget, sarg, str_affix, str_all, str_capitalize, str_count, str_expandtabs, str_find, str_format, str_format_map, str_index, str_iscase, str_isident, str_isprintable, str_istitle, str_join, str_just, str_maketrans, str_partition, str_replace, str_split, str_splitlines, str_strip, str_swapcase, str_translate, str_zfill);
+from call import (awaitable, call, g_budget, g_reclimit, gen_close, gen_send, has_native, import_module, object_new, send_any, throw_into);
+from construct import (construct, dict_update, dir, eg_split, isinstance, issubclass, parse_int, reversed, sort_list, text_of, to_bytes, to_float, to_int, to_set, type_call);
+
+pub const FN: uint64 = 1000;
+pub const RT: uint64 = 1001;
+pub var g_rtmod: uint64 = 0; # dict of the functions of `_rt`
+
+@overflowWrapping
+pub func def_native(t: uint64, name: string, lo: uint64, hi: uint64, id: uint64): void {
+    let s = intern_lit(name);
+    if (t >= FN) {
+        d_put((if (t == FN) {
+            g_builtins
+        } else {
+            g_rtmod
+        }) + 8, s, vnative(id, s, lo, hi, 0));
+        return;
+    }
+    let f = vnative(id, s, lo + 1, if (hi == 255) {
+        (255 as uint64)
+    } else {
+        hi + 1
+    }, if (t == T_OBJECT or t == T_TYPE or t == T_BASEEXC) {
+        (2 as uint64)
+    } else {
+        (3 as uint64)
+    });
+    bufSetU32(f, 6, t); # what `self` has to be
+    d_put(cls(t) + 8, s, f);
+}
+
+# ---------------------------------------------------------------- object, type
+@overflowWrapping
+pub func n_object_init_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_object_new_(a: uint64, n: uint64, kw: uint64): uint64 {
+    let c = bufGetU64(a, 0);
+    if (not is_class(c)) {
+        return err(T_TYPEERR, "object.__new__(X): X is not a type object");
+    }
+    if (c_builtin(c) and c_kind(c) != T_BASEEXC) {
+        return construct(c_kind(c), a + 8, n - 1, kw);
+    }
+    return object_new(c, a + 8, n - 1, kw);
+}
+
+@overflowWrapping
+pub func n_object_repr_(a: uint64, n: uint64, kw: uint64): uint64 {
+    let v = bufGetU64(a, 0);
+    let o = builder();
+    if (is_inst(v) and is_exc(v)) {
+        let t65 = put_exc_repr(o, v);
+        if (t65 == 0) {
+            return 0;
+        }
+    } else if (is_inst(v) and i_payload(v) == 0) {
+        put_object_repr(o, v, true);
+    } else {
+        let t66 = put_repr(o, un(v));
+        if (t66 == 0) {
+            return 0;
+        }
+    }
+    return built(o);
+}
+
+@overflowWrapping
+pub func n_object_str_(a: uint64, n: uint64, kw: uint64): uint64 {
+    let v = bufGetU64(a, 0);
+    if (is_inst(v)) {
+        if (is_exc(v)) {
+            return exc_str(v);
+        }
+        if (i_payload(v) != 0) {
+            return to_str(i_payload(v));
+        }
+    }
+    return repr(v);
+}
+
+@overflowWrapping
+pub func n_object_eq_(a: uint64, n: uint64, kw: uint64): uint64 {
+    let v = bufGetU64(a, 0);
+    if (un(v) != v or not is_inst(v)) {
+        let r = cmp(0, un(v), un(bufGetU64(a, 1)));
+        return if (r == FALSE and type_of(un(v)) != type_of(un(bufGetU64(a, 1)))) {
+            NOTIMPL
+        } else {
+            r
+        };
+    }
+    return if (v == bufGetU64(a, 1)) {
+        TRUE
+    } else {
+        NOTIMPL
+    };
+}
+
+@overflowWrapping
+pub func n_object_ne_(a: uint64, n: uint64, kw: uint64): uint64 {
+    let v = bufGetU64(a, 0);
+    if (un(v) != v or not is_inst(v)) {
+        let r = cmp(1, un(v), un(bufGetU64(a, 1)));
+        return if (r == TRUE and type_of(un(v)) != type_of(un(bufGetU64(a, 1)))) {
+            NOTIMPL
+        } else {
+            r
+        };
+    }
+    return if (v == bufGetU64(a, 1)) {
+        FALSE
+    } else {
+        NOTIMPL
+    };
+}
+
+@overflowWrapping
+pub func order(op: uint64, a: uint64): uint64 {
+    let v = bufGetU64(a, 0);
+    if (un(v) == v and is_inst(v)) {
+        return NOTIMPL;
+    }
+    return soft(cmp(op, un(v), un(bufGetU64(a, 1))));
+}
+
+# An operator that does not support its operands says NotImplemented.
+@overflowWrapping
+pub func soft(r: uint64): uint64 {
+    if (r == 0 and exc_is(T_TYPEERR)) {
+        g_exc = 0;
+        return NOTIMPL;
+    }
+    return r;
+}
+
+@overflowWrapping
+pub func n_object_lt_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return order(2, a);
+}
+
+@overflowWrapping
+pub func n_object_le_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return order(3, a);
+}
+
+@overflowWrapping
+pub func n_object_gt_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return order(4, a);
+}
+
+@overflowWrapping
+pub func n_object_ge_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return order(5, a);
+}
+
+@overflowWrapping
+pub func n_object_hash_(a: uint64, n: uint64, kw: uint64): uint64 {
+    let v = bufGetU64(a, 0);
+    if (is_inst(v) and un(v) == v) {
+        return vint(v >> 4);
+    }
+    let h = hash(un(v));
+    if (g_exc != 0) {
+        return 0;
+    }
+    return vint(h);
+}
+
+@overflowWrapping
+pub func n_object_setattr_(a: uint64, n: uint64, kw: uint64): uint64 {
+    let s = sarg(bufGetU64(a, 1), "attribute name");
+    if (s == 0) {
+        return 0;
+    }
+    let t67 = object_setattr(bufGetU64(a, 0), intern(s), bufGetU64(a, 2));
+    if (t67 > 1) {
+        return 0;
+    }
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_object_delattr_(a: uint64, n: uint64, kw: uint64): uint64 {
+    let s = sarg(bufGetU64(a, 1), "attribute name");
+    if (s == 0) {
+        return 0;
+    }
+    let t68 = object_setattr(bufGetU64(a, 0), intern(s), 0);
+    if (t68 > 1) {
+        return 0;
+    }
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_object_getattribute_(a: uint64, n: uint64, kw: uint64): uint64 {
+    let s0 = sarg(bufGetU64(a, 1), "attribute name");
+    if (s0 == 0) {
+        return 0;
+    }
+    let v = bufGetU64(a, 0);
+    let s = known(s0);
+    let r = if (is_inst(v)) {
+        inst_getattr(v, s)
+    } else {
+        getattr_opt(v, s)
+    };
+    return if (r == 1) {
+        (0 as uint64)
+    } else if (r == 0) {
+        no_attr(v, s)
+    } else {
+        r
+    };
+}
+
+@overflowWrapping
+pub func n_object_init_subclass_(a: uint64, n: uint64, kw: uint64): uint64 {
+    if (kw == 0 or seq_n(kw) == 0) {
+        return NONE;
+    }
+    return err(T_TYPEERR, "%n.__init_subclass__() takes no keyword arguments", bufGetU64(a, 0));
+}
+
+@overflowWrapping
+pub func n_object_format_(a: uint64, n: uint64, kw: uint64): uint64 {
+    let s = sarg(bufGetU64(a, 1), "__format__() argument");
+    if (s == 0) {
+        return 0;
+    }
+    return format_builtin(un(bufGetU64(a, 0)), s);
+}
+
+@overflowWrapping
+pub func n_object_dir_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return dir(bufGetU64(a, 0));
+}
+
+@overflowWrapping
+pub func n_object_reduce_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return tuple2(type_of(bufGetU64(a, 0)), vtuple(0));
+}
+
+@overflowWrapping
+pub func n_object_sizeof_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return TAG | 16;
+}
+
+# These move to the types that support them (`share_methods`).
+@overflowWrapping
+pub func count_minus_one(m: uint64): uint64 {
+    return if (m == 0) {
+        (0 as uint64)
+    } else {
+        TAG | (m - 1)
+    };
+}
+
+@overflowWrapping
+pub func n_object_len_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return count_minus_one(len(un(bufGetU64(a, 0))));
+}
+
+@overflowWrapping
+pub func n_object_iter_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return iter(un(bufGetU64(a, 0)));
+}
+
+@overflowWrapping
+pub func n_object_getitem_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return getitem(un(bufGetU64(a, 0)), bufGetU64(a, 1));
+}
+
+@overflowWrapping
+pub func n_object_setitem_(a: uint64, n: uint64, kw: uint64): uint64 {
+    let t69 = setitem(un(bufGetU64(a, 0)), bufGetU64(a, 1), bufGetU64(a, 2));
+    if (t69 > 1) {
+        return 0;
+    }
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_object_delitem_(a: uint64, n: uint64, kw: uint64): uint64 {
+    let t70 = delitem(un(bufGetU64(a, 0)), bufGetU64(a, 1));
+    if (t70 > 1) {
+        return 0;
+    }
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_object_contains_(a: uint64, n: uint64, kw: uint64): uint64 {
+    let r = contains(un(bufGetU64(a, 0)), bufGetU64(a, 1));
+    if (r > 1) {
+        return 0;
+    }
+    return vb(r == 1);
+}
+
+@overflowWrapping
+pub func n_type_mro(a: uint64, n: uint64, kw: uint64): uint64 {
+    let m = c_mro(bufGetU64(a, 0));
+    return list_of(seq_p(m), seq_n(m));
+}
+
+@overflowWrapping
+pub func n_type_setattr_(a: uint64, n: uint64, kw: uint64): uint64 {
+    let s = sarg(bufGetU64(a, 1), "attribute name");
+    if (s == 0) {
+        return 0;
+    }
+    let t71 = type_setattr(bufGetU64(a, 0), intern(s), bufGetU64(a, 2));
+    if (t71 > 1) {
+        return 0;
+    }
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_type_delattr_(a: uint64, n: uint64, kw: uint64): uint64 {
+    let s = sarg(bufGetU64(a, 1), "attribute name");
+    if (s == 0) {
+        return 0;
+    }
+    let t72 = type_setattr(bufGetU64(a, 0), intern(s), 0);
+    if (t72 > 1) {
+        return 0;
+    }
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_type_new_(a: uint64, n: uint64, kw: uint64): uint64 {
+    if (n == 2) {
+        return type_of(bufGetU64(a, 1));
+    }
+    if (n != 4) {
+        return err(T_TYPEERR, "type.__new__() takes exactly 3 arguments (%d given)", n - 1);
+    }
+    return type_call(bufGetU64(a, 0), a + 8, a + 32, kw);
+}
+
+@overflowWrapping
+pub func n_type_init_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_type_call_(a: uint64, n: uint64, kw: uint64): uint64 {
+    let c = bufGetU64(a, 0);
+    let m = c_meta(c);
+    bufSetU64(c, 6, cls(T_TYPE));
+    let r = call(c, a + 8, n - 1, kw);
+    bufSetU64(c, 6, m);
+    return r;
+}
+
+@overflowWrapping
+pub func n_type_subclasses_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return subclasses(bufGetU64(a, 0));
+}
+
+@overflowWrapping
+pub func n_type_instancecheck_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return vb(is_sub(type_of(bufGetU64(a, 1)), bufGetU64(a, 0)));
+}
+
+@overflowWrapping
+pub func n_type_subclasscheck_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return vb(is_sub(bufGetU64(a, 1), bufGetU64(a, 0)));
+}
+
+# ---------------------------------------------------------------- exceptions
+@overflowWrapping
+pub func exc_opt(d: uint64, name: uint64, v: uint64): void {
+    d_put(d, name, v);
+}
+
+@overflowWrapping
+pub func n_baseexc_init_(a: uint64, n: uint64, kw: uint64): uint64 {
+    let e = bufGetU64(a, 0);
+    let m = n - 1;
+    if (not is_inst(e)) {
+        return NONE;
+    }
+    let c = i_cls(e);
+    let d = i_d(e);
+    let first = argor(a, n, 1, NONE);
+    d_put(d, S_args, tuple_of(a + 8, m));
+    if (kw != 0) {
+        for (var i: uint64 = 0; i < seq_n(kw); i = i + 1) {
+            let k = seq_at(kw, i);
+            if ((k == S_name or k == S_obj or k == S_path or k == S_name_from) and (is_sub(c, cls(T_ATTRERR)) or is_sub(c, cls(T_NAMEERR)) or is_sub(c, cls(T_IMPORTERR)))) {
+                d_put(d, k, bufGetU64(a, n + i));
+            } else if (has_native(c, S___init__) and has_native(c, S___new__)) {
+                return err(T_TYPEERR, "%n() takes no keyword arguments", c);
+            }
+        }
+    }
+    if (is_sub(c, cls(T_STOPITER))) {
+        d_put(d, S_value, first);
+    }
+    if (is_sub(c, cls(T_SYSEXIT))) {
+        d_put(d, S_code, if (m > 1) {
+            tuple_of(a + 8, m)
+        } else {
+            first
+        });
+    }
+    if (is_sub(c, cls(T_OSERR))) {
+        let two = m > 1;
+        d_put(d, S_errno, if (two) {
+            first
+        } else {
+            NONE
+        });
+        d_put(d, S_strerror, if (two) {
+            bufGetU64(a, 2)
+        } else {
+            NONE
+        });
+        d_put(d, S_filename, if (two) {
+            argor(a, n, 3, NONE)
+        } else {
+            NONE
+        });
+        if (m > 2) {
+            d_put(d, S_args, tuple_of(a + 8, 2));
+        }
+    }
+    if (is_sub(c, cls(T_BASEEXCGROUP))) {
+        if (m != 2) {
+            return err(T_TYPEERR, "BaseExceptionGroup.__new__() takes exactly 2 arguments (%d given)", m);
+        }
+        if (not is_str(un(first))) {
+            return err(T_TYPEERR, "argument 1 must be str, not %t", first);
+        }
+        if (not is_seq(bufGetU64(a, 2))) {
+            return err(T_TYPEERR, "second argument (exceptions) must be a sequence");
+        }
+        let l = to_tuple(bufGetU64(a, 2));
+        if (l == 0) {
+            return 0;
+        }
+        if (seq_n(l) == 0) {
+            return err(T_VALUEERR, "second argument (exceptions) must be a non-empty sequence");
+        }
+        for (var i: uint64 = 0; i < seq_n(l); i = i + 1) {
+            if (not is_exc(seq_at(l, i))) {
+                return err(T_VALUEERR, "Item %d of second argument (exceptions) is not an exception", i);
+            }
+        }
+        d_put(d, S_message, first);
+        d_put(d, S_exceptions, l);
+    }
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_baseexc_with_traceback(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bufGetU64(a, 0);
+}
+
+@overflowWrapping
+pub func n_baseexc_add_note(a: uint64, n: uint64, kw: uint64): uint64 {
+    let t73 = sarg(bufGetU64(a, 1), "note");
+    if (t73 == 0) {
+        return 0;
+    }
+    let d = i_d(bufGetU64(a, 0));
+    let l = d_name(d, S___notes__);
+    if (kind(l) == K_LIST) {
+        push(l, bufGetU64(a, 1));
+    } else {
+        let m = vlist(1);
+        push(m, bufGetU64(a, 1));
+        d_put(d, S___notes__, m);
+    }
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_baseexcgroup_str_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return group_str(i_d(bufGetU64(a, 0)));
+}
+
+@overflowWrapping
+pub func n_baseexcgroup_derive(a: uint64, n: uint64, kw: uint64): uint64 {
+    return cv2(cls(T_EXCGROUP), d_name(i_d(bufGetU64(a, 0)), S_message), bufGetU64(a, 1));
+}
+
+@overflowWrapping
+pub func n_baseexcgroup_split(a: uint64, n: uint64, kw: uint64): uint64 {
+    return eg_split(bufGetU64(a, 0), bufGetU64(a, 1));
+}
+
+@overflowWrapping
+pub func n_baseexcgroup_subgroup(a: uint64, n: uint64, kw: uint64): uint64 {
+    let t = eg_split(bufGetU64(a, 0), bufGetU64(a, 1));
+    if (t == 0) {
+        return 0;
+    }
+    return seq_at(t, 0);
+}
+
+# ---------------------------------------------------------------- list, tuple
+@overflowWrapping
+pub func n_list_append(a: uint64, n: uint64, kw: uint64): uint64 {
+    push(bufGetU64(a, 0), bufGetU64(a, 1));
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_list_extend(a: uint64, n: uint64, kw: uint64): uint64 {
+    let l = bufGetU64(a, 0);
+    let v = bufGetU64(a, 1);
+    if (is_seq(v) and v != l) {
+        list_add(l, seq_p(v), seq_n(v));
+        return NONE;
+    }
+    let t = to_list(v);
+    if (t == 0) {
+        return 0;
+    }
+    list_add(l, seq_p(t), seq_n(t));
+    return NONE;
+}
+
+# A position to insert at, for length m.
+@overflowWrapping
+pub func clamp_ix(v: uint64, m: uint64): uint64 {
+    let i = si(index(v));
+    return ui(if (i < 0) {
+        if (i + si(m) < 0) {
+            0
+        } else {
+            i + si(m)
+        }
+    } else if (i > si(m)) {
+        si(m)
+    } else {
+        i
+    });
+}
+
+@overflowWrapping
+pub func n_list_insert(a: uint64, n: uint64, kw: uint64): uint64 {
+    let l = bufGetU64(a, 0);
+    let i = clamp_ix(bufGetU64(a, 1), seq_n(l));
+    if (g_exc != 0) {
+        return 0;
+    }
+    list_insert(l, i, bufGetU64(a, 2));
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_list_pop(a: uint64, n: uint64, kw: uint64): uint64 {
+    let l = bufGetU64(a, 0);
+    let m = seq_n(l);
+    if (m == 0) {
+        return err(T_INDEXERR, "pop from empty list");
+    }
+    if (n == 1) {
+        bufSetU32(l, 1, m - 1);
+        return bufGetU64(bufGetU32(l, 2), m - 1);
+    }
+    let i0 = index(bufGetU64(a, 1));
+    if (g_exc != 0) {
+        return 0;
+    }
+    let i = if (si(i0) < 0) {
+        i0 + m
+    } else {
+        i0
+    };
+    if (i >= seq_n(l)) {
+        return err(T_INDEXERR, "pop index out of range");
+    }
+    let v = seq_at(l, i);
+    list_remove(l, i);
+    return v;
+}
+
+@overflowWrapping
+pub func n_list_remove(a: uint64, n: uint64, kw: uint64): uint64 {
+    let l = bufGetU64(a, 0);
+    for (var i: uint64 = 0; i < seq_n(l); i = i + 1) {
+        let e = eqi(seq_at(l, i), bufGetU64(a, 1));
+        if (e > 1) {
+            return 0;
+        }
+        if (e == 1) {
+            if (i < seq_n(l)) {
+                list_remove(l, i);
+            }
+            return NONE;
+        }
+    }
+    return err(T_VALUEERR, "list.remove(x): x not in list");
+}
+
+@overflowWrapping
+pub func n_list_clear(a: uint64, n: uint64, kw: uint64): uint64 {
+    list_clear(bufGetU64(a, 0));
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_list_copy(a: uint64, n: uint64, kw: uint64): uint64 {
+    let l = bufGetU64(a, 0);
+    return list_of(seq_p(l), seq_n(l));
+}
+
+@overflowWrapping
+pub func n_list_reverse(a: uint64, n: uint64, kw: uint64): uint64 {
+    let l = bufGetU64(a, 0);
+    reverse(seq_p(l), seq_n(l));
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_list_index(a: uint64, n: uint64, kw: uint64): uint64 {
+    let l = bufGetU64(a, 0);
+    let m = seq_n(l);
+    var i: uint64 = 0;
+    var hi = NOLIMIT;
+    if (n > 2) {
+        let x = clamp_ix(bufGetU64(a, 2), m);
+        if (g_exc != 0) {
+            return 0;
+        }
+        i = x;
+    }
+    if (n > 3) {
+        let y = clamp_ix(bufGetU64(a, 3), m);
+        if (g_exc != 0) {
+            return 0;
+        }
+        hi = y;
+    }
+    while (i < seq_n(l) and i < hi) {
+        let e = eqi(seq_at(l, i), bufGetU64(a, 1));
+        if (e > 1) {
+            return 0;
+        }
+        if (e == 1) {
+            return TAG | i;
+        }
+        i = i + 1;
+    }
+    return if (kind(l) == K_LIST) {
+        err(T_VALUEERR, "list.index(x): x not in list")
+    } else {
+        err(T_VALUEERR, "tuple.index(x): x not in tuple")
+    };
+}
+
+@overflowWrapping
+pub func n_list_count(a: uint64, n: uint64, kw: uint64): uint64 {
+    let l = bufGetU64(a, 0);
+    var c: uint64 = 0;
+    for (var i: uint64 = 0; i < seq_n(l); i = i + 1) {
+        let e = eqi(seq_at(l, i), bufGetU64(a, 1));
+        if (e > 1) {
+            return 0;
+        }
+        c = c + e;
+    }
+    return TAG | c;
+}
+
+@overflowWrapping
+pub func n_list_sort(a: uint64, n: uint64, kw: uint64): uint64 {
+    let r = kwget(a, n, kw, S_reverse);
+    var rev: uint64 = 0;
+    let l = bufGetU64(a, 0);
+    if (r != 0) {
+        let t = truth(r);
+        if (t > 1) {
+            return 0;
+        }
+        rev = t;
+    }
+    let c = list_of(seq_p(l), seq_n(l));
+    if (not sort_list(c, or_else(kwget(a, n, kw, S_key), NONE), rev == 1)) {
+        return 0;
+    }
+    list_take(l, c);
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_list_init_(a: uint64, n: uint64, kw: uint64): uint64 {
+    if (n > 1) {
+        let c = to_list(bufGetU64(a, 1));
+        if (c == 0) {
+            return 0;
+        }
+        list_take(bufGetU64(a, 0), c);
+    }
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_list_reversed_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return reversed(bufGetU64(a, 0));
+}
+
+# ---------------------------------------------------------------- dict
+@overflowWrapping
+pub func n_dict_get(a: uint64, n: uint64, kw: uint64): uint64 {
+    let r = d_get(bufGetU64(a, 0) + 8, bufGetU64(a, 1));
+    if (r == 1) {
+        unhashable_as(bufGetU64(a, 1), "a dict key");
+        return 0;
+    }
+    return if (r != 0) {
+        r
+    } else {
+        argor(a, n, 2, NONE)
+    };
+}
+
+@overflowWrapping
+pub func n_dict_keys(a: uint64, n: uint64, kw: uint64): uint64 {
+    return vview(bufGetU64(a, 0), 0);
+}
+
+@overflowWrapping
+pub func n_dict_values(a: uint64, n: uint64, kw: uint64): uint64 {
+    return vview(bufGetU64(a, 0), 1);
+}
+
+@overflowWrapping
+pub func n_dict_items(a: uint64, n: uint64, kw: uint64): uint64 {
+    return vview(bufGetU64(a, 0), 2);
+}
+
+@overflowWrapping
+pub func n_dict_pop(a: uint64, n: uint64, kw: uint64): uint64 {
+    let r = d_del(bufGetU64(a, 0) + 8, bufGetU64(a, 1));
+    if (r == 1) {
+        unhashable_as(bufGetU64(a, 1), "a dict key");
+        return 0;
+    }
+    if (r != 0) {
+        return r;
+    }
+    return if (n > 2) {
+        bufGetU64(a, 2)
+    } else {
+        key_err(bufGetU64(a, 1))
+    };
+}
+
+@overflowWrapping
+pub func n_dict_popitem(a: uint64, n: uint64, kw: uint64): uint64 {
+    let d = bufGetU64(a, 0) + 8;
+    var i = d_n(d);
+    while (i > 0) {
+        i = i - 1;
+        let k = d_key(d, i);
+        if (k != 0) {
+            let v = d_del_at(d, i);
+            return tuple2(k, v);
+        }
+    }
+    return err(T_KEYERR, "popitem(): dictionary is empty");
+}
+
+@overflowWrapping
+pub func n_dict_setdefault(a: uint64, n: uint64, kw: uint64): uint64 {
+    let d = bufGetU64(a, 0) + 8;
+    let r = d_get(d, bufGetU64(a, 1));
+    if (r > 1) {
+        return r;
+    }
+    let v = argor(a, n, 2, NONE);
+    if (r == 0) {
+        let s = d_set(d, bufGetU64(a, 1), v);
+        if (s == 1) {
+            return v;
+        }
+    }
+    unhashable_as(bufGetU64(a, 1), "a dict key");
+    return 0;
+}
+
+@overflowWrapping
+pub func n_dict_update(a: uint64, n: uint64, kw: uint64): uint64 {
+    let t74 = dict_update(bufGetU64(a, 0) + 8, a + 8, n - 1, kw);
+    if (t74 > 1) {
+        return 0;
+    }
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_dict_clear(a: uint64, n: uint64, kw: uint64): uint64 {
+    d_free(bufGetU64(a, 0) + 8);
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_dict_copy(a: uint64, n: uint64, kw: uint64): uint64 {
+    return dict_copy(bufGetU64(a, 0), 0);
+}
+
+@overflowWrapping
+pub func n_frozendict_copy(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bufGetU64(a, 0);
+}
+
+@overflowWrapping
+pub func from_keys(a: uint64, n: uint64, frozen: uint64): uint64 {
+    let d = vdict(frozen);
+    let v = argor(a, n, 2, NONE);
+    let l = to_seq(bufGetU64(a, 1));
+    if (l == 0) {
+        return 0;
+    }
+    for (var i: uint64 = 0; i < seq_n(l); i = i + 1) {
+        let t75 = dict_set(d, seq_at(l, i), v);
+        if (t75 > 1) {
+            return 0;
+        }
+    }
+    return d;
+}
+
+@overflowWrapping
+pub func n_dict_fromkeys(a: uint64, n: uint64, kw: uint64): uint64 {
+    let c = bufGetU64(a, 0);
+    if (not is_class(c) or c == cls(T_DICT)) {
+        return from_keys(a, n, 0);
+    }
+    let d = cv0(c);
+    if (d == 0) {
+        return 0;
+    }
+    let l = to_seq(bufGetU64(a, 1));
+    if (l == 0) {
+        return 0;
+    }
+    for (var i: uint64 = 0; i < seq_n(l); i = i + 1) {
+        let t76 = setitem(d, seq_at(l, i), argor(a, n, 2, NONE));
+        if (t76 > 1) {
+            return 0;
+        }
+    }
+    return d;
+}
+
+@overflowWrapping
+pub func n_frozendict_fromkeys(a: uint64, n: uint64, kw: uint64): uint64 {
+    return from_keys(a, n, 1);
+}
+
+# ---------------------------------------------------------------- set
+@overflowWrapping
+pub func n_set_add(a: uint64, n: uint64, kw: uint64): uint64 {
+    let t77 = set_add(bufGetU64(a, 0), bufGetU64(a, 1));
+    if (t77 > 1) {
+        return 0;
+    }
+    return NONE;
+}
+
+@overflowWrapping
+pub func set_del(a: uint64): uint64 {
+    let x = bufGetU64(a, 1);
+    let r = d_del(bufGetU64(a, 0) + 8, if (kind(x) == K_SET and flags(x) == 0) {
+        set_copy(x, 1)
+    } else {
+        x
+    });
+    if (r == 1) {
+        unhashable_as(x, "a set element");
+    }
+    return r;
+}
+
+@overflowWrapping
+pub func n_set_discard(a: uint64, n: uint64, kw: uint64): uint64 {
+    let t78 = set_del(a);
+    if (t78 == 1) {
+        return 0;
+    }
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_set_remove(a: uint64, n: uint64, kw: uint64): uint64 {
+    let r = set_del(a);
+    if (r == 1) {
+        return 0;
+    }
+    return if (r == 0) {
+        key_err(bufGetU64(a, 1))
+    } else {
+        NONE
+    };
+}
+
+@overflowWrapping
+pub func n_set_pop(a: uint64, n: uint64, kw: uint64): uint64 {
+    let d = bufGetU64(a, 0) + 8;
+    for (var i: uint64 = 0; i < d_n(d); i = i + 1) {
+        let k = d_key(d, i);
+        if (k != 0) {
+            let v = d_del_at(d, i);
+            return k;
+        }
+    }
+    return err(T_KEYERR, "pop from an empty set");
+}
+
+@overflowWrapping
+pub func n_set_clear(a: uint64, n: uint64, kw: uint64): uint64 {
+    d_free(bufGetU64(a, 0) + 8);
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_set_copy(a: uint64, n: uint64, kw: uint64): uint64 {
+    return set_copy(bufGetU64(a, 0), 0);
+}
+
+@overflowWrapping
+pub func n_frozenset_copy(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bufGetU64(a, 0);
+}
+
+@overflowWrapping
+pub func set_fill(s: uint64, x: uint64): uint64 {
+    let l = to_seq(x);
+    if (l == 0) {
+        return 0;
+    }
+    for (var i: uint64 = 0; i < seq_n(l); i = i + 1) {
+        let t79 = set_add(s, seq_at(l, i));
+        if (t79 > 1) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+@overflowWrapping
+pub func n_set_init_(a: uint64, n: uint64, kw: uint64): uint64 {
+    if (n > 1) {
+        d_free(bufGetU64(a, 0) + 8);
+        let t80 = set_fill(bufGetU64(a, 0), bufGetU64(a, 1));
+        if (t80 == 0) {
+            return 0;
+        }
+    }
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_set_update(a: uint64, n: uint64, kw: uint64): uint64 {
+    for (var i: uint64 = 1; i < n; i = i + 1) {
+        let t81 = set_fill(bufGetU64(a, 0), bufGetU64(a, i));
+        if (t81 == 0) {
+            return 0;
+        }
+    }
+    return NONE;
+}
+
+@overflowWrapping
+pub func as_set(v: uint64): uint64 {
+    let u = un(v);
+    return if (kind(u) == K_SET) {
+        u
+    } else {
+        to_set(v, 0)
+    };
+}
+
+@overflowWrapping
+pub func set_ops(op: uint64, a: uint64, n: uint64): uint64 {
+    var r = bufGetU64(a, 0);
+    if (n == 1) {
+        return set_copy(r, flags(r));
+    }
+    for (var i: uint64 = 1; i < n; i = i + 1) {
+        let x = as_set(bufGetU64(a, i));
+        if (x == 0) {
+            return 0;
+        }
+        let y = set_op(op, r, x, false);
+        if (y == 0) {
+            return 0;
+        }
+        r = y;
+    }
+    return r;
+}
+
+@overflowWrapping
+pub func set_change(op: uint64, a: uint64, n: uint64): uint64 {
+    let r = set_ops(op, a, n);
+    if (r == 0) {
+        return 0;
+    }
+    d_take(bufGetU64(a, 0) + 8, r + 8);
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_set_intersection_update(a: uint64, n: uint64, kw: uint64): uint64 {
+    return set_change(11, a, n);
+}
+
+@overflowWrapping
+pub func n_set_difference_update(a: uint64, n: uint64, kw: uint64): uint64 {
+    return set_change(1, a, n);
+}
+
+@overflowWrapping
+pub func n_set_symmetric_difference_update(a: uint64, n: uint64, kw: uint64): uint64 {
+    return set_change(10, a, n);
+}
+
+@overflowWrapping
+pub func n_set_union(a: uint64, n: uint64, kw: uint64): uint64 {
+    return set_ops(9, a, n);
+}
+
+@overflowWrapping
+pub func n_set_intersection(a: uint64, n: uint64, kw: uint64): uint64 {
+    return set_ops(11, a, n);
+}
+
+@overflowWrapping
+pub func n_set_difference(a: uint64, n: uint64, kw: uint64): uint64 {
+    return set_ops(1, a, n);
+}
+
+@overflowWrapping
+pub func n_set_symmetric_difference(a: uint64, n: uint64, kw: uint64): uint64 {
+    return set_ops(10, a, n);
+}
+
+@overflowWrapping
+pub func n_set_issubset(a: uint64, n: uint64, kw: uint64): uint64 {
+    let x = as_set(bufGetU64(a, 1));
+    if (x == 0) {
+        return 0;
+    }
+    return cmp(3, bufGetU64(a, 0), x);
+}
+
+@overflowWrapping
+pub func n_set_issuperset(a: uint64, n: uint64, kw: uint64): uint64 {
+    let x = as_set(bufGetU64(a, 1));
+    if (x == 0) {
+        return 0;
+    }
+    return cmp(5, bufGetU64(a, 0), x);
+}
+
+@overflowWrapping
+pub func n_set_isdisjoint(a: uint64, n: uint64, kw: uint64): uint64 {
+    let l = to_seq(bufGetU64(a, 1));
+    if (l == 0) {
+        return 0;
+    }
+    for (var i: uint64 = 0; i < seq_n(l); i = i + 1) {
+        let r = contains(bufGetU64(a, 0), seq_at(l, i));
+        if (r > 1) {
+            return 0;
+        }
+        if (r == 1) {
+            return FALSE;
+        }
+    }
+    return TRUE;
+}
+
+# ---------------------------------------------------------------- operators as methods
+@overflowWrapping
+pub func arith(op: uint64, rev: bool, a: uint64, n: uint64): uint64 {
+    let x = un(bufGetU64(a, 0));
+    let y = un(bufGetU64(a, 1));
+    if (op == 6 and n == 3 and bufGetU64(a, 2) != NONE) {
+        return pow_mod(x, y, bufGetU64(a, 2));
+    }
+    if (is_inst(x) or is_inst(y)) {
+        return NOTIMPL;
+    }
+    if (is_f(y) and not is_f(x) and as_int(x) != 0) {
+        return NOTIMPL;
+    }
+    return soft(if (rev) {
+        binop(op, y, x)
+    } else {
+        binop(op, x, y)
+    });
+}
+
+@overflowWrapping
+pub func n_int_add_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return arith(0, false, a, n);
+}
+
+@overflowWrapping
+pub func n_int_radd_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return arith(0, true, a, n);
+}
+
+@overflowWrapping
+pub func n_int_sub_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return arith(1, false, a, n);
+}
+
+@overflowWrapping
+pub func n_int_rsub_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return arith(1, true, a, n);
+}
+
+@overflowWrapping
+pub func n_int_mul_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return arith(2, false, a, n);
+}
+
+@overflowWrapping
+pub func n_int_rmul_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return arith(2, true, a, n);
+}
+
+@overflowWrapping
+pub func n_int_truediv_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return arith(4, false, a, n);
+}
+
+@overflowWrapping
+pub func n_int_rtruediv_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return arith(4, true, a, n);
+}
+
+@overflowWrapping
+pub func n_int_mod_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return arith(5, false, a, n);
+}
+
+@overflowWrapping
+pub func n_int_rmod_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return arith(5, true, a, n);
+}
+
+@overflowWrapping
+pub func n_int_pow_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return arith(6, false, a, n);
+}
+
+@overflowWrapping
+pub func n_int_rpow_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return arith(6, true, a, n);
+}
+
+@overflowWrapping
+pub func n_int_lshift_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return arith(7, false, a, n);
+}
+
+@overflowWrapping
+pub func n_int_rlshift_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return arith(7, true, a, n);
+}
+
+@overflowWrapping
+pub func n_int_rshift_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return arith(8, false, a, n);
+}
+
+@overflowWrapping
+pub func n_int_rrshift_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return arith(8, true, a, n);
+}
+
+@overflowWrapping
+pub func n_int_or_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return arith(9, false, a, n);
+}
+
+@overflowWrapping
+pub func n_int_ror_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return arith(9, true, a, n);
+}
+
+@overflowWrapping
+pub func n_int_xor_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return arith(10, false, a, n);
+}
+
+@overflowWrapping
+pub func n_int_rxor_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return arith(10, true, a, n);
+}
+
+@overflowWrapping
+pub func n_int_and_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return arith(11, false, a, n);
+}
+
+@overflowWrapping
+pub func n_int_rand_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return arith(11, true, a, n);
+}
+
+@overflowWrapping
+pub func n_int_floordiv_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return arith(12, false, a, n);
+}
+
+@overflowWrapping
+pub func n_int_rfloordiv_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return arith(12, true, a, n);
+}
+
+@overflowWrapping
+pub func n_list_iadd_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return binop(16, bufGetU64(a, 0), un(bufGetU64(a, 1)));
+}
+
+@overflowWrapping
+pub func n_list_imul_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return binop(18, bufGetU64(a, 0), un(bufGetU64(a, 1)));
+}
+
+@overflowWrapping
+pub func n_set_ior_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return binop(25, bufGetU64(a, 0), un(bufGetU64(a, 1)));
+}
+
+@overflowWrapping
+pub func n_set_iand_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return binop(27, bufGetU64(a, 0), un(bufGetU64(a, 1)));
+}
+
+@overflowWrapping
+pub func n_set_isub_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return binop(17, bufGetU64(a, 0), un(bufGetU64(a, 1)));
+}
+
+@overflowWrapping
+pub func n_set_ixor_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return binop(26, bufGetU64(a, 0), un(bufGetU64(a, 1)));
+}
+
+@overflowWrapping
+pub func n_int_neg_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return unary(0, un(bufGetU64(a, 0)));
+}
+
+@overflowWrapping
+pub func n_int_pos_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return unary(1, un(bufGetU64(a, 0)));
+}
+
+@overflowWrapping
+pub func n_int_invert_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return unary(2, un(bufGetU64(a, 0)));
+}
+
+@overflowWrapping
+pub func n_int_abs_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return py_abs(un(bufGetU64(a, 0)));
+}
+
+@overflowWrapping
+pub func n_int_divmod_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return py_divmod(un(bufGetU64(a, 0)), un(bufGetU64(a, 1)));
+}
+
+@overflowWrapping
+pub func n_int_round_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return py_round(un(bufGetU64(a, 0)), argor(a, n, 1, NONE));
+}
+
+@overflowWrapping
+pub func n_int_trunc_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return to_int(un(bufGetU64(a, 0)));
+}
+
+@overflowWrapping
+pub func n_int_floor_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return to_int(un(bufGetU64(a, 0)));
+}
+
+@overflowWrapping
+pub func n_int_ceil_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return to_int(un(bufGetU64(a, 0)));
+}
+
+@overflowWrapping
+pub func n_int_bool_(a: uint64, n: uint64, kw: uint64): uint64 {
+    let t = truth(un(bufGetU64(a, 0)));
+    if (t > 1) {
+        return 0;
+    }
+    return vb(t == 1);
+}
+
+@overflowWrapping
+pub func n_float_floor_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return to_int(vf(ffloor(flt(bufGetU64(a, 0)))));
+}
+
+@overflowWrapping
+pub func n_float_ceil_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return to_int(vf(fceil(flt(bufGetU64(a, 0)))));
+}
+
+# ---------------------------------------------------------------- int, float, complex, range, slice
+@overflowWrapping
+pub func n_int_bit_length(a: uint64, n: uint64, kw: uint64): uint64 {
+    return TAG | int_bits(as_int(bufGetU64(a, 0)));
+}
+
+@overflowWrapping
+pub func n_int_bit_count(a: uint64, n: uint64, kw: uint64): uint64 {
+    return TAG | int_popcount(as_int(bufGetU64(a, 0)));
+}
+
+@overflowWrapping
+pub func n_int_is_integer(a: uint64, n: uint64, kw: uint64): uint64 {
+    return TRUE;
+}
+
+@overflowWrapping
+pub func n_int_as_integer_ratio(a: uint64, n: uint64, kw: uint64): uint64 {
+    return tuple2(as_int(bufGetU64(a, 0)), TAG | 1);
+}
+
+@overflowWrapping
+pub func n_int_conjugate(a: uint64, n: uint64, kw: uint64): uint64 {
+    return as_int(bufGetU64(a, 0));
+}
+
+@overflowWrapping
+pub func n_int_float_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return to_float(bufGetU64(a, 0));
+}
+
+@overflowWrapping
+pub func is_big_end(v: uint64): uint64 {
+    if (v == 0) {
+        return 1;
+    }
+    let s = sarg(v, "byteorder");
+    if (s == 0) {
+        return 2;
+    }
+    if (is_lit(s, "big")) {
+        return 1;
+    }
+    if (is_lit(s, "little")) {
+        return 0;
+    }
+    return err2(T_VALUEERR, "byteorder must be either 'little' or 'big'");
+}
+
+@overflowWrapping
+pub func n_int_to_bytes(a: uint64, n: uint64, kw: uint64): uint64 {
+    let lv = argk(a, n, kw, 1, S_length);
+    let sv = kwget(a, n, kw, S_signed);
+    var m: uint64 = 1;
+    var sg: uint64 = 0;
+    if (lv != 0) {
+        let x = index(lv);
+        if (g_exc != 0) {
+            return 0;
+        }
+        if (si(x) < 0) {
+            return err(T_VALUEERR, "length argument must be non-negative");
+        }
+        m = x;
+    }
+    let big = is_big_end(argk(a, n, kw, 2, S_byteorder));
+    if (big > 1) {
+        return 0;
+    }
+    if (sv != 0) {
+        let t = truth(sv);
+        if (t > 1) {
+            return 0;
+        }
+        sg = t;
+    }
+    let v = as_int(bufGetU64(a, 0));
+    let neg = int_neg(v);
+    if (neg and sg == 0) {
+        return err(T_OVERFLOW, "can't convert negative int to unsigned");
+    }
+    let x = if (neg) {
+        int_sub(int_negate(v), TAG | 1)
+    } else {
+        v
+    }; # negative: the complement of what is stored
+    if (int_bits(x) + sg > m * 8 and not (x == TAG and not neg)) {
+        return err(T_OVERFLOW, "int too big to convert");
+    }
+    let r = vbytes(m, 0);
+    let p = by_p(r);
+    load(x, 0);
+    for (var i: uint64 = 0; i < m; i = i + 1) {
+        let w = if ((i >> 2) < g_ln[0]) {
+            bufGetU32(g_lp[0], i >> 2)
+        } else {
+            (0 as uint64)
+        };
+        let y = (w >> ((i & 3) * 8)) & 255;
+        bufSetU8(p, if (big == 1) {
+            m - 1 - i
+        } else {
+            i
+        }, if (neg) {
+            y ^ 255
+        } else {
+            y
+        });
+    }
+    bufSetU32(r, 1, m);
+    return r;
+}
+
+@overflowWrapping
+pub func n_int_from_bytes(a: uint64, n: uint64, kw: uint64): uint64 {
+    let b = bytes_like(bufGetU64(a, 1));
+    if (b == 0) {
+        return 0;
+    }
+    let big = is_big_end(argk(a, n, kw, 2, S_byteorder));
+    if (big > 1) {
+        return 0;
+    }
+    let sv = kwget(a, n, kw, S_signed);
+    var sg: uint64 = 0;
+    let m = by_n(b);
+    let p = by_p(b);
+    if (sv != 0) {
+        let t = truth(sv);
+        if (t > 1) {
+            return 0;
+        }
+        sg = t;
+    }
+    let r = bobj((m >> 2) + 1, 0);
+    let q = r + 16;
+    zerow(q, ((m >> 2) + 2) >> 1);
+    for (var i: uint64 = 0; i < m; i = i + 1) {
+        bufSetU8(q, i, bufGetU8(p, if (big == 1) {
+            m - 1 - i
+        } else {
+            i
+        }));
+    }
+    bufSetU32(r, 2, (m + 3) >> 2);
+    let v = norm(r);
+    let c = bufGetU64(a, 0);
+    var x = v;
+    if (sg == 1 and m > 0 and (bufGetU8(p, if (big == 1) {
+        (0 as uint64)
+    } else {
+        m - 1
+    }) & 128) != 0) {
+        x = int_sub(v, int_shl(TAG | 1, m * 8));
+    }
+    return if (is_class(c) and c != cls(T_INT)) {
+        cv1(c, x)
+    } else {
+        x
+    };
+}
+
+@overflowWrapping
+pub func n_float_is_integer(a: uint64, n: uint64, kw: uint64): uint64 {
+    return vb(is_whole(flt(bufGetU64(a, 0))));
+}
+
+@overflowWrapping
+pub func n_float_conjugate(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bufGetU64(a, 0);
+}
+
+@overflowWrapping
+pub func n_float_int_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return to_int(bufGetU64(a, 0));
+}
+
+@overflowWrapping
+pub func n_float_hex(a: uint64, n: uint64, kw: uint64): uint64 {
+    let x = flt(bufGetU64(a, 0));
+    let b = bits(x);
+    let e = (b >> 52) & 2047;
+    let o = builder();
+    if (not finite(x)) {
+        return float_text(x);
+    }
+    if ((b >> 63) == 1) {
+        putb(o, C_MINUS);
+    }
+    if (x == 0.0) {
+        putl(o, "0x0.0p+0");
+        return built(o);
+    }
+    putl(o, if (e > 0) {
+        "0x1."
+    } else {
+        "0x0."
+    });
+    putx(o, b & 0xF_FFFF_FFFF_FFFF, 13);
+    putb(o, C_p);
+    let y = if (e > 0) {
+        e - 1023
+    } else {
+        0 - (1022 as uint64)
+    };
+    if (si(y) >= 0) {
+        putb(o, C_PLUS);
+    }
+    puti(o, y);
+    return built(o);
+}
+
+@overflowWrapping
+pub func n_float_fromhex(a: uint64, n: uint64, kw: uint64): uint64 {
+    let s = sarg(bufGetU64(a, 1), "fromhex() argument");
+    if (s == 0) {
+        return 0;
+    }
+    trim(sp(s), sn(s));
+    var p = g_from;
+    let end = p + g_len;
+    var neg = false;
+    var e: int = 0;
+    var digs: uint64 = 0;
+    var dot = false;
+    let d = builder();
+    let bad = "invalid hexadecimal floating-point string";
+    if (p < end and (bufGetU8(p, 0) == C_MINUS or bufGetU8(p, 0) == C_PLUS)) {
+        neg = bufGetU8(p, 0) == C_MINUS;
+        p = p + 1;
+    }
+    if (spells(p, end - p, "inf") or spells(p, end - p, "infinity") or spells(p, end - p, "nan")) {
+        return if (read_float(sp(s), sn(s))) {
+            vf(g_f)
+        } else {
+            NONE
+        };
+    }
+    if (p + 1 < end and bufGetU8(p, 0) == C_0 and (bufGetU8(p, 1) | 32) == C_x) {
+        p = p + 2;
+    }
+    while (p < end) {
+        let c = bufGetU8(p, 0);
+        if (c == C_DOT and not dot) {
+            dot = true;
+        } else if (digit_val(c) < 16) {
+            putb(d, c);
+            digs = digs + 1;
+            if (dot) {
+                e = e - 4;
+            }
+        } else {
+            break;
+        }
+        p = p + 1;
+    }
+    if (digs == 0) {
+        return err(T_VALUEERR, bad);
+    }
+    if (p < end) {
+        if ((bufGetU8(p, 0) | 32) != C_p) {
+            return err(T_VALUEERR, bad);
+        }
+        let x = parse_int(p + 1, end - p - 1, 10);
+        if (x == 0) {
+            return err(T_VALUEERR, bad);
+        }
+        e = e + (if (as_i64(x) and si(g_i) < 100000 and si(g_i) > 0 - 100000) {
+            si(g_i)
+        } else if (int_neg(x)) {
+            0 - 100000
+        } else {
+            100000
+        });
+    }
+    let m = int_digits(by_p(d), digs, 16, 0);
+    let bits_n = (int_bits(m) as int) + e;
+    if (m == TAG) {
+        return vf(if (neg) {
+            fneg(0.0)
+        } else {
+            0.0
+        });
+    }
+    if (bits_n > 1024) {
+        return err(T_OVERFLOW, "hexadecimal value too large to represent as a float");
+    }
+    let r = if (bits_n < 0 - 1100) {
+        0.0
+    } else if (e >= 0) {
+        int_float(int_shl(m, ui(e)))
+    } else {
+        int_ratio(m, int_shl(TAG | 1, ui(0 - e)))
+    };
+    if (is_inf(r)) {
+        return err(T_OVERFLOW, "hexadecimal value too large to represent as a float");
+    }
+    return vf(if (neg) {
+        fneg(r)
+    } else {
+        r
+    });
+}
+
+@overflowWrapping
+pub func n_float_as_integer_ratio(a: uint64, n: uint64, kw: uint64): uint64 {
+    let x = flt(bufGetU64(a, 0));
+    if (is_nan(x)) {
+        return err(T_VALUEERR, "cannot convert NaN to integer ratio");
+    }
+    if (is_inf(x)) {
+        return err(T_OVERFLOW, "cannot convert Infinity to integer ratio");
+    }
+    let b = bits(x);
+    let be = (b >> 52) & 2047;
+    var m = if (be == 0) {
+        b & 0xF_FFFF_FFFF_FFFF
+    } else {
+        (b & 0xF_FFFF_FFFF_FFFF) | 0x10_0000_0000_0000
+    };
+    var e = si(if (be == 0) {
+        (1 as uint64)
+    } else {
+        be
+    }) - 1075;
+    if (m == 0) {
+        return tuple2(TAG, TAG | 1);
+    }
+    while ((m & 1) == 0) {
+        m = m >> 1;
+        e = e + 1;
+    }
+    let v = vu64(m, b >> 63);
+    return if (e >= 0) {
+        tuple2(int_shl(v, ui(e)), TAG | 1)
+    } else {
+        tuple2(v, int_shl(TAG | 1, ui(0 - e)))
+    };
+}
+
+@overflowWrapping
+pub func n_complex_conjugate(a: uint64, n: uint64, kw: uint64): uint64 {
+    let c = un(bufGetU64(a, 0));
+    return vcomplex(unbits(w1(c)), fneg(unbits(w2(c))));
+}
+
+@overflowWrapping
+pub func n_range_index(a: uint64, n: uint64, kw: uint64): uint64 {
+    let r = contains(bufGetU64(a, 0), bufGetU64(a, 1));
+    if (r > 1) {
+        return 0;
+    }
+    let s = w3(bufGetU64(a, 0));
+    if (r == 0 or not as_i64(bufGetU64(a, 1)) or s == 0) {
+        return err(T_VALUEERR, "%r is not in range", bufGetU64(a, 1));
+    }
+    return vint(ui(si(g_i - w1(bufGetU64(a, 0))) / si(s)));
+}
+
+@overflowWrapping
+pub func n_range_count(a: uint64, n: uint64, kw: uint64): uint64 {
+    let r = contains(bufGetU64(a, 0), bufGetU64(a, 1));
+    if (r > 1) {
+        return 0;
+    }
+    return TAG | r;
+}
+
+@overflowWrapping
+pub func n_slice_indices(a: uint64, n: uint64, kw: uint64): uint64 {
+    let m = index(bufGetU64(a, 1));
+    if (g_exc != 0) {
+        return 0;
+    }
+    if (si(m) < 0) {
+        return err(T_VALUEERR, "length should not be negative");
+    }
+    if (not slice_ix(bufGetU64(a, 0), m)) {
+        return 0;
+    }
+    return tuple3(vint(g_from_ix), vint(g_to_ix), vint(g_step));
+}
+
+# ---------------------------------------------------------------- descriptors, functions
+@overflowWrapping
+pub func n_property_getter(a: uint64, n: uint64, kw: uint64): uint64 {
+    let p = bufGetU64(a, 0);
+    return cell4(K_PROPERTY, bufGetU64(a, 1), w2(p), w3(p), w4(p));
+}
+
+@overflowWrapping
+pub func n_property_setter(a: uint64, n: uint64, kw: uint64): uint64 {
+    let p = bufGetU64(a, 0);
+    return cell4(K_PROPERTY, w1(p), bufGetU64(a, 1), w3(p), w4(p));
+}
+
+@overflowWrapping
+pub func n_property_deleter(a: uint64, n: uint64, kw: uint64): uint64 {
+    let p = bufGetU64(a, 0);
+    return cell4(K_PROPERTY, w1(p), w2(p), bufGetU64(a, 1), w4(p));
+}
+
+@overflowWrapping
+pub func n_property_get_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return if (bufGetU64(a, 1) == NONE) {
+        bufGetU64(a, 0)
+    } else {
+        bind(bufGetU64(a, 0), bufGetU64(a, 1), type_of(bufGetU64(a, 1)))
+    };
+}
+
+@overflowWrapping
+pub func n_property_set_(a: uint64, n: uint64, kw: uint64): uint64 {
+    let f = w2(bufGetU64(a, 0));
+    if (f == NONE) {
+        return err(T_ATTRERR, "property has no setter");
+    }
+    let t82 = cv2(f, bufGetU64(a, 1), bufGetU64(a, 2));
+    if (t82 == 0) {
+        return 0;
+    }
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_property_delete_(a: uint64, n: uint64, kw: uint64): uint64 {
+    let f = w3(bufGetU64(a, 0));
+    if (f == NONE) {
+        return err(T_ATTRERR, "property has no deleter");
+    }
+    let t83 = cv1(f, bufGetU64(a, 1));
+    if (t83 == 0) {
+        return 0;
+    }
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_staticmethod_get_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return w1(bufGetU64(a, 0));
+}
+
+@overflowWrapping
+pub func n_classmethod_get_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bind(bufGetU64(a, 0), bufGetU64(a, 1), if (n > 2) {
+        bufGetU64(a, 2)
+    } else {
+        type_of(bufGetU64(a, 1))
+    });
+}
+
+@overflowWrapping
+pub func n_function_get_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return if (bufGetU64(a, 1) == NONE) {
+        bufGetU64(a, 0)
+    } else {
+        cell2(K_BOUND, bufGetU64(a, 0), bufGetU64(a, 1))
+    };
+}
+
+@overflowWrapping
+pub func n_function_call_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return call(bufGetU64(a, 0), a + 8, n - 1, kw);
+}
+
+# ---------------------------------------------------------------- generators and iterators
+# StopIteration with the value a generator returned.
+@overflowWrapping
+pub func stop_with(v: uint64): uint64 {
+    let e = make_exc(T_STOPITER, if (v == NONE or v == 0) {
+        vtuple(0)
+    } else {
+        tuple1(v)
+    });
+    d_put(e + 8, S_value, if (v == 0) {
+        NONE
+    } else {
+        v
+    });
+    g_stopval = NONE;
+    g_exc = e;
+    return 0;
+}
+
+@overflowWrapping
+pub func gen_out(r: uint64): uint64 {
+    return if (r != 0 and g_returned) {
+        stop_with(r)
+    } else {
+        r
+    };
+}
+
+# The exception that `throw(type, value, traceback)` means.
+@overflowWrapping
+pub func exc_of(a: uint64, n: uint64): uint64 {
+    let e = bufGetU64(a, 1);
+    let v = argor(a, n, 2, NONE);
+    if (is_exc(v)) {
+        return v;
+    }
+    if (is_class(e) and is_sub(e, cls(T_BASEEXC))) {
+        return if (v == NONE) {
+            cv0(e)
+        } else {
+            cv1(e, v)
+        };
+    }
+    return if (is_exc(e)) {
+        e
+    } else {
+        err(T_TYPEERR, "exceptions must be classes or instances deriving from BaseException, not %t", e)
+    };
+}
+
+@overflowWrapping
+pub func n_generator_send(a: uint64, n: uint64, kw: uint64): uint64 {
+    return gen_out(gen_send(bufGetU64(a, 0), bufGetU64(a, 1)));
+}
+
+@overflowWrapping
+pub func n_generator_throw(a: uint64, n: uint64, kw: uint64): uint64 {
+    let e = exc_of(a, n);
+    if (e == 0) {
+        return 0;
+    }
+    return gen_out(throw_into(bufGetU64(a, 0), e));
+}
+
+@overflowWrapping
+pub func n_generator_close(a: uint64, n: uint64, kw: uint64): uint64 {
+    let t84 = gen_close(bufGetU64(a, 0));
+    if (t84 == 0) {
+        return 0;
+    }
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_generator_next_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return gen_out(gen_send(bufGetU64(a, 0), NONE));
+}
+
+@overflowWrapping
+pub func n_generator_iter_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bufGetU64(a, 0);
+}
+
+@overflowWrapping
+pub func n_coroutine_await_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return viter(I_CORO, bufGetU64(a, 0), 0, 0, 0);
+}
+
+@overflowWrapping
+pub func n_iterator_send(a: uint64, n: uint64, kw: uint64): uint64 {
+    let which = a32(bufGetU64(a, 0));
+    if (which != I_CORO and which != I_ASTEP and bufGetU64(a, 1) != NONE) {
+        return no_attr(bufGetU64(a, 0), S_send);
+    }
+    return gen_out(send_any(bufGetU64(a, 0), bufGetU64(a, 1)));
+}
+
+@overflowWrapping
+pub func n_iterator_close(a: uint64, n: uint64, kw: uint64): uint64 {
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_iterator_next_(a: uint64, n: uint64, kw: uint64): uint64 {
+    g_stopval = NONE;
+    let r = next(bufGetU64(a, 0));
+    return if (r == 1) {
+        (0 as uint64)
+    } else if (r == 0) {
+        stop_with(g_stopval)
+    } else {
+        r
+    };
+}
+
+@overflowWrapping
+pub func n_asyncgen_anext_(a: uint64, n: uint64, kw: uint64): uint64 {
+    return viter(I_ASTEP, bufGetU64(a, 0), NONE, 0, 0);
+}
+
+@overflowWrapping
+pub func n_asyncgen_asend(a: uint64, n: uint64, kw: uint64): uint64 {
+    return viter(I_ASTEP, bufGetU64(a, 0), bufGetU64(a, 1), 0, 0);
+}
+
+@overflowWrapping
+pub func n_asyncgen_athrow(a: uint64, n: uint64, kw: uint64): uint64 {
+    let e = exc_of(a, n);
+    if (e == 0) {
+        return 0;
+    }
+    return viter(I_ASTEP, bufGetU64(a, 0), e, 1, 0);
+}
+
+@overflowWrapping
+pub func n_asyncgen_aclose(a: uint64, n: uint64, kw: uint64): uint64 {
+    return viter(I_ASTEP, bufGetU64(a, 0), make_exc(T_GENEXIT, vtuple(0)), 2, 0);
+}
+
+# ---------------------------------------------------------------- str
+@overflowWrapping
+pub func n_str_upper(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_case(bufGetU64(a, 0), TO_UPPER);
+}
+
+@overflowWrapping
+pub func n_str_lower(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_case(bufGetU64(a, 0), TO_LOWER);
+}
+
+@overflowWrapping
+pub func n_str_casefold(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_case(bufGetU64(a, 0), TO_FOLD);
+}
+
+@overflowWrapping
+pub func n_str_title(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_title(bufGetU64(a, 0));
+}
+
+@overflowWrapping
+pub func n_str_capitalize(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_capitalize(bufGetU64(a, 0));
+}
+
+@overflowWrapping
+pub func n_str_swapcase(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_swapcase(bufGetU64(a, 0));
+}
+
+@overflowWrapping
+pub func n_str_strip(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_strip(a, n, true, true);
+}
+
+@overflowWrapping
+pub func n_str_lstrip(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_strip(a, n, true, false);
+}
+
+@overflowWrapping
+pub func n_str_rstrip(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_strip(a, n, false, true);
+}
+
+@overflowWrapping
+pub func n_str_split(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_split(a, n, kw, false);
+}
+
+@overflowWrapping
+pub func n_str_rsplit(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_split(a, n, kw, true);
+}
+
+@overflowWrapping
+pub func n_str_splitlines(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_splitlines(a, n, kw, true);
+}
+
+@overflowWrapping
+pub func n_str_join(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_join(bufGetU64(a, 0), bufGetU64(a, 1));
+}
+
+@overflowWrapping
+pub func n_str_replace(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_replace(a, n, kw);
+}
+
+@overflowWrapping
+pub func n_str_find(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_find(a, n, false);
+}
+
+@overflowWrapping
+pub func n_str_rfind(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_find(a, n, true);
+}
+
+@overflowWrapping
+pub func n_str_index(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_index(a, n, false);
+}
+
+@overflowWrapping
+pub func n_str_rindex(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_index(a, n, true);
+}
+
+@overflowWrapping
+pub func n_str_count(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_count(a, n);
+}
+
+@overflowWrapping
+pub func n_str_startswith(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_affix(a, n, false);
+}
+
+@overflowWrapping
+pub func n_str_endswith(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_affix(a, n, true);
+}
+
+@overflowWrapping
+pub func n_str_removeprefix(a: uint64, n: uint64, kw: uint64): uint64 {
+    let s = bufGetU64(a, 0);
+    let x = sarg(bufGetU64(a, 1), "removeprefix() argument");
+    if (x == 0) {
+        return 0;
+    }
+    return if (sn(x) > 0 and has_affix(sp(s), sn(s), x, false)) {
+        str_of(sp(s) + sn(x), sn(s) - sn(x))
+    } else {
+        s
+    };
+}
+
+@overflowWrapping
+pub func n_str_removesuffix(a: uint64, n: uint64, kw: uint64): uint64 {
+    let s = bufGetU64(a, 0);
+    let x = sarg(bufGetU64(a, 1), "removesuffix() argument");
+    if (x == 0) {
+        return 0;
+    }
+    return if (sn(x) > 0 and has_affix(sp(s), sn(s), x, true)) {
+        str_of(sp(s), sn(s) - sn(x))
+    } else {
+        s
+    };
+}
+
+@overflowWrapping
+pub func n_str_partition(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_partition(a, false);
+}
+
+@overflowWrapping
+pub func n_str_rpartition(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_partition(a, true);
+}
+
+@overflowWrapping
+pub func n_str_ljust(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_just(a, n, C_LT);
+}
+
+@overflowWrapping
+pub func n_str_rjust(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_just(a, n, C_GT);
+}
+
+@overflowWrapping
+pub func n_str_center(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_just(a, n, C_CARET);
+}
+
+@overflowWrapping
+pub func n_str_zfill(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_zfill(a);
+}
+
+@overflowWrapping
+pub func n_str_expandtabs(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_expandtabs(a, n, kw);
+}
+
+@overflowWrapping
+pub func n_str_isdigit(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_all(bufGetU64(a, 0), U_DIGIT);
+}
+
+@overflowWrapping
+pub func n_str_isdecimal(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_all(bufGetU64(a, 0), U_DECIMAL);
+}
+
+@overflowWrapping
+pub func n_str_isnumeric(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_all(bufGetU64(a, 0), U_NUMERIC);
+}
+
+@overflowWrapping
+pub func n_str_isalpha(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_all(bufGetU64(a, 0), U_ALPHA);
+}
+
+@overflowWrapping
+pub func n_str_isalnum(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_all(bufGetU64(a, 0), 100);
+}
+
+@overflowWrapping
+pub func n_str_isspace(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_all(bufGetU64(a, 0), U_SPACE);
+}
+
+@overflowWrapping
+pub func n_str_isascii(a: uint64, n: uint64, kw: uint64): uint64 {
+    return vb(is_ascii(bufGetU64(a, 0)));
+}
+
+@overflowWrapping
+pub func n_str_isprintable(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_isprintable(bufGetU64(a, 0));
+}
+
+@overflowWrapping
+pub func n_str_isidentifier(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_isident(bufGetU64(a, 0));
+}
+
+@overflowWrapping
+pub func n_str_isupper(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_iscase(bufGetU64(a, 0), U_UPPER, U_LOWER);
+}
+
+@overflowWrapping
+pub func n_str_islower(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_iscase(bufGetU64(a, 0), U_LOWER, U_UPPER);
+}
+
+@overflowWrapping
+pub func n_str_istitle(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_istitle(bufGetU64(a, 0));
+}
+
+@overflowWrapping
+pub func n_str_encode(a: uint64, n: uint64, kw: uint64): uint64 {
+    return encode(a, n, kw);
+}
+
+@overflowWrapping
+pub func n_str_format(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_format(bufGetU64(a, 0), a + 8, n - 1, kw);
+}
+
+@overflowWrapping
+pub func n_str_format_map(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_format_map(bufGetU64(a, 0), bufGetU64(a, 1));
+}
+
+@overflowWrapping
+pub func n_str_maketrans(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_maketrans(a, n);
+}
+
+@overflowWrapping
+pub func n_str_translate(a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_translate(bufGetU64(a, 0), bufGetU64(a, 1));
+}
+
+# ---------------------------------------------------------------- bytes
+@overflowWrapping
+pub func n_bytes_strip(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bytes_via(S_strip, a, n, kw, false, false, false);
+}
+
+@overflowWrapping
+pub func n_bytes_lstrip(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bytes_via(S_lstrip, a, n, kw, false, false, false);
+}
+
+@overflowWrapping
+pub func n_bytes_rstrip(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bytes_via(S_rstrip, a, n, kw, false, false, false);
+}
+
+@overflowWrapping
+pub func n_bytes_split(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bytes_via(S_split, a, n, kw, false, false, false);
+}
+
+@overflowWrapping
+pub func n_bytes_rsplit(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bytes_via(S_rsplit, a, n, kw, false, false, false);
+}
+
+@overflowWrapping
+pub func n_bytes_find(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bytes_via(S_find, a, n, kw, true, false, false);
+}
+
+@overflowWrapping
+pub func n_bytes_rfind(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bytes_via(S_rfind, a, n, kw, true, false, false);
+}
+
+@overflowWrapping
+pub func n_bytes_index(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bytes_via(S_index, a, n, kw, true, false, false);
+}
+
+@overflowWrapping
+pub func n_bytes_rindex(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bytes_via(S_rindex, a, n, kw, true, false, false);
+}
+
+@overflowWrapping
+pub func n_bytes_count(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bytes_via(S_count, a, n, kw, true, false, false);
+}
+
+@overflowWrapping
+pub func n_bytes_replace(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bytes_via(S_replace, a, n, kw, false, false, true);
+}
+
+@overflowWrapping
+pub func n_bytes_startswith(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bytes_via(S_startswith, a, n, kw, false, false, false);
+}
+
+@overflowWrapping
+pub func n_bytes_endswith(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bytes_via(S_endswith, a, n, kw, false, false, false);
+}
+
+@overflowWrapping
+pub func n_bytes_removeprefix(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bytes_via(S_removeprefix, a, n, kw, false, false, false);
+}
+
+@overflowWrapping
+pub func n_bytes_removesuffix(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bytes_via(S_removesuffix, a, n, kw, false, false, false);
+}
+
+@overflowWrapping
+pub func n_bytes_partition(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bytes_via(S_partition, a, n, kw, false, false, false);
+}
+
+@overflowWrapping
+pub func n_bytes_rpartition(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bytes_via(S_rpartition, a, n, kw, false, false, false);
+}
+
+@overflowWrapping
+pub func n_bytes_center(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bytes_via(S_center, a, n, kw, false, true, false);
+}
+
+@overflowWrapping
+pub func n_bytes_ljust(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bytes_via(S_ljust, a, n, kw, false, true, false);
+}
+
+@overflowWrapping
+pub func n_bytes_rjust(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bytes_via(S_rjust, a, n, kw, false, true, false);
+}
+
+@overflowWrapping
+pub func n_bytes_zfill(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bytes_via(S_zfill, a, n, kw, false, false, false);
+}
+
+@overflowWrapping
+pub func n_bytes_expandtabs(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bytes_via(S_expandtabs, a, n, kw, false, false, false);
+}
+
+@overflowWrapping
+pub func n_bytes_upper(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bytes_via(S_upper, a, n, kw, false, false, false);
+}
+
+@overflowWrapping
+pub func n_bytes_lower(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bytes_via(S_lower, a, n, kw, false, false, false);
+}
+
+@overflowWrapping
+pub func n_bytes_title(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bytes_via(S_title, a, n, kw, false, false, false);
+}
+
+@overflowWrapping
+pub func n_bytes_capitalize(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bytes_via(S_capitalize, a, n, kw, false, false, false);
+}
+
+@overflowWrapping
+pub func n_bytes_swapcase(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bytes_via(S_swapcase, a, n, kw, false, false, false);
+}
+
+@overflowWrapping
+pub func n_bytes_isalpha(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bytes_via(S_isalpha, a, n, kw, false, false, false);
+}
+
+@overflowWrapping
+pub func n_bytes_isdigit(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bytes_via(S_isdigit, a, n, kw, false, false, false);
+}
+
+@overflowWrapping
+pub func n_bytes_isalnum(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bytes_via(S_isalnum, a, n, kw, false, false, false);
+}
+
+@overflowWrapping
+pub func n_bytes_isspace(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bytes_via(S_isspace, a, n, kw, false, false, false);
+}
+
+@overflowWrapping
+pub func n_bytes_isupper(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bytes_via(S_isupper, a, n, kw, false, false, false);
+}
+
+@overflowWrapping
+pub func n_bytes_islower(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bytes_via(S_islower, a, n, kw, false, false, false);
+}
+
+@overflowWrapping
+pub func n_bytes_istitle(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bytes_via(S_istitle, a, n, kw, false, false, false);
+}
+
+@overflowWrapping
+pub func n_bytes_isascii(a: uint64, n: uint64, kw: uint64): uint64 {
+    return bytes_via(S_isascii, a, n, kw, false, false, false);
+}
+
+@overflowWrapping
+pub func n_bytes_splitlines(a: uint64, n: uint64, kw: uint64): uint64 {
+    let from_sp = g_sp;
+    let p = args_room(2);
+    bufSetU64(p, 0, bytes_up(un(bufGetU64(a, 0))));
+    bufSetU64(p, 1, or_else(argk(a, n, kw, 1, S_keepends), FALSE));
+    let r = str_splitlines(p, 2, 0, false);
+    g_sp = from_sp;
+    return if (r == 0) {
+        (0 as uint64)
+    } else {
+        bytes_down(r, flags(un(bufGetU64(a, 0))))
+    };
+}
+
+@overflowWrapping
+pub func n_bytes_decode(a: uint64, n: uint64, kw: uint64): uint64 {
+    return decode(a, n, kw);
+}
+
+@overflowWrapping
+pub func n_bytes_hex(a: uint64, n: uint64, kw: uint64): uint64 {
+    let b = bufGetU64(a, 0);
+    let o = builder();
+    let sep = argk(a, n, kw, 1, S_sep);
+    let per = argk(a, n, kw, 2, S_bytes_per_sep);
+    var each: uint64 = 1;
+    let m = by_n(b);
+    if (per != 0) {
+        let k = index(per);
+        if (g_exc != 0) {
+            return 0;
+        }
+        each = k;
+    }
+    for (var i: uint64 = 0; i < m; i = i + 1) {
+        if (sep != 0 and i > 0 and each != 0) {
+            let at = if (si(each) > 0) {
+                m - i
+            } else {
+                i
+            };
+            let w = if (si(each) > 0) {
+                each
+            } else {
+                0 - each
+            };
+            if (w != 0) {
+                if (at % w == 0) {
+                    let s = text_or_error(sep);
+                    if (s == 0) {
+                        return 0;
+                    }
+                    puts(o, s);
+                }
+            }
+        }
+        putx(o, bufGetU8(by_p(b), i), 2);
+    }
+    return built(o);
+}
+
+@overflowWrapping
+pub func text_or_error(v: uint64): uint64 {
+    let t = text_of(v);
+    return if (t == 0) {
+        err(T_TYPEERR, "sep must be str or bytes.")
+    } else {
+        t
+    };
+}
+
+@overflowWrapping
+pub func n_bytes_fromhex(a: uint64, n: uint64, kw: uint64): uint64 {
+    let s = sarg(bufGetU64(a, 1), "fromhex() argument");
+    if (s == 0) {
+        return 0;
+    }
+    let r = vbytes(sn(s) / 2, 0);
+    var i: uint64 = 0;
+    while (i < sn(s)) {
+        let c = bufGetU8(s, 16 + i);
+        if (c == 32 or (c >= 9 and c <= 13)) {
+            i = i + 1;
+            continue;
+        }
+        let x = digit_val(c);
+        let y = if (i + 1 < sn(s)) {
+            digit_val(bufGetU8(s, 17 + i))
+        } else {
+            (99 as uint64)
+        };
+        if (x > 15 or y > 15) {
+            return err(T_VALUEERR, "non-hexadecimal number found in fromhex() arg at position %d", if (x > 15) {
+                i
+            } else {
+                i + 1
+            });
+        }
+        putb(r, x * 16 + y);
+        i = i + 2;
+    }
+    let c = bufGetU64(a, 0);
+    return if (is_class(c) and c != cls(T_BYTES)) {
+        cv1(c, r)
+    } else {
+        r
+    };
+}
+
+@overflowWrapping
+pub func n_bytes_join(a: uint64, n: uint64, kw: uint64): uint64 {
+    let sep = bufGetU64(a, 0);
+    let r = vbytes(0, flags(sep));
+    let l = to_seq(bufGetU64(a, 1));
+    if (l == 0) {
+        return 0;
+    }
+    for (var i: uint64 = 0; i < seq_n(l); i = i + 1) {
+        let x = un(seq_at(l, i));
+        if (kind(x) != K_BYTES) {
+            return err(T_TYPEERR, "sequence item %d: expected a bytes-like object, %t found", i, seq_at(l, i));
+        }
+        if (i > 0) {
+            put(r, by_p(sep), by_n(sep));
+        }
+        put(r, by_p(x), by_n(x));
+    }
+    return r;
+}
+
+@overflowWrapping
+pub func n_bytes_translate(a: uint64, n: uint64, kw: uint64): uint64 {
+    let b = bufGetU64(a, 0);
+    let t = un(bufGetU64(a, 1));
+    let dv = argk(a, n, kw, 2, S_delete);
+    var drop: uint64 = 0;
+    if (dv != 0) {
+        let d = bytes_like(dv);
+        if (d == 0) {
+            return 0;
+        }
+        drop = d;
+    }
+    if (t != NONE and (kind(t) != K_BYTES or by_n(t) != 256)) {
+        return err(T_VALUEERR, "translation table must be 256 characters long");
+    }
+    let r = vbytes(by_n(b), flags(b));
+    for (var i: uint64 = 0; i < by_n(b); i = i + 1) {
+        let c = bufGetU8(by_p(b), i);
+        var gone = false;
+        if (drop != 0) {
+            for (var j: uint64 = 0; j < by_n(drop); j = j + 1) {
+                if (bufGetU8(by_p(drop), j) == c) {
+                    gone = true;
+                }
+            }
+        }
+        if (not gone) {
+            putb(r, if (t == NONE) {
+                c
+            } else {
+                bufGetU8(by_p(t), c)
+            });
+        }
+    }
+    return r;
+}
+
+@overflowWrapping
+pub func n_bytes_maketrans(a: uint64, n: uint64, kw: uint64): uint64 {
+    let x = bytes_like(bufGetU64(a, 0));
+    if (x == 0) {
+        return 0;
+    }
+    let y = bytes_like(bufGetU64(a, 1));
+    if (y == 0) {
+        return 0;
+    }
+    if (by_n(x) != by_n(y)) {
+        return err(T_VALUEERR, "maketrans arguments must have same length");
+    }
+    let r = vbytes(256, 0);
+    for (var i: uint64 = 0; i < 256; i = i + 1) {
+        putb(r, i);
+    }
+    for (var i: uint64 = 0; i < by_n(x); i = i + 1) {
+        bufSetU8(by_p(r), bufGetU8(by_p(x), i), bufGetU8(by_p(y), i));
+    }
+    return r;
+}
+
+@overflowWrapping
+pub func n_bytearray_append(a: uint64, n: uint64, kw: uint64): uint64 {
+    let x = byte_of(bufGetU64(a, 1));
+    if (g_exc != 0) {
+        return 0;
+    }
+    putb(bufGetU64(a, 0), x);
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_bytearray_extend(a: uint64, n: uint64, kw: uint64): uint64 {
+    let b = bytes_like(bufGetU64(a, 1));
+    if (b == 0) {
+        return 0;
+    }
+    let l = bufGetU64(a, 0);
+    by_room(l, by_n(l) + by_n(b));
+    put(l, by_p(b), by_n(b));
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_bytearray_pop(a: uint64, n: uint64, kw: uint64): uint64 {
+    let b = bufGetU64(a, 0);
+    let m = by_n(b);
+    var i = m - 1;
+    if (m == 0) {
+        return err(T_INDEXERR, "pop from empty bytearray");
+    }
+    if (n > 1) {
+        let k = index(bufGetU64(a, 1));
+        if (g_exc != 0) {
+            return 0;
+        }
+        i = if (si(k) < 0) {
+            k + m
+        } else {
+            k
+        };
+    }
+    if (i >= m) {
+        return err(T_INDEXERR, "pop index out of range");
+    }
+    let c = bufGetU8(by_p(b), i);
+    by_remove(b, i);
+    return TAG | c;
+}
+
+@overflowWrapping
+pub func n_bytearray_insert(a: uint64, n: uint64, kw: uint64): uint64 {
+    let b = bufGetU64(a, 0);
+    let i = clamp_ix(bufGetU64(a, 1), by_n(b));
+    if (g_exc != 0) {
+        return 0;
+    }
+    let x = byte_of(bufGetU64(a, 2));
+    if (g_exc != 0) {
+        return 0;
+    }
+    bufSetU64(addressOf(g_box), 0, x);
+    by_splice(b, i, i, addressOf(g_box), 1);
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_bytearray_remove(a: uint64, n: uint64, kw: uint64): uint64 {
+    let b = bufGetU64(a, 0);
+    let x = byte_of(bufGetU64(a, 1));
+    if (g_exc != 0) {
+        return 0;
+    }
+    for (var i: uint64 = 0; i < by_n(b); i = i + 1) {
+        if (bufGetU8(by_p(b), i) == x) {
+            by_remove(b, i);
+            return NONE;
+        }
+    }
+    return err(T_VALUEERR, "value not found in bytearray");
+}
+
+@overflowWrapping
+pub func n_bytearray_clear(a: uint64, n: uint64, kw: uint64): uint64 {
+    by_free(bufGetU64(a, 0));
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_bytearray_reverse(a: uint64, n: uint64, kw: uint64): uint64 {
+    let b = bufGetU64(a, 0);
+    var i: uint64 = 0;
+    var j = by_n(b);
+    let p = by_p(b);
+    while (i + 1 < j) {
+        j = j - 1;
+        let c = bufGetU8(p, i);
+        bufSetU8(p, i, bufGetU8(p, j));
+        bufSetU8(p, j, c);
+        i = i + 1;
+    }
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_bytearray_copy(a: uint64, n: uint64, kw: uint64): uint64 {
+    let b = bufGetU64(a, 0);
+    return bytes_of(by_p(b), by_n(b), 1);
+}
+
+@overflowWrapping
+pub func n_bytearray_init_(a: uint64, n: uint64, kw: uint64): uint64 {
+    if (n > 1) {
+        let b = to_bytes(a + 8, n - 1, kw, 0);
+        if (b == 0) {
+            return 0;
+        }
+        let l = bufGetU64(a, 0);
+        by_free(l);
+        put(l, by_p(b), by_n(b));
+    }
+    return NONE;
+}
+
+# ---------------------------------------------------------------- builtin functions
+# The file that replaced sys.stdout, or 0.
+@overflowWrapping
+pub func redirected(): uint64 {
+    let m = d_name(g_modules + 8, S_sys);
+    if (kind(m) != K_MODULE or m_state(m) != 2) {
+        return 0;
+    }
+    let now = mod_get(m, S_stdout);
+    let orig = mod_get(m, S___stdout__);
+    return if (now < 2 or orig < 2 or now == orig) {
+        (0 as uint64)
+    } else {
+        now
+    };
+}
+
+@overflowWrapping
+pub func print_opt(a: uint64, n: uint64, kw: uint64, name: uint64, what: string, other: uint64): uint64 {
+    let v = kwget(a, n, kw, name);
+    return if (v == 0 or v == NONE) {
+        other
+    } else {
+        sarg(v, what)
+    };
+}
+
+@overflowWrapping
+pub func n_fn_print(a: uint64, n: uint64, kw: uint64): uint64 {
+    var sep: uint64 = 0;
+    var end: uint64 = 0;
+    var file: uint64 = 0;
+    var fl: uint64 = 0;
+    if (kw != 0) {
+        for (var i: uint64 = 0; i < seq_n(kw); i = i + 1) {
+            let k = seq_at(kw, i);
+            if (k != S_sep and k != S_end and k != S_file and k != S_flush) {
+                return err(T_TYPEERR, "print() got an unexpected keyword argument '%s'", k);
+            }
+        }
+        let s = print_opt(a, n, kw, S_sep, "sep", ascii_str(32));
+        if (s == 0) {
+            return 0;
+        }
+        sep = s;
+        let e = print_opt(a, n, kw, S_end, "end", ascii_str(10));
+        if (e == 0) {
+            return 0;
+        }
+        end = e;
+        file = kwget(a, n, kw, S_file);
+        fl = kwget(a, n, kw, S_flush);
+    }
+    if (file == 0 or file == NONE) {
+        file = redirected();
+    }
+    var o = if (file == 0) {
+        g_out
+    } else {
+        builder()
+    };
+    for (var i: uint64 = 0; i < n; i = i + 1) {
+        if (i > 0) {
+            if (sep == 0) {
+                putb(o, 32);
+            } else {
+                puts(o, sep);
+            }
+        }
+        let x = bufGetU64(a, i);
+        if (is_str(x)) {
+            puts(o, x);
+        } else if (is_i(x)) {
+            puti(o, int_of(x));
+        } else {
+            let s = to_str(x);
+            if (s == 0) {
+                return 0;
+            }
+            puts(o, s);
+        }
+    }
+    if (end == 0) {
+        putb(o, 10);
+    } else {
+        puts(o, end);
+    }
+    if (file == 0) {
+        if (by_n(g_out) > 8192) {
+            flush();
+        }
+    } else {
+        let t85 = call_method(file, S_write, built(o));
+        if (t85 == 0) {
+            return 0;
+        }
+    }
+    if (fl != 0) {
+        let t = truth(fl);
+        if (t > 1) {
+            return 0;
+        }
+        if (t == 1) {
+            if (file == 0) {
+                flush();
+            } else {
+                let f = getattr(file, S_flush);
+                if (f == 0) {
+                    return 0;
+                }
+                let t86 = cv0(f);
+                if (t86 == 0) {
+                    return 0;
+                }
+            }
+        }
+    }
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_fn_len(a: uint64, n: uint64, kw: uint64): uint64 {
+    return count_minus_one(len(bufGetU64(a, 0)));
+}
+
+@overflowWrapping
+pub func n_fn_repr(a: uint64, n: uint64, kw: uint64): uint64 {
+    return repr(bufGetU64(a, 0));
+}
+
+@overflowWrapping
+pub func n_fn_ascii(a: uint64, n: uint64, kw: uint64): uint64 {
+    let r = repr(bufGetU64(a, 0));
+    if (r == 0) {
+        return 0;
+    }
+    return ascii(r);
+}
+
+@overflowWrapping
+pub func py_abs(v: uint64): uint64 {
+    let f = has(v, S___abs__);
+    if (f == 1) {
+        return 0;
+    }
+    if (f != 0) {
+        return dcall0(v, f);
+    }
+    let u = un(v);
+    if (is_f(u)) {
+        return vf(fabs(flt(u)));
+    }
+    if (kind(u) == K_COMPLEX) {
+        return vf(fhypot(unbits(w1(u)), unbits(w2(u))));
+    }
+    let i = as_int(u);
+    return if (i == 0) {
+        err(T_TYPEERR, "bad operand type for abs(): '%t'", v)
+    } else {
+        int_abs(i)
+    };
+}
+
+@overflowWrapping
+pub func n_fn_abs(a: uint64, n: uint64, kw: uint64): uint64 {
+    return py_abs(bufGetU64(a, 0));
+}
+
+@overflowWrapping
+pub func minmax(a: uint64, n: uint64, kw: uint64, op: uint64, name: string): uint64 {
+    let key = or_else(kwget(a, n, kw, S_key), NONE);
+    let d = kwget(a, n, kw, S_default);
+    var p = a;
+    var m = n;
+    if (n == 0) {
+        return if (op == 2) {
+            err(T_TYPEERR, "min expected at least 1 argument, got 0")
+        } else {
+            err(T_TYPEERR, "max expected at least 1 argument, got 0")
+        };
+    }
+    var l: uint64 = 0;
+    if (n == 1) {
+        let t = to_seq(bufGetU64(a, 0));
+        if (t == 0) {
+            return 0;
+        }
+        l = t;
+        m = seq_n(t);
+        p = seq_p(t);
+    }
+    if (m == 0) {
+        return if (d != 0) {
+            d
+        } else if (op == 2) {
+            err(T_VALUEERR, "min() iterable argument is empty")
+        } else {
+            err(T_VALUEERR, "max() iterable argument is empty")
+        };
+    }
+    var best = bufGetU64(p, 0);
+    var bk = best;
+    if (key != NONE) {
+        bk = cv1(key, best);
+        if (bk == 0) {
+            return 0;
+        }
+    }
+    for (var i: uint64 = 1; i < (if (l == 0) {
+        m
+    } else {
+        seq_n(l)
+    }); i = i + 1) {
+        let x = bufGetU64(if (l == 0) {
+            p
+        } else {
+            seq_p(l)
+        }, i);
+        var k = x;
+        if (key != NONE) {
+            k = cv1(key, x);
+            if (k == 0) {
+                return 0;
+            }
+        }
+        if (is_i(k) and is_i(bk)) {
+            if (if (op == 2) {
+                si(int_of(k)) < si(int_of(bk))
+            } else {
+                si(int_of(k)) > si(int_of(bk))
+            }) {
+                best = x;
+                bk = k;
+            }
+            continue;
+        }
+        let c = cmp(op, k, bk);
+        if (c == 0) {
+            return 0;
+        }
+        let t = truth(c);
+        if (t > 1) {
+            return 0;
+        }
+        if (t == 1) {
+            best = x;
+            bk = k;
+        }
+    }
+    return best;
+}
+
+@overflowWrapping
+pub func n_fn_min(a: uint64, n: uint64, kw: uint64): uint64 {
+    return minmax(a, n, kw, 2, "min");
+}
+
+@overflowWrapping
+pub func n_fn_max(a: uint64, n: uint64, kw: uint64): uint64 {
+    return minmax(a, n, kw, 4, "max");
+}
+
+@overflowWrapping
+pub func n_fn_sum(a: uint64, n: uint64, kw: uint64): uint64 {
+    var s = or_else(argk(a, n, kw, 1, S_start), TAG);
+    if (is_str(un(s))) {
+        return err(T_TYPEERR, "sum() can't sum strings [use ''.join(seq) instead]");
+    }
+    if (kind(un(s)) == K_BYTES) {
+        return err(T_TYPEERR, "sum() can't sum bytes [use b''.join(seq) instead]");
+    }
+    let l = to_seq(bufGetU64(a, 0));
+    if (l == 0) {
+        return 0;
+    }
+    var i: uint64 = 0;
+    while (i < seq_n(l)) {
+        let x = seq_at(l, i);
+        if ((is_f(s) and (is_f(x) or is_i(x))) or (is_f(x) and is_i(s))) {
+            # floats: keep what rounding loses in c
+            var t = num_float(s);
+            var c: float = 0.0;
+            while (i < seq_n(l)) {
+                let y = seq_at(l, i);
+                if (not is_f(y) and not is_i(y)) {
+                    break;
+                }
+                let z = num_float(y);
+                let u = t + z;
+                if (fabs(t) >= fabs(z)) {
+                    c = c + ((t - u) + z);
+                } else {
+                    c = c + ((z - u) + t);
+                }
+                t = u;
+                i = i + 1;
+            }
+            s = vf(if (finite(c)) {
+                t + c
+            } else {
+                t
+            });
+            continue;
+        }
+        let r = binop(0, s, x);
+        if (r == 0) {
+            return 0;
+        }
+        s = r;
+        i = i + 1;
+    }
+    return s;
+}
+
+@overflowWrapping
+pub func n_fn_sorted(a: uint64, n: uint64, kw: uint64): uint64 {
+    let l = to_list(bufGetU64(a, 0));
+    if (l == 0) {
+        return 0;
+    }
+    let r = kwget(a, n, kw, S_reverse);
+    var rev: uint64 = 0;
+    if (r != 0) {
+        let t = truth(r);
+        if (t > 1) {
+            return 0;
+        }
+        rev = t;
+    }
+    return if (sort_list(l, or_else(kwget(a, n, kw, S_key), NONE), rev == 1)) {
+        l
+    } else {
+        (0 as uint64)
+    };
+}
+
+# Is there an element whose truth is `want`?
+@overflowWrapping
+pub func some_truth(v: uint64, want: uint64): uint64 {
+    let it = iter(v);
+    if (it == 0) {
+        return 2;
+    }
+    g_nogc = g_nogc + 1;
+    var r: uint64 = 0;
+    while (true) {
+        let x = next(it);
+        if (x < 2) {
+            r = x * 2;
+            break;
+        }
+        let t = truth(x);
+        if (t > 1) {
+            r = 2;
+            break;
+        }
+        if (t == want) {
+            r = 1;
+            break;
+        }
+    }
+    g_nogc = g_nogc - 1;
+    return r;
+}
+
+@overflowWrapping
+pub func n_fn_any(a: uint64, n: uint64, kw: uint64): uint64 {
+    let r = some_truth(bufGetU64(a, 0), 1);
+    if (r > 1) {
+        return 0;
+    }
+    return vb(r == 1);
+}
+
+@overflowWrapping
+pub func n_fn_all(a: uint64, n: uint64, kw: uint64): uint64 {
+    let r = some_truth(bufGetU64(a, 0), 0);
+    if (r > 1) {
+        return 0;
+    }
+    return vb(r == 0);
+}
+
+@overflowWrapping
+pub func n_fn_isinstance(a: uint64, n: uint64, kw: uint64): uint64 {
+    let r = isinstance(bufGetU64(a, 0), bufGetU64(a, 1));
+    if (r > 1) {
+        return 0;
+    }
+    return vb(r == 1);
+}
+
+@overflowWrapping
+pub func n_fn_issubclass(a: uint64, n: uint64, kw: uint64): uint64 {
+    let r = issubclass(bufGetU64(a, 0), bufGetU64(a, 1));
+    if (r > 1) {
+        return 0;
+    }
+    return vb(r == 1);
+}
+
+@overflowWrapping
+pub func n_fn_hasattr(a: uint64, n: uint64, kw: uint64): uint64 {
+    let s = sarg(bufGetU64(a, 1), "attribute name");
+    if (s == 0) {
+        return 0;
+    }
+    let r = getattr_opt(bufGetU64(a, 0), known(s));
+    if (r == 1) {
+        if (not exc_is(T_ATTRERR)) {
+            return 0;
+        }
+        g_exc = 0;
+        return FALSE;
+    }
+    return vb(r != 0);
+}
+
+@overflowWrapping
+pub func n_fn_getattr(a: uint64, n: uint64, kw: uint64): uint64 {
+    let s = sarg(bufGetU64(a, 1), "attribute name");
+    if (s == 0) {
+        return 0;
+    }
+    let r = getattr_opt(bufGetU64(a, 0), known(s));
+    if (r > 1) {
+        return r;
+    }
+    if (r == 0) {
+        return if (n > 2) {
+            bufGetU64(a, 2)
+        } else {
+            no_attr(bufGetU64(a, 0), s)
+        };
+    }
+    if (n > 2 and exc_is(T_ATTRERR)) {
+        g_exc = 0;
+        return bufGetU64(a, 2);
+    }
+    return 0;
+}
+
+@overflowWrapping
+pub func n_fn_setattr(a: uint64, n: uint64, kw: uint64): uint64 {
+    let s = sarg(bufGetU64(a, 1), "attribute name");
+    if (s == 0) {
+        return 0;
+    }
+    let t87 = setattr(bufGetU64(a, 0), intern(s), bufGetU64(a, 2));
+    if (t87 > 1) {
+        return 0;
+    }
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_fn_delattr(a: uint64, n: uint64, kw: uint64): uint64 {
+    let s = sarg(bufGetU64(a, 1), "attribute name");
+    if (s == 0) {
+        return 0;
+    }
+    let t88 = setattr(bufGetU64(a, 0), intern(s), 0);
+    if (t88 > 1) {
+        return 0;
+    }
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_fn_ord(a: uint64, n: uint64, kw: uint64): uint64 {
+    let x = un(bufGetU64(a, 0));
+    if (kind(x) == K_BYTES and by_n(x) == 1) {
+        return TAG | bufGetU8(by_p(x), 0);
+    }
+    if (not is_str(x)) {
+        return err(T_TYPEERR, "ord() expected string of length 1, but %t found", x);
+    }
+    return if (schars(x) == 1) {
+        TAG | char_at(sp(x))
+    } else {
+        err(T_TYPEERR, "ord() expected a character, but string of length %d found", schars(x))
+    };
+}
+
+@overflowWrapping
+pub func n_fn_chr(a: uint64, n: uint64, kw: uint64): uint64 {
+    let c = index(bufGetU64(a, 0));
+    if (g_exc != 0) {
+        return 0;
+    }
+    return if (c > 0x10FFFF) {
+        err(T_VALUEERR, "chr() arg not in range(0x110000)")
+    } else {
+        str_char(c)
+    };
+}
+
+@overflowWrapping
+pub func in_base(v: uint64, base: uint64, pre: string): uint64 {
+    var i = as_int(un(v));
+    let f = has(v, S___index__);
+    if (f == 1) {
+        return 0;
+    }
+    if (f != 0) {
+        let r = dcall0(v, f);
+        if (r == 0) {
+            return 0;
+        }
+        i = as_int(r);
+    }
+    if (i == 0) {
+        return err(T_TYPEERR, "'%t' object cannot be interpreted as an integer", v);
+    }
+    let o = builder();
+    if (int_neg(i)) {
+        putb(o, C_MINUS);
+    }
+    putl(o, pre);
+    put_mag(o, i, base);
+    return built(o);
+}
+
+@overflowWrapping
+pub func n_fn_hex(a: uint64, n: uint64, kw: uint64): uint64 {
+    return in_base(bufGetU64(a, 0), 16, "0x");
+}
+
+@overflowWrapping
+pub func n_fn_oct(a: uint64, n: uint64, kw: uint64): uint64 {
+    return in_base(bufGetU64(a, 0), 8, "0o");
+}
+
+@overflowWrapping
+pub func n_fn_bin(a: uint64, n: uint64, kw: uint64): uint64 {
+    return in_base(bufGetU64(a, 0), 2, "0b");
+}
+
+@overflowWrapping
+pub func py_round(v: uint64, nd: uint64): uint64 {
+    let f = has(v, S___round__);
+    if (f == 1) {
+        return 0;
+    }
+    if (f != 0) {
+        return if (nd == NONE) {
+            dcall0(v, f)
+        } else {
+            dcall1(v, f, nd)
+        };
+    }
+    let u = un(v);
+    if (is_f(u)) {
+        let x = flt(u);
+        if (nd == NONE) {
+            return to_int(if (finite(x)) {
+                vf(fnear(x))
+            } else {
+                u
+            });
+        }
+        let k = si(index(nd));
+        if (g_exc != 0) {
+            return 0;
+        }
+        if (x == 0.0 or not finite(x) or k > 330) {
+            return u;
+        }
+        if (k < 0 - 330) {
+            return vf(copysign(0.0, x));
+        }
+        let ds = digits(fabs(x), 2, ui(k));
+        let r = dec_float(by_p(ds), by_n(ds), g_dexp - (by_n(ds) as int));
+        drop_builder(ds);
+        if (is_inf(r)) {
+            return err(T_OVERFLOW, "rounded value too large to represent");
+        }
+        return vf(copysign(r, x));
+    }
+    let i = as_int(u);
+    if (i == 0) {
+        return err(T_TYPEERR, "type %t doesn't define __round__ method", v);
+    }
+    if (nd == NONE) {
+        return i;
+    }
+    let k = si(index(nd));
+    if (g_exc != 0) {
+        return 0;
+    }
+    if (k >= 0) {
+        return i;
+    }
+    if (0 - k > (int_bits(i) as int)) {
+        return TAG;
+    }
+    let p = int_pow(TAG | 10, ui(0 - k));
+    int_divmod(i, p);
+    let q = g_quot;
+    let r = g_rem;
+    let c = int_cmp(int_shl(r, 1), p);
+    return int_mul(if (c > 0 or (c == 0 and int_odd(q))) {
+        int_add(q, TAG | 1)
+    } else {
+        q
+    }, p);
+}
+
+@overflowWrapping
+pub func n_fn_round(a: uint64, n: uint64, kw: uint64): uint64 {
+    let x = argk(a, n, kw, 0, S_number);
+    if (x == 0) {
+        return err(T_TYPEERR, "round() missing required argument 'number' (pos 1)");
+    }
+    return py_round(x, or_else(argk(a, n, kw, 1, S_ndigits), NONE));
+}
+
+@overflowWrapping
+pub func py_divmod(x: uint64, y: uint64): uint64 {
+    let f = has(x, S___divmod__);
+    if (f == 1) {
+        return 0;
+    }
+    if (f != 0) {
+        let r = dcall1(x, f, y);
+        if (r == 0) {
+            return 0;
+        }
+        if (r != NOTIMPL) {
+            return r;
+        }
+    }
+    let g = has(y, S___rdivmod__);
+    if (g == 1) {
+        return 0;
+    }
+    if (g != 0) {
+        let r = dcall1(y, g, x);
+        if (r == 0) {
+            return 0;
+        }
+        if (r != NOTIMPL) {
+            return r;
+        }
+    }
+    let nx = as_int(un(x)) != 0 or is_f(un(x));
+    let ny = as_int(un(y)) != 0 or is_f(un(y));
+    if (not (nx or has_dunders(x)) or not (ny or has_dunders(y))) {
+        return err(T_TYPEERR, "unsupported operand type(s) for divmod(): '%t' and '%t'", x, y);
+    }
+    let q = binop(12, x, y);
+    if (q == 0) {
+        return 0;
+    }
+    let r = binop(5, x, y);
+    if (r == 0) {
+        return 0;
+    }
+    return tuple2(q, r);
+}
+
+@overflowWrapping
+pub func n_fn_divmod(a: uint64, n: uint64, kw: uint64): uint64 {
+    return py_divmod(bufGetU64(a, 0), bufGetU64(a, 1));
+}
+
+# The inverse of b modulo m, by Euclid's algorithm; 0 when there is none.
+@overflowWrapping
+pub func int_inverse(b: uint64, m: uint64): uint64 {
+    var r0 = m;
+    var r1 = b;
+    var t0 = TAG;
+    var t1 = TAG | 1;
+    while (r1 != TAG) {
+        int_divmod(r0, r1);
+        let q = g_quot;
+        let r = g_rem;
+        let t = int_sub(t0, int_mul(q, t1));
+        r0 = r1;
+        r1 = r;
+        t0 = t1;
+        t1 = t;
+    }
+    return if (r0 == (TAG | 1)) {
+        int_mod(t0, m)
+    } else {
+        (0 as uint64)
+    };
+}
+
+@overflowWrapping
+pub func pow_mod(x: uint64, y: uint64, z: uint64): uint64 {
+    let b = as_int(x);
+    let e = as_int(y);
+    let m = as_int(un(z));
+    if (b == 0 or e == 0 or m == 0) {
+        return err(T_TYPEERR, "pow() 3rd argument not allowed unless all arguments are integers");
+    }
+    if (m == TAG) {
+        return err(T_VALUEERR, "pow() 3rd argument cannot be 0");
+    }
+    let w = int_abs(m);
+    var c = int_mod(b, w);
+    var k = e;
+    if (int_neg(e)) {
+        c = int_inverse(c, w);
+        if (c == 0) {
+            if (w != (TAG | 1)) {
+                return err(T_VALUEERR, "base is not invertible for the given modulus");
+            }
+            c = TAG;
+        }
+        k = int_negate(e);
+    }
+    let r = if (w == (TAG | 1)) {
+        TAG
+    } else {
+        int_modpow(c, k, w)
+    };
+    return if (int_neg(m) and r != TAG) {
+        int_add(r, m)
+    } else {
+        r
+    };
+}
+
+@overflowWrapping
+pub func n_fn_pow(a: uint64, n: uint64, kw: uint64): uint64 {
+    let x = argk(a, n, kw, 0, S_base);
+    let y = argk(a, n, kw, 1, S_exp);
+    let m = argk(a, n, kw, 2, S_mod);
+    if (x == 0 or y == 0) {
+        return err(T_TYPEERR, "pow() missing required argument");
+    }
+    if (m == 0 or m == NONE) {
+        return binop(6, x, y);
+    }
+    let f = has(x, S___pow__);
+    if (f == 1) {
+        return 0;
+    }
+    if (f != 0) {
+        return dcall2(x, f, y, m);
+    }
+    return pow_mod(un(x), un(y), m);
+}
+
+@overflowWrapping
+pub func n_fn_hash(a: uint64, n: uint64, kw: uint64): uint64 {
+    let h = hash(bufGetU64(a, 0));
+    if (g_exc != 0) {
+        return 0;
+    }
+    return vint(h);
+}
+
+@overflowWrapping
+pub func n_fn_id(a: uint64, n: uint64, kw: uint64): uint64 {
+    return vint(bufGetU64(a, 0) & 0xFFFF_FFFF_FFFF);
+}
+
+@overflowWrapping
+pub func n_fn_iter(a: uint64, n: uint64, kw: uint64): uint64 {
+    if (n == 2) {
+        if (not callable(bufGetU64(a, 0))) {
+            return err(T_TYPEERR, "iter(v, w): v must be callable");
+        }
+        return viter(I_CALL, bufGetU64(a, 0), bufGetU64(a, 1), 0, 0);
+    }
+    return iter(bufGetU64(a, 0));
+}
+
+@overflowWrapping
+pub func n_fn_next(a: uint64, n: uint64, kw: uint64): uint64 {
+    g_stopval = NONE;
+    let r = next(bufGetU64(a, 0));
+    return if (r > 1) {
+        r
+    } else if (r == 1) {
+        (0 as uint64)
+    } else if (n > 1) {
+        bufGetU64(a, 1)
+    } else {
+        stop_with(g_stopval)
+    };
+}
+
+@overflowWrapping
+pub func n_fn_callable(a: uint64, n: uint64, kw: uint64): uint64 {
+    return vb(callable(bufGetU64(a, 0)));
+}
+
+@overflowWrapping
+pub func callable(v: uint64): bool {
+    let k = kind(v);
+    return (k == K_FUNC or k == K_NATIVE or k == K_BOUND or k == K_CLASS or k == K_STATICM or (k == K_INST and (i_cls(v) == cls(T_ALIAS) or lookup(i_cls(v), S___call__) != 0)));
+}
+
+@overflowWrapping
+pub func n_fn_format(a: uint64, n: uint64, kw: uint64): uint64 {
+    if (n == 1) {
+        return format(bufGetU64(a, 0), S__empty);
+    }
+    let s = sarg(bufGetU64(a, 1), "format() argument 2");
+    if (s == 0) {
+        return 0;
+    }
+    return format(bufGetU64(a, 0), s);
+}
+
+@overflowWrapping
+pub func n_fn_vars(a: uint64, n: uint64, kw: uint64): uint64 {
+    if (n == 0) {
+        return err(T_TYPEERR, "vars() without arguments is not supported");
+    }
+    let d = getattr_opt(bufGetU64(a, 0), S___dict__);
+    if (d == 1) {
+        return 0;
+    }
+    return if (d == 0) {
+        err(T_TYPEERR, "vars() argument must have __dict__ attribute")
+    } else {
+        d
+    };
+}
+
+@overflowWrapping
+pub func n_fn_dir(a: uint64, n: uint64, kw: uint64): uint64 {
+    if (n == 0) {
+        return err(T_TYPEERR, "dir() without arguments is not supported");
+    }
+    let f = has(bufGetU64(a, 0), S___dir__);
+    if (f == 1) {
+        return 0;
+    }
+    if (f == 0) {
+        return dir(bufGetU64(a, 0));
+    }
+    let r = dcall0(bufGetU64(a, 0), f);
+    if (r == 0) {
+        return 0;
+    }
+    let l = to_list(r);
+    if (l == 0) {
+        return 0;
+    }
+    return if (sort_list(l, NONE, false)) {
+        l
+    } else {
+        (0 as uint64)
+    };
+}
+
+@overflowWrapping
+pub func n_fn_aiter(a: uint64, n: uint64, kw: uint64): uint64 {
+    let f = getattr(bufGetU64(a, 0), S___aiter__);
+    if (f == 0) {
+        return 0;
+    }
+    return cv0(f);
+}
+
+@overflowWrapping
+pub func n_fn_anext(a: uint64, n: uint64, kw: uint64): uint64 {
+    let f = getattr(bufGetU64(a, 0), S___anext__);
+    if (f == 0) {
+        return 0;
+    }
+    return cv0(f);
+}
+
+@overflowWrapping
+pub func n_fn_exit(a: uint64, n: uint64, kw: uint64): uint64 {
+    let e = callv(cls(T_SYSEXIT), a, if (n > 1) {
+        (1 as uint64)
+    } else {
+        n
+    });
+    if (e == 0) {
+        return 0;
+    }
+    g_exc = e;
+    return 0;
+}
+
+@overflowWrapping
+pub func n_fn_input(a: uint64, n: uint64, kw: uint64): uint64 {
+    if (n > 0) {
+        let s = to_str(bufGetU64(a, 0));
+        if (s == 0) {
+            return 0;
+        }
+        emit(s);
+    }
+    flush();
+    let s = read_line();
+    if (s == 0) {
+        return err(T_EOFERR, "EOF when reading a line");
+    }
+    return if (ends(s, "\n")) {
+        str_of(sp(s), sn(s) - 1)
+    } else {
+        s
+    };
+}
+
+@overflowWrapping
+pub func n_fn_import_(a: uint64, n: uint64, kw: uint64): uint64 {
+    let s = sarg(bufGetU64(a, 0), "__import__() argument 1");
+    if (s == 0) {
+        return 0;
+    }
+    return import_module(intern(s));
+}
+
+@overflowWrapping
+pub func n_fn_eval(a: uint64, n: uint64, kw: uint64): uint64 {
+    return err(T_NOTIMPLERR, "eval/exec/compile need the compiler inside the Wasm sandbox, which Impy does not ship");
+}
+
+# ---------------------------------------------------------------- _rt: mathematics
+# The float an argument stands for goes to `g_f`; 0 for an exception.
+@overflowWrapping
+pub func real_arg(v: uint64): uint64 {
+    if (as_float(v)) {
+        if (is_inf(g_f) and not is_f(un(v))) {
+            return err(T_OVERFLOW, "int too large to convert to float");
+        }
+        return 1;
+    }
+    let f = has(v, S___float__);
+    if (f == 1) {
+        return 0;
+    }
+    if (f == 0) {
+        let g = has(v, S___index__);
+        if (g == 1) {
+            return 0;
+        }
+        if (g == 0) {
+            return err(T_TYPEERR, "must be real number, not %t", v);
+        }
+    }
+    let r = to_float(v);
+    if (r == 0) {
+        return 0;
+    }
+    g_f = flt(r);
+    return 1;
+}
+
+@overflowWrapping
+pub func math1(v: uint64, f: fn(float): float): uint64 {
+    let t89 = real_arg(v);
+    if (t89 == 0) {
+        return 0;
+    }
+    let x = g_f;
+    let r = f(x);
+    if (is_nan(r) and not is_nan(x)) {
+        return if (is_inf(x)) {
+            err(T_VALUEERR, "expected a finite input, got %s", float_text(x))
+        } else {
+            err(T_VALUEERR, "math domain error")
+        };
+    }
+    if (is_inf(r) and finite(x)) {
+        return err(T_OVERFLOW, "math range error");
+    }
+    return vf(r);
+}
+
+@overflowWrapping
+pub func unit_arg(v: uint64): uint64 {
+    let t90 = real_arg(v);
+    if (t90 == 0) {
+        return 0;
+    }
+    if (fabs(g_f) > 1.0) {
+        return err(T_VALUEERR, "expected a number in range from -1 up to 1, got %s", float_text(g_f));
+    }
+    return 1;
+}
+
+@overflowWrapping
+pub func n_rt_sin(a: uint64, n: uint64, kw: uint64): uint64 {
+    return math1(bufGetU64(a, 0), fsin);
+}
+
+@overflowWrapping
+pub func n_rt_cos(a: uint64, n: uint64, kw: uint64): uint64 {
+    return math1(bufGetU64(a, 0), fcos);
+}
+
+@overflowWrapping
+pub func n_rt_tan(a: uint64, n: uint64, kw: uint64): uint64 {
+    return math1(bufGetU64(a, 0), ftan);
+}
+
+@overflowWrapping
+pub func n_rt_asin(a: uint64, n: uint64, kw: uint64): uint64 {
+    let t91 = unit_arg(bufGetU64(a, 0));
+    if (t91 == 0) {
+        return 0;
+    }
+    return math1(bufGetU64(a, 0), fasin);
+}
+
+@overflowWrapping
+pub func n_rt_acos(a: uint64, n: uint64, kw: uint64): uint64 {
+    let t92 = unit_arg(bufGetU64(a, 0));
+    if (t92 == 0) {
+        return 0;
+    }
+    return math1(bufGetU64(a, 0), facos);
+}
+
+@overflowWrapping
+pub func n_rt_atan(a: uint64, n: uint64, kw: uint64): uint64 {
+    return math1(bufGetU64(a, 0), fatan);
+}
+
+@overflowWrapping
+pub func n_rt_sinh(a: uint64, n: uint64, kw: uint64): uint64 {
+    return math1(bufGetU64(a, 0), fsinh);
+}
+
+@overflowWrapping
+pub func n_rt_cosh(a: uint64, n: uint64, kw: uint64): uint64 {
+    return math1(bufGetU64(a, 0), fcosh);
+}
+
+@overflowWrapping
+pub func n_rt_tanh(a: uint64, n: uint64, kw: uint64): uint64 {
+    return math1(bufGetU64(a, 0), ftanh);
+}
+
+@overflowWrapping
+pub func n_rt_asinh(a: uint64, n: uint64, kw: uint64): uint64 {
+    return math1(bufGetU64(a, 0), fasinh);
+}
+
+@overflowWrapping
+pub func n_rt_acosh(a: uint64, n: uint64, kw: uint64): uint64 {
+    let t93 = real_arg(bufGetU64(a, 0));
+    if (t93 == 0) {
+        return 0;
+    }
+    if (g_f < 1.0) {
+        return err(T_VALUEERR, "expected argument value not less than 1, got %s", float_text(g_f));
+    }
+    return math1(bufGetU64(a, 0), facosh);
+}
+
+@overflowWrapping
+pub func n_rt_atanh(a: uint64, n: uint64, kw: uint64): uint64 {
+    let t94 = real_arg(bufGetU64(a, 0));
+    if (t94 == 0) {
+        return 0;
+    }
+    if (fabs(g_f) >= 1.0) {
+        return err(T_VALUEERR, "expected a number between -1 and 1, got %s", float_text(g_f));
+    }
+    return math1(bufGetU64(a, 0), fatanh);
+}
+
+@overflowWrapping
+pub func n_rt_exp(a: uint64, n: uint64, kw: uint64): uint64 {
+    return math1(bufGetU64(a, 0), fexp);
+}
+
+@overflowWrapping
+pub func n_rt_expm1(a: uint64, n: uint64, kw: uint64): uint64 {
+    return math1(bufGetU64(a, 0), fexpm1);
+}
+
+@overflowWrapping
+pub func n_rt_log1p(a: uint64, n: uint64, kw: uint64): uint64 {
+    let t95 = real_arg(bufGetU64(a, 0));
+    if (t95 == 0) {
+        return 0;
+    }
+    if (g_f <= 0.0 - 1.0) {
+        return err(T_VALUEERR, "expected argument value > -1, got %s", float_text(g_f));
+    }
+    return math1(bufGetU64(a, 0), flog1p);
+}
+
+@overflowWrapping
+pub func n_rt_sqrt(a: uint64, n: uint64, kw: uint64): uint64 {
+    let t96 = real_arg(bufGetU64(a, 0));
+    if (t96 == 0) {
+        return 0;
+    }
+    if (g_f < 0.0) {
+        return err(T_VALUEERR, "expected a nonnegative input, got %s", float_text(g_f));
+    }
+    return math1(bufGetU64(a, 0), fsqrt);
+}
+
+@overflowWrapping
+pub func n_rt_cbrt(a: uint64, n: uint64, kw: uint64): uint64 {
+    return math1(bufGetU64(a, 0), fcbrt);
+}
+
+@overflowWrapping
+pub func n_rt_fabs(a: uint64, n: uint64, kw: uint64): uint64 {
+    return math1(bufGetU64(a, 0), fabs);
+}
+
+@overflowWrapping
+pub func math2(a: uint64, f: fn(float, float): float): uint64 {
+    let t97 = real_arg(bufGetU64(a, 0));
+    if (t97 == 0) {
+        return 0;
+    }
+    let x = g_f;
+    let t98 = real_arg(bufGetU64(a, 1));
+    if (t98 == 0) {
+        return 0;
+    }
+    return vf(f(x, g_f));
+}
+
+@overflowWrapping
+pub func n_rt_atan2(a: uint64, n: uint64, kw: uint64): uint64 {
+    return math2(a, fatan2);
+}
+
+@overflowWrapping
+pub func n_rt_copysign(a: uint64, n: uint64, kw: uint64): uint64 {
+    return math2(a, copysign);
+}
+
+@overflowWrapping
+pub func n_rt_fmod(a: uint64, n: uint64, kw: uint64): uint64 {
+    let t99 = real_arg(bufGetU64(a, 0));
+    if (t99 == 0) {
+        return 0;
+    }
+    let x = g_f;
+    let t100 = real_arg(bufGetU64(a, 1));
+    if (t100 == 0) {
+        return 0;
+    }
+    if (g_f == 0.0 or (is_inf(x) and not is_nan(g_f))) {
+        return err(T_VALUEERR, "math domain error");
+    }
+    return vf(if (is_nan(x)) {
+        x
+    } else {
+        fmod(x, g_f)
+    });
+}
+
+@overflowWrapping
+pub func n_rt_mpow(a: uint64, n: uint64, kw: uint64): uint64 {
+    return math2(a, fpow);
+}
+
+@overflowWrapping
+pub func n_rt_hypot2(a: uint64, n: uint64, kw: uint64): uint64 {
+    return math2(a, fhypot);
+}
+
+# A logarithm, also of integers too large for a float; the result goes to `g_f`.
+@overflowWrapping
+pub func logarithm(v: uint64, f: fn(float): float): uint64 {
+    let i = as_int(un(v));
+    let bad = "expected a positive input";
+    if (i != 0) {
+        if (i == TAG or int_neg(i)) {
+            return err(T_VALUEERR, bad);
+        }
+        let b = int_bits(i);
+        if (b > 1000) {
+            let s = b - 60;
+            g_f = f(int_float(int_shr(i, s))) + (si(s) as float) * f(2.0);
+            return 1;
+        }
+    }
+    let t101 = real_arg(v);
+    if (t101 == 0) {
+        return 0;
+    }
+    if (g_f <= 0.0) {
+        return err(T_VALUEERR, "expected a positive input, got %s", float_text(g_f));
+    }
+    g_f = f(g_f);
+    return 1;
+}
+
+@overflowWrapping
+pub func n_rt_log(a: uint64, n: uint64, kw: uint64): uint64 {
+    let t102 = logarithm(bufGetU64(a, 0), flog);
+    if (t102 == 0) {
+        return 0;
+    }
+    let x = g_f;
+    if (n == 1) {
+        return vf(x);
+    }
+    let t103 = logarithm(bufGetU64(a, 1), flog);
+    if (t103 == 0) {
+        return 0;
+    }
+    if (g_f == 0.0) {
+        return err(T_ZERODIV, "division by zero");
+    }
+    return vf(x / g_f);
+}
+
+@overflowWrapping
+pub func n_rt_log2(a: uint64, n: uint64, kw: uint64): uint64 {
+    let t104 = logarithm(bufGetU64(a, 0), flog2);
+    if (t104 == 0) {
+        return 0;
+    }
+    return vf(g_f);
+}
+
+@overflowWrapping
+pub func n_rt_log10(a: uint64, n: uint64, kw: uint64): uint64 {
+    let t105 = logarithm(bufGetU64(a, 0), flog10);
+    if (t105 == 0) {
+        return 0;
+    }
+    return vf(g_f);
+}
+
+@overflowWrapping
+pub func whole(v: uint64, name: uint64, f: fn(float): float): uint64 {
+    let g = has(v, name);
+    if (g == 1) {
+        return 0;
+    }
+    if (g != 0) {
+        return dcall0(v, g);
+    }
+    let i = as_int(un(v));
+    if (i != 0) {
+        return i;
+    }
+    let t106 = real_arg(v);
+    if (t106 == 0) {
+        return 0;
+    }
+    return to_int(vf(f(g_f)));
+}
+
+@overflowWrapping
+pub func n_rt_floor(a: uint64, n: uint64, kw: uint64): uint64 {
+    return whole(bufGetU64(a, 0), S___floor__, ffloor);
+}
+
+@overflowWrapping
+pub func n_rt_ceil(a: uint64, n: uint64, kw: uint64): uint64 {
+    return whole(bufGetU64(a, 0), S___ceil__, fceil);
+}
+
+@overflowWrapping
+pub func n_rt_trunc(a: uint64, n: uint64, kw: uint64): uint64 {
+    return whole(bufGetU64(a, 0), S___trunc__, ftrunc);
+}
+
+@overflowWrapping
+pub func n_rt_isnan(a: uint64, n: uint64, kw: uint64): uint64 {
+    let t107 = real_arg(bufGetU64(a, 0));
+    if (t107 == 0) {
+        return 0;
+    }
+    return vb(is_nan(g_f));
+}
+
+@overflowWrapping
+pub func n_rt_isinf(a: uint64, n: uint64, kw: uint64): uint64 {
+    let t108 = real_arg(bufGetU64(a, 0));
+    if (t108 == 0) {
+        return 0;
+    }
+    return vb(is_inf(g_f));
+}
+
+@overflowWrapping
+pub func n_rt_isfinite(a: uint64, n: uint64, kw: uint64): uint64 {
+    let t109 = real_arg(bufGetU64(a, 0));
+    if (t109 == 0) {
+        return 0;
+    }
+    return vb(finite(g_f));
+}
+
+@overflowWrapping
+pub func n_rt_isqrt(a: uint64, n: uint64, kw: uint64): uint64 {
+    let x = index_big(bufGetU64(a, 0));
+    if (g_exc != 0) {
+        return 0;
+    }
+    if (int_neg(x)) {
+        return err(T_VALUEERR, "isqrt() argument must be nonnegative");
+    }
+    return int_sqrt(x);
+}
+
+# An argument that has to be an integer of any size.
+@overflowWrapping
+pub func index_big(v: uint64): uint64 {
+    let f = has(v, S___index__);
+    if (f == 1) {
+        return 0;
+    }
+    var r = v;
+    if (f != 0) {
+        r = dcall0(v, f);
+        if (r == 0) {
+            return 0;
+        }
+    }
+    let i = as_int(un(r));
+    return if (i == 0) {
+        err(T_TYPEERR, "'%t' object cannot be interpreted as an integer", v)
+    } else {
+        i
+    };
+}
+
+@overflowWrapping
+pub func n_rt_frexp(a: uint64, n: uint64, kw: uint64): uint64 {
+    let t110 = real_arg(bufGetU64(a, 0));
+    if (t110 == 0) {
+        return 0;
+    }
+    let x = g_f;
+    if (x == 0.0 or not finite(x)) {
+        return tuple2(vf(x), TAG);
+    }
+    let small = fabs(x) < 1.0e-300;
+    let y = if (small) {
+        x * pow2(100)
+    } else {
+        x
+    };
+    let b = bits(y);
+    let e = si((b >> 52) & 2047) - 1022;
+    return tuple2(vf(unbits((b & 0x800F_FFFF_FFFF_FFFF) | 0x3FE0_0000_0000_0000)), vint(ui(if (small) {
+        e - 100
+    } else {
+        e
+    })));
+}
+
+@overflowWrapping
+pub func n_rt_gcd2(a: uint64, n: uint64, kw: uint64): uint64 {
+    let x = index_big(bufGetU64(a, 0));
+    if (x == 0) {
+        return 0;
+    }
+    let y = index_big(bufGetU64(a, 1));
+    if (y == 0) {
+        return 0;
+    }
+    return int_gcd(x, y);
+}
+
+@overflowWrapping
+pub func n_rt_float_bits(a: uint64, n: uint64, kw: uint64): uint64 {
+    let t111 = real_arg(bufGetU64(a, 0));
+    if (t111 == 0) {
+        return 0;
+    }
+    return vu64(bits(g_f), 0);
+}
+
+@overflowWrapping
+pub func n_rt_bits_float(a: uint64, n: uint64, kw: uint64): uint64 {
+    let v = as_int(bufGetU64(a, 0));
+    if (v == 0) {
+        return vf(0.0);
+    }
+    load(v, 0);
+    let lo = if (g_ln[0] > 0) {
+        bufGetU32(g_lp[0], 0)
+    } else {
+        (0 as uint64)
+    };
+    let hi = if (g_ln[0] > 1) {
+        bufGetU32(g_lp[0], 1)
+    } else {
+        (0 as uint64)
+    };
+    return vf(unbits(lo | (hi << 32)));
+}
+
+# ---------------------------------------------------------------- _rt: the host
+@overflowWrapping
+pub func os_error(path: uint64): uint64 {
+    let m = g_fault;
+    let p = sp(m);
+    let k = sn(m);
+    var id = T_OSERR;
+    var no: uint64 = 5;
+    var t = m;
+    if (find(p, k, sp(lit("No such file")), 12) != MISSING) {
+        id = T_FNFERR;
+        no = 2;
+        t = lit("No such file or directory");
+    } else if (find(p, k, sp(lit("ermission")), 9) != MISSING) {
+        id = T_PERMERR;
+        no = 13;
+        t = lit("Permission denied");
+    } else if (find(p, k, sp(lit("s a directory")), 13) != MISSING) {
+        id = T_ISDIRERR;
+        no = 21;
+        t = lit("Is a directory");
+    }
+    let e = make_exc(id, tuple2(TAG | no, t));
+    let d = e + 8;
+    d_put(d, S_errno, TAG | no);
+    d_put(d, S_strerror, t);
+    d_put(d, S_filename, path);
+    g_exc = e;
+    return 0;
+}
+
+@overflowWrapping
+pub func n_rt_clock(a: uint64, n: uint64, kw: uint64): uint64 {
+    let w = index(bufGetU64(a, 0));
+    if (g_exc != 0) {
+        return 0;
+    }
+    return vint(clock(w));
+}
+
+@overflowWrapping
+pub func n_rt_sleep_ns(a: uint64, n: uint64, kw: uint64): uint64 {
+    let w = index(bufGetU64(a, 0));
+    if (g_exc != 0) {
+        return 0;
+    }
+    sleep_ns(w);
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_rt_flush(a: uint64, n: uint64, kw: uint64): uint64 {
+    flush();
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_rt_out(a: uint64, n: uint64, kw: uint64): uint64 {
+    let s = sarg(bufGetU64(a, 0), "text");
+    if (s == 0) {
+        return 0;
+    }
+    emit(s);
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_rt_eprint(a: uint64, n: uint64, kw: uint64): uint64 {
+    let s = sarg(bufGetU64(a, 0), "text");
+    if (s == 0) {
+        return 0;
+    }
+    eprint(s);
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_rt_readline(a: uint64, n: uint64, kw: uint64): uint64 {
+    let s = read_line();
+    return if (s == 0) {
+        S__empty
+    } else {
+        s
+    };
+}
+
+@overflowWrapping
+pub func n_rt_read_text(a: uint64, n: uint64, kw: uint64): uint64 {
+    let p = sarg(bufGetU64(a, 0), "path");
+    if (p == 0) {
+        return 0;
+    }
+    let b = read_file(p);
+    if (b == 0) {
+        return os_error(bufGetU64(a, 0));
+    }
+    let s = lossy(by_p(b), by_n(b));
+    by_free(b);
+    return s;
+}
+
+@overflowWrapping
+pub func n_rt_read_bytes(a: uint64, n: uint64, kw: uint64): uint64 {
+    let p = sarg(bufGetU64(a, 0), "path");
+    if (p == 0) {
+        return 0;
+    }
+    let b = read_file(p);
+    return if (b == 0) {
+        os_error(bufGetU64(a, 0))
+    } else {
+        b
+    };
+}
+
+@overflowWrapping
+pub func n_rt_read_packed(a: uint64, n: uint64, kw: uint64): uint64 {
+    let p = sarg(bufGetU64(a, 0), "path");
+    if (p == 0) {
+        return 0;
+    }
+    let b = read_packed(p);
+    if (b == 0) {
+        return os_error(bufGetU64(a, 0));
+    }
+    let s = lossy(by_p(b), by_n(b));
+    by_free(b);
+    return s;
+}
+
+@overflowWrapping
+pub func n_rt_write_text(a: uint64, n: uint64, kw: uint64): uint64 {
+    let p = sarg(bufGetU64(a, 0), "path");
+    if (p == 0) {
+        return 0;
+    }
+    let s = sarg(bufGetU64(a, 1), "data");
+    if (s == 0) {
+        return 0;
+    }
+    return if (write_file(p, s)) {
+        NONE
+    } else {
+        os_error(bufGetU64(a, 0))
+    };
+}
+
+@overflowWrapping
+pub func n_rt_remove(a: uint64, n: uint64, kw: uint64): uint64 {
+    let p = sarg(bufGetU64(a, 0), "path");
+    if (p == 0) {
+        return 0;
+    }
+    return if (remove_file(p)) {
+        NONE
+    } else {
+        os_error(bufGetU64(a, 0))
+    };
+}
+
+@overflowWrapping
+pub func n_rt_exists(a: uint64, n: uint64, kw: uint64): uint64 {
+    let p = sarg(bufGetU64(a, 0), "path");
+    if (p == 0) {
+        return 0;
+    }
+    return vb(file_exists(p));
+}
+
+@overflowWrapping
+pub func n_rt_env(a: uint64, n: uint64, kw: uint64): uint64 {
+    let p = sarg(bufGetU64(a, 0), "name");
+    if (p == 0) {
+        return 0;
+    }
+    return env_var(p);
+}
+
+# ---------------------------------------------------------------- _rt: the runtime itself
+@overflowWrapping
+pub func n_rt_argv(a: uint64, n: uint64, kw: uint64): uint64 {
+    return g_argv;
+}
+
+@overflowWrapping
+pub func n_rt_modules(a: uint64, n: uint64, kw: uint64): uint64 {
+    return dict_copy(g_modules, 0);
+}
+
+@overflowWrapping
+pub func n_rt_exc_info(a: uint64, n: uint64, kw: uint64): uint64 {
+    return if (g_handled == 0) {
+        NONE
+    } else {
+        g_handled
+    };
+}
+
+@overflowWrapping
+pub func n_rt_tb_lines(a: uint64, n: uint64, kw: uint64): uint64 {
+    return h_format_exc(bufGetU64(a, 0), false);
+}
+
+@overflowWrapping
+pub func n_rt_setrecursionlimit(a: uint64, n: uint64, kw: uint64): uint64 {
+    let w = index(bufGetU64(a, 0));
+    if (g_exc != 0) {
+        return 0;
+    }
+    g_reclimit = if (si(w) < 10) {
+        (10 as uint64)
+    } else if (w > 20000) {
+        (20000 as uint64)
+    } else {
+        w
+    };
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_rt_getrecursionlimit(a: uint64, n: uint64, kw: uint64): uint64 {
+    return TAG | g_reclimit;
+}
+
+@overflowWrapping
+pub func n_rt_set_budget(a: uint64, n: uint64, kw: uint64): uint64 {
+    let w = index(bufGetU64(a, 0));
+    if (g_exc != 0) {
+        return 0;
+    }
+    g_budget = si(w);
+    return NONE;
+}
+
+@overflowWrapping
+pub func n_rt_intern(a: uint64, n: uint64, kw: uint64): uint64 {
+    let s = sarg(bufGetU64(a, 0), "intern() argument");
+    if (s == 0) {
+        return 0;
+    }
+    return intern(s);
+}
+
+@overflowWrapping
+pub func n_rt_gc_collect(a: uint64, n: uint64, kw: uint64): uint64 {
+    g_threshold = 0;
+    return TAG | count_objects();
+}
+
+@overflowWrapping
+pub func n_rt_heap_size(a: uint64, n: uint64, kw: uint64): uint64 {
+    return TAG | count_objects();
+}
+
+@overflowWrapping
+pub func n_rt_awaitable(a: uint64, n: uint64, kw: uint64): uint64 {
+    return awaitable(bufGetU64(a, 0));
+}
+
+@overflowWrapping
+pub func n_rt_step(a: uint64, n: uint64, kw: uint64): uint64 {
+    let e = argor(a, n, 2, NONE);
+    let r = if (e != NONE) {
+        throw_into(bufGetU64(a, 0), e)
+    } else {
+        send_any(bufGetU64(a, 0), bufGetU64(a, 1))
+    };
+    if (r == 0) {
+        return 0;
+    }
+    return tuple2(vb(not g_returned), r);
+}
+
+@overflowWrapping
+pub func n_rt_type_new(a: uint64, n: uint64, kw: uint64): uint64 {
+    return type_call(bufGetU64(a, 0), a + 8, a + 32, kw);
+}
+
+@overflowWrapping
+pub func n_rt_class_ns(a: uint64, n: uint64, kw: uint64): uint64 {
+    if (not is_class(bufGetU64(a, 0))) {
+        return err(T_TYPEERR, "not a class");
+    }
+    return d_keys(bufGetU64(a, 0) + 8);
+}
+
+@overflowWrapping
+pub func n_rt_union(a: uint64, n: uint64, kw: uint64): uint64 {
+    var u = bufGetU64(a, 0);
+    for (var i: uint64 = 1; i < n; i = i + 1) {
+        u = make_union(u, bufGetU64(a, i));
+    }
+    return u;
+}
+
+@overflowWrapping
+pub func n_rt_alias(a: uint64, n: uint64, kw: uint64): uint64 {
+    return make_alias(bufGetU64(a, 0), bufGetU64(a, 1));
+}
+
+@overflowWrapping
+pub func n_rt_isfunc(a: uint64, n: uint64, kw: uint64): uint64 {
+    return vb(kind(bufGetU64(a, 0)) == K_FUNC);
+}
+
+@overflowWrapping
+pub func n_rt_funcflags(a: uint64, n: uint64, kw: uint64): uint64 {
+    return if (kind(bufGetU64(a, 0)) == K_FUNC) {
+        TAG | (code_flags(f_code(bufGetU64(a, 0))) & 12)
+    } else {
+        TAG
+    };
+}
+
+@overflowWrapping
+pub func n_rt_inst_dict(a: uint64, n: uint64, kw: uint64): uint64 {
+    return getattr(bufGetU64(a, 0), S___dict__);
+}
+
+@overflowWrapping
+pub func n_rt_obj_new(a: uint64, n: uint64, kw: uint64): uint64 {
+    return object_new(bufGetU64(a, 0), a + 8, n - 1, kw);
+}
+
+@overflowWrapping
+pub func n_rt_is_abstract(a: uint64, n: uint64, kw: uint64): uint64 {
+    let x = lookup(bufGetU64(a, 0), S___abstractmethods__);
+    if (x == 0) {
+        return FALSE;
+    }
+    let m = len(x);
+    if (m == 0) {
+        return 0;
+    }
+    return vb(m > 1);
+}
+
+@overflowWrapping
+pub func n_rt_getattr_static(a: uint64, n: uint64, kw: uint64): uint64 {
+    let s = sarg(bufGetU64(a, 1), "attribute name");
+    if (s == 0) {
+        return 0;
+    }
+    return or_else(lookup(bufGetU64(a, 0), known(s)), NOTIMPL);
+}
+
+@overflowWrapping
+pub func n_rt_set_typelike(a: uint64, n: uint64, kw: uint64): uint64 {
+    if (not is_class(bufGetU64(a, 0))) {
+        return err(T_TYPEERR, "not a class");
+    }
+    d_put(bufGetU64(a, 0) + 8, S__0typelike, TRUE);
+    classes_changed();
+    return NONE;
+}
+
+# The builtin with this number. The numbers are those `def_natives` registers.
+@overflowWrapping
+pub func call_native(id: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
+    match id {
+        0 => {
+            return n_object_init_(a, n, kw);
+        }
+        1 => {
+            return n_object_new_(a, n, kw);
+        }
+        2 => {
+            return n_object_repr_(a, n, kw);
+        }
+        3 => {
+            return n_object_str_(a, n, kw);
+        }
+        4 => {
+            return n_object_eq_(a, n, kw);
+        }
+        5 => {
+            return n_object_ne_(a, n, kw);
+        }
+        6 => {
+            return n_object_lt_(a, n, kw);
+        }
+        7 => {
+            return n_object_le_(a, n, kw);
+        }
+        8 => {
+            return n_object_gt_(a, n, kw);
+        }
+        9 => {
+            return n_object_ge_(a, n, kw);
+        }
+        10 => {
+            return n_object_hash_(a, n, kw);
+        }
+        11 => {
+            return n_object_setattr_(a, n, kw);
+        }
+        12 => {
+            return n_object_delattr_(a, n, kw);
+        }
+        13 => {
+            return n_object_getattribute_(a, n, kw);
+        }
+        14 => {
+            return n_object_init_subclass_(a, n, kw);
+        }
+        15 => {
+            return n_object_format_(a, n, kw);
+        }
+        16 => {
+            return n_object_dir_(a, n, kw);
+        }
+        17 => {
+            return n_object_reduce_(a, n, kw);
+        }
+        18 => {
+            return n_object_sizeof_(a, n, kw);
+        }
+        19 => {
+            return n_object_len_(a, n, kw);
+        }
+        20 => {
+            return n_object_iter_(a, n, kw);
+        }
+        21 => {
+            return n_object_getitem_(a, n, kw);
+        }
+        22 => {
+            return n_object_setitem_(a, n, kw);
+        }
+        23 => {
+            return n_object_delitem_(a, n, kw);
+        }
+        24 => {
+            return n_object_contains_(a, n, kw);
+        }
+        25 => {
+            return n_type_mro(a, n, kw);
+        }
+        26 => {
+            return n_type_setattr_(a, n, kw);
+        }
+        27 => {
+            return n_type_delattr_(a, n, kw);
+        }
+        28 => {
+            return n_type_new_(a, n, kw);
+        }
+        29 => {
+            return n_type_init_(a, n, kw);
+        }
+        30 => {
+            return n_type_call_(a, n, kw);
+        }
+        31 => {
+            return n_type_subclasses_(a, n, kw);
+        }
+        32 => {
+            return n_type_instancecheck_(a, n, kw);
+        }
+        33 => {
+            return n_type_subclasscheck_(a, n, kw);
+        }
+        34 => {
+            return n_baseexc_init_(a, n, kw);
+        }
+        35 => {
+            return n_baseexc_with_traceback(a, n, kw);
+        }
+        36 => {
+            return n_baseexc_add_note(a, n, kw);
+        }
+        37 => {
+            return n_baseexcgroup_str_(a, n, kw);
+        }
+        38 => {
+            return n_baseexcgroup_derive(a, n, kw);
+        }
+        39 => {
+            return n_baseexcgroup_split(a, n, kw);
+        }
+        40 => {
+            return n_baseexcgroup_subgroup(a, n, kw);
+        }
+        41 => {
+            return n_list_append(a, n, kw);
+        }
+        42 => {
+            return n_list_extend(a, n, kw);
+        }
+        43 => {
+            return n_list_insert(a, n, kw);
+        }
+        44 => {
+            return n_list_pop(a, n, kw);
+        }
+        45 => {
+            return n_list_remove(a, n, kw);
+        }
+        46 => {
+            return n_list_clear(a, n, kw);
+        }
+        47 => {
+            return n_list_copy(a, n, kw);
+        }
+        48 => {
+            return n_list_reverse(a, n, kw);
+        }
+        49 => {
+            return n_list_index(a, n, kw);
+        }
+        50 => {
+            return n_list_count(a, n, kw);
+        }
+        51 => {
+            return n_list_sort(a, n, kw);
+        }
+        52 => {
+            return n_list_init_(a, n, kw);
+        }
+        53 => {
+            return n_list_reversed_(a, n, kw);
+        }
+        54 => {
+            return n_dict_get(a, n, kw);
+        }
+        55 => {
+            return n_dict_keys(a, n, kw);
+        }
+        56 => {
+            return n_dict_values(a, n, kw);
+        }
+        57 => {
+            return n_dict_items(a, n, kw);
+        }
+        58 => {
+            return n_dict_pop(a, n, kw);
+        }
+        59 => {
+            return n_dict_popitem(a, n, kw);
+        }
+        60 => {
+            return n_dict_setdefault(a, n, kw);
+        }
+        61 => {
+            return n_dict_update(a, n, kw);
+        }
+        62 => {
+            return n_dict_clear(a, n, kw);
+        }
+        63 => {
+            return n_dict_copy(a, n, kw);
+        }
+        64 => {
+            return n_frozendict_copy(a, n, kw);
+        }
+        65 => {
+            return n_dict_fromkeys(a, n, kw);
+        }
+        66 => {
+            return n_frozendict_fromkeys(a, n, kw);
+        }
+        67 => {
+            return n_set_add(a, n, kw);
+        }
+        68 => {
+            return n_set_discard(a, n, kw);
+        }
+        69 => {
+            return n_set_remove(a, n, kw);
+        }
+        70 => {
+            return n_set_pop(a, n, kw);
+        }
+        71 => {
+            return n_set_clear(a, n, kw);
+        }
+        72 => {
+            return n_set_copy(a, n, kw);
+        }
+        73 => {
+            return n_frozenset_copy(a, n, kw);
+        }
+        74 => {
+            return n_set_init_(a, n, kw);
+        }
+        75 => {
+            return n_set_update(a, n, kw);
+        }
+        76 => {
+            return n_set_intersection_update(a, n, kw);
+        }
+        77 => {
+            return n_set_difference_update(a, n, kw);
+        }
+        78 => {
+            return n_set_symmetric_difference_update(a, n, kw);
+        }
+        79 => {
+            return n_set_union(a, n, kw);
+        }
+        80 => {
+            return n_set_intersection(a, n, kw);
+        }
+        81 => {
+            return n_set_difference(a, n, kw);
+        }
+        82 => {
+            return n_set_symmetric_difference(a, n, kw);
+        }
+        83 => {
+            return n_set_issubset(a, n, kw);
+        }
+        84 => {
+            return n_set_issuperset(a, n, kw);
+        }
+        85 => {
+            return n_set_isdisjoint(a, n, kw);
+        }
+        86 => {
+            return n_int_add_(a, n, kw);
+        }
+        87 => {
+            return n_int_radd_(a, n, kw);
+        }
+        88 => {
+            return n_int_sub_(a, n, kw);
+        }
+        89 => {
+            return n_int_rsub_(a, n, kw);
+        }
+        90 => {
+            return n_int_mul_(a, n, kw);
+        }
+        91 => {
+            return n_int_rmul_(a, n, kw);
+        }
+        92 => {
+            return n_int_truediv_(a, n, kw);
+        }
+        93 => {
+            return n_int_rtruediv_(a, n, kw);
+        }
+        94 => {
+            return n_int_mod_(a, n, kw);
+        }
+        95 => {
+            return n_int_rmod_(a, n, kw);
+        }
+        96 => {
+            return n_int_pow_(a, n, kw);
+        }
+        97 => {
+            return n_int_rpow_(a, n, kw);
+        }
+        98 => {
+            return n_int_lshift_(a, n, kw);
+        }
+        99 => {
+            return n_int_rlshift_(a, n, kw);
+        }
+        100 => {
+            return n_int_rshift_(a, n, kw);
+        }
+        101 => {
+            return n_int_rrshift_(a, n, kw);
+        }
+        102 => {
+            return n_int_or_(a, n, kw);
+        }
+        103 => {
+            return n_int_ror_(a, n, kw);
+        }
+        104 => {
+            return n_int_xor_(a, n, kw);
+        }
+        105 => {
+            return n_int_rxor_(a, n, kw);
+        }
+        106 => {
+            return n_int_and_(a, n, kw);
+        }
+        107 => {
+            return n_int_rand_(a, n, kw);
+        }
+        108 => {
+            return n_int_floordiv_(a, n, kw);
+        }
+        109 => {
+            return n_int_rfloordiv_(a, n, kw);
+        }
+        110 => {
+            return n_list_iadd_(a, n, kw);
+        }
+        111 => {
+            return n_list_imul_(a, n, kw);
+        }
+        112 => {
+            return n_set_ior_(a, n, kw);
+        }
+        113 => {
+            return n_set_iand_(a, n, kw);
+        }
+        114 => {
+            return n_set_isub_(a, n, kw);
+        }
+        115 => {
+            return n_set_ixor_(a, n, kw);
+        }
+        116 => {
+            return n_int_neg_(a, n, kw);
+        }
+        117 => {
+            return n_int_pos_(a, n, kw);
+        }
+        118 => {
+            return n_int_invert_(a, n, kw);
+        }
+        119 => {
+            return n_int_abs_(a, n, kw);
+        }
+        120 => {
+            return n_int_divmod_(a, n, kw);
+        }
+        121 => {
+            return n_int_round_(a, n, kw);
+        }
+        122 => {
+            return n_int_trunc_(a, n, kw);
+        }
+        123 => {
+            return n_int_floor_(a, n, kw);
+        }
+        124 => {
+            return n_int_ceil_(a, n, kw);
+        }
+        125 => {
+            return n_int_bool_(a, n, kw);
+        }
+        126 => {
+            return n_float_floor_(a, n, kw);
+        }
+        127 => {
+            return n_float_ceil_(a, n, kw);
+        }
+        128 => {
+            return n_int_bit_length(a, n, kw);
+        }
+        129 => {
+            return n_int_bit_count(a, n, kw);
+        }
+        130 => {
+            return n_int_is_integer(a, n, kw);
+        }
+        131 => {
+            return n_int_as_integer_ratio(a, n, kw);
+        }
+        132 => {
+            return n_int_conjugate(a, n, kw);
+        }
+        133 => {
+            return n_int_float_(a, n, kw);
+        }
+        134 => {
+            return n_int_to_bytes(a, n, kw);
+        }
+        135 => {
+            return n_int_from_bytes(a, n, kw);
+        }
+        136 => {
+            return n_float_is_integer(a, n, kw);
+        }
+        137 => {
+            return n_float_conjugate(a, n, kw);
+        }
+        138 => {
+            return n_float_int_(a, n, kw);
+        }
+        139 => {
+            return n_float_hex(a, n, kw);
+        }
+        140 => {
+            return n_float_fromhex(a, n, kw);
+        }
+        141 => {
+            return n_float_as_integer_ratio(a, n, kw);
+        }
+        142 => {
+            return n_complex_conjugate(a, n, kw);
+        }
+        143 => {
+            return n_range_index(a, n, kw);
+        }
+        144 => {
+            return n_range_count(a, n, kw);
+        }
+        145 => {
+            return n_slice_indices(a, n, kw);
+        }
+        146 => {
+            return n_property_getter(a, n, kw);
+        }
+        147 => {
+            return n_property_setter(a, n, kw);
+        }
+        148 => {
+            return n_property_deleter(a, n, kw);
+        }
+        149 => {
+            return n_property_get_(a, n, kw);
+        }
+        150 => {
+            return n_property_set_(a, n, kw);
+        }
+        151 => {
+            return n_property_delete_(a, n, kw);
+        }
+        152 => {
+            return n_staticmethod_get_(a, n, kw);
+        }
+        153 => {
+            return n_classmethod_get_(a, n, kw);
+        }
+        154 => {
+            return n_function_get_(a, n, kw);
+        }
+        155 => {
+            return n_function_call_(a, n, kw);
+        }
+        156 => {
+            return n_generator_send(a, n, kw);
+        }
+        157 => {
+            return n_generator_throw(a, n, kw);
+        }
+        158 => {
+            return n_generator_close(a, n, kw);
+        }
+        159 => {
+            return n_generator_next_(a, n, kw);
+        }
+        160 => {
+            return n_generator_iter_(a, n, kw);
+        }
+        161 => {
+            return n_coroutine_await_(a, n, kw);
+        }
+        162 => {
+            return n_iterator_send(a, n, kw);
+        }
+        163 => {
+            return n_iterator_close(a, n, kw);
+        }
+        164 => {
+            return n_iterator_next_(a, n, kw);
+        }
+        165 => {
+            return n_asyncgen_anext_(a, n, kw);
+        }
+        166 => {
+            return n_asyncgen_asend(a, n, kw);
+        }
+        167 => {
+            return n_asyncgen_athrow(a, n, kw);
+        }
+        168 => {
+            return n_asyncgen_aclose(a, n, kw);
+        }
+        169 => {
+            return n_str_upper(a, n, kw);
+        }
+        170 => {
+            return n_str_lower(a, n, kw);
+        }
+        171 => {
+            return n_str_casefold(a, n, kw);
+        }
+        172 => {
+            return n_str_title(a, n, kw);
+        }
+        173 => {
+            return n_str_capitalize(a, n, kw);
+        }
+        174 => {
+            return n_str_swapcase(a, n, kw);
+        }
+        175 => {
+            return n_str_strip(a, n, kw);
+        }
+        176 => {
+            return n_str_lstrip(a, n, kw);
+        }
+        177 => {
+            return n_str_rstrip(a, n, kw);
+        }
+        178 => {
+            return n_str_split(a, n, kw);
+        }
+        179 => {
+            return n_str_rsplit(a, n, kw);
+        }
+        180 => {
+            return n_str_splitlines(a, n, kw);
+        }
+        181 => {
+            return n_str_join(a, n, kw);
+        }
+        182 => {
+            return n_str_replace(a, n, kw);
+        }
+        183 => {
+            return n_str_find(a, n, kw);
+        }
+        184 => {
+            return n_str_rfind(a, n, kw);
+        }
+        185 => {
+            return n_str_index(a, n, kw);
+        }
+        186 => {
+            return n_str_rindex(a, n, kw);
+        }
+        187 => {
+            return n_str_count(a, n, kw);
+        }
+        188 => {
+            return n_str_startswith(a, n, kw);
+        }
+        189 => {
+            return n_str_endswith(a, n, kw);
+        }
+        190 => {
+            return n_str_removeprefix(a, n, kw);
+        }
+        191 => {
+            return n_str_removesuffix(a, n, kw);
+        }
+        192 => {
+            return n_str_partition(a, n, kw);
+        }
+        193 => {
+            return n_str_rpartition(a, n, kw);
+        }
+        194 => {
+            return n_str_ljust(a, n, kw);
+        }
+        195 => {
+            return n_str_rjust(a, n, kw);
+        }
+        196 => {
+            return n_str_center(a, n, kw);
+        }
+        197 => {
+            return n_str_zfill(a, n, kw);
+        }
+        198 => {
+            return n_str_expandtabs(a, n, kw);
+        }
+        199 => {
+            return n_str_isdigit(a, n, kw);
+        }
+        200 => {
+            return n_str_isdecimal(a, n, kw);
+        }
+        201 => {
+            return n_str_isnumeric(a, n, kw);
+        }
+        202 => {
+            return n_str_isalpha(a, n, kw);
+        }
+        203 => {
+            return n_str_isalnum(a, n, kw);
+        }
+        204 => {
+            return n_str_isspace(a, n, kw);
+        }
+        205 => {
+            return n_str_isascii(a, n, kw);
+        }
+        206 => {
+            return n_str_isprintable(a, n, kw);
+        }
+        207 => {
+            return n_str_isidentifier(a, n, kw);
+        }
+        208 => {
+            return n_str_isupper(a, n, kw);
+        }
+        209 => {
+            return n_str_islower(a, n, kw);
+        }
+        210 => {
+            return n_str_istitle(a, n, kw);
+        }
+        211 => {
+            return n_str_encode(a, n, kw);
+        }
+        212 => {
+            return n_str_format(a, n, kw);
+        }
+        213 => {
+            return n_str_format_map(a, n, kw);
+        }
+        214 => {
+            return n_str_maketrans(a, n, kw);
+        }
+        215 => {
+            return n_str_translate(a, n, kw);
+        }
+        216 => {
+            return n_bytes_strip(a, n, kw);
+        }
+        217 => {
+            return n_bytes_lstrip(a, n, kw);
+        }
+        218 => {
+            return n_bytes_rstrip(a, n, kw);
+        }
+        219 => {
+            return n_bytes_split(a, n, kw);
+        }
+        220 => {
+            return n_bytes_rsplit(a, n, kw);
+        }
+        221 => {
+            return n_bytes_find(a, n, kw);
+        }
+        222 => {
+            return n_bytes_rfind(a, n, kw);
+        }
+        223 => {
+            return n_bytes_index(a, n, kw);
+        }
+        224 => {
+            return n_bytes_rindex(a, n, kw);
+        }
+        225 => {
+            return n_bytes_count(a, n, kw);
+        }
+        226 => {
+            return n_bytes_replace(a, n, kw);
+        }
+        227 => {
+            return n_bytes_startswith(a, n, kw);
+        }
+        228 => {
+            return n_bytes_endswith(a, n, kw);
+        }
+        229 => {
+            return n_bytes_removeprefix(a, n, kw);
+        }
+        230 => {
+            return n_bytes_removesuffix(a, n, kw);
+        }
+        231 => {
+            return n_bytes_partition(a, n, kw);
+        }
+        232 => {
+            return n_bytes_rpartition(a, n, kw);
+        }
+        233 => {
+            return n_bytes_center(a, n, kw);
+        }
+        234 => {
+            return n_bytes_ljust(a, n, kw);
+        }
+        235 => {
+            return n_bytes_rjust(a, n, kw);
+        }
+        236 => {
+            return n_bytes_zfill(a, n, kw);
+        }
+        237 => {
+            return n_bytes_expandtabs(a, n, kw);
+        }
+        238 => {
+            return n_bytes_upper(a, n, kw);
+        }
+        239 => {
+            return n_bytes_lower(a, n, kw);
+        }
+        240 => {
+            return n_bytes_title(a, n, kw);
+        }
+        241 => {
+            return n_bytes_capitalize(a, n, kw);
+        }
+        242 => {
+            return n_bytes_swapcase(a, n, kw);
+        }
+        243 => {
+            return n_bytes_isalpha(a, n, kw);
+        }
+        244 => {
+            return n_bytes_isdigit(a, n, kw);
+        }
+        245 => {
+            return n_bytes_isalnum(a, n, kw);
+        }
+        246 => {
+            return n_bytes_isspace(a, n, kw);
+        }
+        247 => {
+            return n_bytes_isupper(a, n, kw);
+        }
+        248 => {
+            return n_bytes_islower(a, n, kw);
+        }
+        249 => {
+            return n_bytes_istitle(a, n, kw);
+        }
+        250 => {
+            return n_bytes_isascii(a, n, kw);
+        }
+        251 => {
+            return n_bytes_splitlines(a, n, kw);
+        }
+        252 => {
+            return n_bytes_decode(a, n, kw);
+        }
+        253 => {
+            return n_bytes_hex(a, n, kw);
+        }
+        254 => {
+            return n_bytes_fromhex(a, n, kw);
+        }
+        255 => {
+            return n_bytes_join(a, n, kw);
+        }
+        256 => {
+            return n_bytes_translate(a, n, kw);
+        }
+        257 => {
+            return n_bytes_maketrans(a, n, kw);
+        }
+        258 => {
+            return n_bytearray_append(a, n, kw);
+        }
+        259 => {
+            return n_bytearray_extend(a, n, kw);
+        }
+        260 => {
+            return n_bytearray_pop(a, n, kw);
+        }
+        261 => {
+            return n_bytearray_insert(a, n, kw);
+        }
+        262 => {
+            return n_bytearray_remove(a, n, kw);
+        }
+        263 => {
+            return n_bytearray_clear(a, n, kw);
+        }
+        264 => {
+            return n_bytearray_reverse(a, n, kw);
+        }
+        265 => {
+            return n_bytearray_copy(a, n, kw);
+        }
+        266 => {
+            return n_bytearray_init_(a, n, kw);
+        }
+        267 => {
+            return n_fn_print(a, n, kw);
+        }
+        268 => {
+            return n_fn_len(a, n, kw);
+        }
+        269 => {
+            return n_fn_repr(a, n, kw);
+        }
+        270 => {
+            return n_fn_ascii(a, n, kw);
+        }
+        271 => {
+            return n_fn_abs(a, n, kw);
+        }
+        272 => {
+            return n_fn_min(a, n, kw);
+        }
+        273 => {
+            return n_fn_max(a, n, kw);
+        }
+        274 => {
+            return n_fn_sum(a, n, kw);
+        }
+        275 => {
+            return n_fn_sorted(a, n, kw);
+        }
+        276 => {
+            return n_fn_any(a, n, kw);
+        }
+        277 => {
+            return n_fn_all(a, n, kw);
+        }
+        278 => {
+            return n_fn_isinstance(a, n, kw);
+        }
+        279 => {
+            return n_fn_issubclass(a, n, kw);
+        }
+        280 => {
+            return n_fn_hasattr(a, n, kw);
+        }
+        281 => {
+            return n_fn_getattr(a, n, kw);
+        }
+        282 => {
+            return n_fn_setattr(a, n, kw);
+        }
+        283 => {
+            return n_fn_delattr(a, n, kw);
+        }
+        284 => {
+            return n_fn_ord(a, n, kw);
+        }
+        285 => {
+            return n_fn_chr(a, n, kw);
+        }
+        286 => {
+            return n_fn_hex(a, n, kw);
+        }
+        287 => {
+            return n_fn_oct(a, n, kw);
+        }
+        288 => {
+            return n_fn_bin(a, n, kw);
+        }
+        289 => {
+            return n_fn_round(a, n, kw);
+        }
+        290 => {
+            return n_fn_divmod(a, n, kw);
+        }
+        291 => {
+            return n_fn_pow(a, n, kw);
+        }
+        292 => {
+            return n_fn_hash(a, n, kw);
+        }
+        293 => {
+            return n_fn_id(a, n, kw);
+        }
+        294 => {
+            return n_fn_iter(a, n, kw);
+        }
+        295 => {
+            return n_fn_next(a, n, kw);
+        }
+        296 => {
+            return n_fn_callable(a, n, kw);
+        }
+        297 => {
+            return n_fn_format(a, n, kw);
+        }
+        298 => {
+            return n_fn_vars(a, n, kw);
+        }
+        299 => {
+            return n_fn_dir(a, n, kw);
+        }
+        300 => {
+            return n_fn_aiter(a, n, kw);
+        }
+        301 => {
+            return n_fn_anext(a, n, kw);
+        }
+        302 => {
+            return n_fn_exit(a, n, kw);
+        }
+        303 => {
+            return n_fn_input(a, n, kw);
+        }
+        304 => {
+            return n_fn_import_(a, n, kw);
+        }
+        305 => {
+            return n_fn_eval(a, n, kw);
+        }
+        306 => {
+            return n_rt_sin(a, n, kw);
+        }
+        307 => {
+            return n_rt_cos(a, n, kw);
+        }
+        308 => {
+            return n_rt_tan(a, n, kw);
+        }
+        309 => {
+            return n_rt_asin(a, n, kw);
+        }
+        310 => {
+            return n_rt_acos(a, n, kw);
+        }
+        311 => {
+            return n_rt_atan(a, n, kw);
+        }
+        312 => {
+            return n_rt_sinh(a, n, kw);
+        }
+        313 => {
+            return n_rt_cosh(a, n, kw);
+        }
+        314 => {
+            return n_rt_tanh(a, n, kw);
+        }
+        315 => {
+            return n_rt_asinh(a, n, kw);
+        }
+        316 => {
+            return n_rt_acosh(a, n, kw);
+        }
+        317 => {
+            return n_rt_atanh(a, n, kw);
+        }
+        318 => {
+            return n_rt_exp(a, n, kw);
+        }
+        319 => {
+            return n_rt_expm1(a, n, kw);
+        }
+        320 => {
+            return n_rt_log1p(a, n, kw);
+        }
+        321 => {
+            return n_rt_sqrt(a, n, kw);
+        }
+        322 => {
+            return n_rt_cbrt(a, n, kw);
+        }
+        323 => {
+            return n_rt_fabs(a, n, kw);
+        }
+        324 => {
+            return n_rt_atan2(a, n, kw);
+        }
+        325 => {
+            return n_rt_copysign(a, n, kw);
+        }
+        326 => {
+            return n_rt_fmod(a, n, kw);
+        }
+        327 => {
+            return n_rt_mpow(a, n, kw);
+        }
+        328 => {
+            return n_rt_hypot2(a, n, kw);
+        }
+        329 => {
+            return n_rt_log(a, n, kw);
+        }
+        330 => {
+            return n_rt_log2(a, n, kw);
+        }
+        331 => {
+            return n_rt_log10(a, n, kw);
+        }
+        332 => {
+            return n_rt_floor(a, n, kw);
+        }
+        333 => {
+            return n_rt_ceil(a, n, kw);
+        }
+        334 => {
+            return n_rt_trunc(a, n, kw);
+        }
+        335 => {
+            return n_rt_isnan(a, n, kw);
+        }
+        336 => {
+            return n_rt_isinf(a, n, kw);
+        }
+        337 => {
+            return n_rt_isfinite(a, n, kw);
+        }
+        338 => {
+            return n_rt_isqrt(a, n, kw);
+        }
+        339 => {
+            return n_rt_frexp(a, n, kw);
+        }
+        340 => {
+            return n_rt_gcd2(a, n, kw);
+        }
+        341 => {
+            return n_rt_float_bits(a, n, kw);
+        }
+        342 => {
+            return n_rt_bits_float(a, n, kw);
+        }
+        343 => {
+            return n_rt_clock(a, n, kw);
+        }
+        344 => {
+            return n_rt_sleep_ns(a, n, kw);
+        }
+        345 => {
+            return n_rt_flush(a, n, kw);
+        }
+        346 => {
+            return n_rt_out(a, n, kw);
+        }
+        347 => {
+            return n_rt_eprint(a, n, kw);
+        }
+        348 => {
+            return n_rt_readline(a, n, kw);
+        }
+        349 => {
+            return n_rt_read_text(a, n, kw);
+        }
+        350 => {
+            return n_rt_read_bytes(a, n, kw);
+        }
+        351 => {
+            return n_rt_read_packed(a, n, kw);
+        }
+        352 => {
+            return n_rt_write_text(a, n, kw);
+        }
+        353 => {
+            return n_rt_remove(a, n, kw);
+        }
+        354 => {
+            return n_rt_exists(a, n, kw);
+        }
+        355 => {
+            return n_rt_env(a, n, kw);
+        }
+        356 => {
+            return n_rt_argv(a, n, kw);
+        }
+        357 => {
+            return n_rt_modules(a, n, kw);
+        }
+        358 => {
+            return n_rt_exc_info(a, n, kw);
+        }
+        359 => {
+            return n_rt_tb_lines(a, n, kw);
+        }
+        360 => {
+            return n_rt_setrecursionlimit(a, n, kw);
+        }
+        361 => {
+            return n_rt_getrecursionlimit(a, n, kw);
+        }
+        362 => {
+            return n_rt_set_budget(a, n, kw);
+        }
+        363 => {
+            return n_rt_intern(a, n, kw);
+        }
+        364 => {
+            return n_rt_gc_collect(a, n, kw);
+        }
+        365 => {
+            return n_rt_heap_size(a, n, kw);
+        }
+        366 => {
+            return n_rt_awaitable(a, n, kw);
+        }
+        367 => {
+            return n_rt_step(a, n, kw);
+        }
+        368 => {
+            return n_rt_type_new(a, n, kw);
+        }
+        369 => {
+            return n_rt_class_ns(a, n, kw);
+        }
+        370 => {
+            return n_rt_union(a, n, kw);
+        }
+        371 => {
+            return n_rt_alias(a, n, kw);
+        }
+        372 => {
+            return n_rt_isfunc(a, n, kw);
+        }
+        373 => {
+            return n_rt_funcflags(a, n, kw);
+        }
+        374 => {
+            return n_rt_inst_dict(a, n, kw);
+        }
+        375 => {
+            return n_rt_obj_new(a, n, kw);
+        }
+        376 => {
+            return n_rt_is_abstract(a, n, kw);
+        }
+        377 => {
+            return n_rt_getattr_static(a, n, kw);
+        }
+        378 => {
+            return n_rt_set_typelike(a, n, kw);
+        }
+        _ => {}
+    }
+    return 0;
+}
+
+# Register every builtin: type, name, least and most arguments after `self` (255: no limit), number.
+@overflowWrapping
+pub func def_natives_0(): void {
+    def_native(T_OBJECT, "__init__", 0, 255, 0);
+    def_native(T_OBJECT, "__new__", 0, 255, 1);
+    def_native(T_OBJECT, "__repr__", 0, 0, 2);
+    def_native(T_OBJECT, "__str__", 0, 0, 3);
+    def_native(T_OBJECT, "__eq__", 1, 1, 4);
+    def_native(T_OBJECT, "__ne__", 1, 1, 5);
+    def_native(T_OBJECT, "__lt__", 1, 1, 6);
+    def_native(T_OBJECT, "__le__", 1, 1, 7);
+    def_native(T_OBJECT, "__gt__", 1, 1, 8);
+    def_native(T_OBJECT, "__ge__", 1, 1, 9);
+    def_native(T_OBJECT, "__hash__", 0, 0, 10);
+    def_native(T_OBJECT, "__setattr__", 2, 2, 11);
+    def_native(T_OBJECT, "__delattr__", 1, 1, 12);
+    def_native(T_OBJECT, "__getattribute__", 1, 1, 13);
+    def_native(T_OBJECT, "__init_subclass__", 0, 255, 14);
+    def_native(T_OBJECT, "__format__", 1, 1, 15);
+    def_native(T_OBJECT, "__dir__", 0, 0, 16);
+    def_native(T_OBJECT, "__reduce__", 0, 0, 17);
+    def_native(T_OBJECT, "__sizeof__", 0, 0, 18);
+    def_native(T_OBJECT, "__len__", 0, 0, 19);
+    def_native(T_OBJECT, "__iter__", 0, 0, 20);
+    def_native(T_OBJECT, "__getitem__", 1, 1, 21);
+    def_native(T_OBJECT, "__setitem__", 2, 2, 22);
+    def_native(T_OBJECT, "__delitem__", 1, 1, 23);
+    def_native(T_OBJECT, "__contains__", 1, 1, 24);
+    def_native(T_TYPE, "mro", 0, 0, 25);
+    def_native(T_TYPE, "__setattr__", 2, 2, 26);
+    def_native(T_TYPE, "__delattr__", 1, 1, 27);
+    def_native(T_TYPE, "__new__", 1, 3, 28);
+    def_native(T_TYPE, "__init__", 0, 255, 29);
+    def_native(T_TYPE, "__call__", 0, 255, 30);
+    def_native(T_TYPE, "__subclasses__", 0, 0, 31);
+    def_native(T_TYPE, "__instancecheck__", 1, 1, 32);
+    def_native(T_TYPE, "__subclasscheck__", 1, 1, 33);
+    def_native(T_BASEEXC, "__init__", 0, 255, 34);
+    def_native(T_BASEEXC, "with_traceback", 1, 1, 35);
+    def_native(T_BASEEXC, "add_note", 1, 1, 36);
+    def_native(T_BASEEXCGROUP, "__str__", 0, 0, 37);
+    def_native(T_BASEEXCGROUP, "derive", 1, 1, 38);
+    def_native(T_BASEEXCGROUP, "split", 1, 1, 39);
+    def_native(T_BASEEXCGROUP, "subgroup", 1, 1, 40);
+    def_native(T_LIST, "append", 1, 1, 41);
+    def_native(T_LIST, "extend", 1, 1, 42);
+    def_native(T_LIST, "insert", 2, 2, 43);
+    def_native(T_LIST, "pop", 0, 1, 44);
+    def_native(T_LIST, "remove", 1, 1, 45);
+    def_native(T_LIST, "clear", 0, 0, 46);
+    def_native(T_LIST, "copy", 0, 0, 47);
+    def_native(T_LIST, "reverse", 0, 0, 48);
+    def_native(T_LIST, "index", 1, 3, 49);
+    def_native(T_TUPLE, "index", 1, 3, 49);
+    def_native(T_LIST, "count", 1, 1, 50);
+    def_native(T_TUPLE, "count", 1, 1, 50);
+    def_native(T_LIST, "sort", 0, 0, 51);
+    def_native(T_LIST, "__init__", 0, 1, 52);
+    def_native(T_LIST, "__reversed__", 0, 0, 53);
+    def_native(T_DICT, "__reversed__", 0, 0, 53);
+    def_native(T_DICT, "get", 1, 2, 54);
+    def_native(T_FROZENDICT, "get", 1, 2, 54);
+    def_native(T_DICT, "keys", 0, 0, 55);
+    def_native(T_FROZENDICT, "keys", 0, 0, 55);
+    def_native(T_DICT, "values", 0, 0, 56);
+    def_native(T_FROZENDICT, "values", 0, 0, 56);
+    def_native(T_DICT, "items", 0, 0, 57);
+    def_native(T_FROZENDICT, "items", 0, 0, 57);
+    def_native(T_DICT, "pop", 1, 2, 58);
+    def_native(T_DICT, "popitem", 0, 0, 59);
+    def_native(T_DICT, "setdefault", 1, 2, 60);
+    def_native(T_DICT, "update", 0, 1, 61);
+    def_native(T_DICT, "__init__", 0, 1, 61);
+    def_native(T_DICT, "clear", 0, 0, 62);
+    def_native(T_DICT, "copy", 0, 0, 63);
+    def_native(T_FROZENDICT, "copy", 0, 0, 64);
+    def_native(T_DICT, "fromkeys", 1, 2, 65);
+    def_native(T_FROZENDICT, "fromkeys", 1, 2, 66);
+    def_native(T_SET, "add", 1, 1, 67);
+    def_native(T_SET, "discard", 1, 1, 68);
+    def_native(T_SET, "remove", 1, 1, 69);
+    def_native(T_SET, "pop", 0, 0, 70);
+    def_native(T_SET, "clear", 0, 0, 71);
+}
+
+@overflowWrapping
+pub func def_natives_1(): void {
+    def_native(T_SET, "copy", 0, 0, 72);
+    def_native(T_FROZENSET, "copy", 0, 0, 73);
+    def_native(T_SET, "__init__", 0, 1, 74);
+    def_native(T_SET, "update", 0, 255, 75);
+    def_native(T_SET, "intersection_update", 0, 255, 76);
+    def_native(T_SET, "difference_update", 0, 255, 77);
+    def_native(T_SET, "symmetric_difference_update", 1, 1, 78);
+    def_native(T_SET, "union", 0, 255, 79);
+    def_native(T_FROZENSET, "union", 0, 255, 79);
+    def_native(T_SET, "intersection", 0, 255, 80);
+    def_native(T_FROZENSET, "intersection", 0, 255, 80);
+    def_native(T_SET, "difference", 0, 255, 81);
+    def_native(T_FROZENSET, "difference", 0, 255, 81);
+    def_native(T_SET, "symmetric_difference", 1, 1, 82);
+    def_native(T_FROZENSET, "symmetric_difference", 1, 1, 82);
+    def_native(T_SET, "issubset", 1, 1, 83);
+    def_native(T_FROZENSET, "issubset", 1, 1, 83);
+    def_native(T_SET, "issuperset", 1, 1, 84);
+    def_native(T_FROZENSET, "issuperset", 1, 1, 84);
+    def_native(T_SET, "isdisjoint", 1, 1, 85);
+    def_native(T_FROZENSET, "isdisjoint", 1, 1, 85);
+    def_native(T_DKEYS, "isdisjoint", 1, 1, 85);
+    def_native(T_DITEMS, "isdisjoint", 1, 1, 85);
+    def_native(T_INT, "__add__", 1, 1, 86);
+    def_native(T_FLOAT, "__add__", 1, 1, 86);
+    def_native(T_COMPLEX, "__add__", 1, 1, 86);
+    def_native(T_STR, "__add__", 1, 1, 86);
+    def_native(T_BYTES, "__add__", 1, 1, 86);
+    def_native(T_BYTEARRAY, "__add__", 1, 1, 86);
+    def_native(T_LIST, "__add__", 1, 1, 86);
+    def_native(T_TUPLE, "__add__", 1, 1, 86);
+    def_native(T_INT, "__radd__", 1, 1, 87);
+    def_native(T_FLOAT, "__radd__", 1, 1, 87);
+    def_native(T_COMPLEX, "__radd__", 1, 1, 87);
+    def_native(T_INT, "__sub__", 1, 1, 88);
+    def_native(T_FLOAT, "__sub__", 1, 1, 88);
+    def_native(T_COMPLEX, "__sub__", 1, 1, 88);
+    def_native(T_SET, "__sub__", 1, 1, 88);
+    def_native(T_FROZENSET, "__sub__", 1, 1, 88);
+    def_native(T_INT, "__rsub__", 1, 1, 89);
+    def_native(T_FLOAT, "__rsub__", 1, 1, 89);
+    def_native(T_COMPLEX, "__rsub__", 1, 1, 89);
+    def_native(T_SET, "__rsub__", 1, 1, 89);
+    def_native(T_FROZENSET, "__rsub__", 1, 1, 89);
+    def_native(T_INT, "__mul__", 1, 1, 90);
+    def_native(T_FLOAT, "__mul__", 1, 1, 90);
+    def_native(T_COMPLEX, "__mul__", 1, 1, 90);
+    def_native(T_STR, "__mul__", 1, 1, 90);
+    def_native(T_BYTES, "__mul__", 1, 1, 90);
+    def_native(T_BYTEARRAY, "__mul__", 1, 1, 90);
+    def_native(T_LIST, "__mul__", 1, 1, 90);
+    def_native(T_TUPLE, "__mul__", 1, 1, 90);
+    def_native(T_INT, "__rmul__", 1, 1, 91);
+    def_native(T_FLOAT, "__rmul__", 1, 1, 91);
+    def_native(T_COMPLEX, "__rmul__", 1, 1, 91);
+    def_native(T_STR, "__rmul__", 1, 1, 91);
+    def_native(T_BYTES, "__rmul__", 1, 1, 91);
+    def_native(T_LIST, "__rmul__", 1, 1, 91);
+    def_native(T_TUPLE, "__rmul__", 1, 1, 91);
+    def_native(T_INT, "__truediv__", 1, 1, 92);
+    def_native(T_FLOAT, "__truediv__", 1, 1, 92);
+    def_native(T_COMPLEX, "__truediv__", 1, 1, 92);
+    def_native(T_INT, "__rtruediv__", 1, 1, 93);
+    def_native(T_FLOAT, "__rtruediv__", 1, 1, 93);
+    def_native(T_COMPLEX, "__rtruediv__", 1, 1, 93);
+    def_native(T_INT, "__mod__", 1, 1, 94);
+    def_native(T_FLOAT, "__mod__", 1, 1, 94);
+    def_native(T_STR, "__mod__", 1, 1, 94);
+    def_native(T_BYTES, "__mod__", 1, 1, 94);
+    def_native(T_INT, "__rmod__", 1, 1, 95);
+    def_native(T_FLOAT, "__rmod__", 1, 1, 95);
+    def_native(T_INT, "__pow__", 1, 2, 96);
+    def_native(T_FLOAT, "__pow__", 1, 2, 96);
+    def_native(T_COMPLEX, "__pow__", 1, 2, 96);
+    def_native(T_INT, "__rpow__", 1, 2, 97);
+    def_native(T_FLOAT, "__rpow__", 1, 2, 97);
+    def_native(T_COMPLEX, "__rpow__", 1, 2, 97);
+    def_native(T_INT, "__lshift__", 1, 1, 98);
+    def_native(T_INT, "__rlshift__", 1, 1, 99);
+    def_native(T_INT, "__rshift__", 1, 1, 100);
+}
+
+@overflowWrapping
+pub func def_natives_2(): void {
+    def_native(T_INT, "__rrshift__", 1, 1, 101);
+    def_native(T_INT, "__or__", 1, 1, 102);
+    def_native(T_SET, "__or__", 1, 1, 102);
+    def_native(T_FROZENSET, "__or__", 1, 1, 102);
+    def_native(T_DICT, "__or__", 1, 1, 102);
+    def_native(T_INT, "__ror__", 1, 1, 103);
+    def_native(T_SET, "__ror__", 1, 1, 103);
+    def_native(T_FROZENSET, "__ror__", 1, 1, 103);
+    def_native(T_DICT, "__ror__", 1, 1, 103);
+    def_native(T_INT, "__xor__", 1, 1, 104);
+    def_native(T_SET, "__xor__", 1, 1, 104);
+    def_native(T_FROZENSET, "__xor__", 1, 1, 104);
+    def_native(T_INT, "__rxor__", 1, 1, 105);
+    def_native(T_SET, "__rxor__", 1, 1, 105);
+    def_native(T_FROZENSET, "__rxor__", 1, 1, 105);
+    def_native(T_INT, "__and__", 1, 1, 106);
+    def_native(T_SET, "__and__", 1, 1, 106);
+    def_native(T_FROZENSET, "__and__", 1, 1, 106);
+    def_native(T_INT, "__rand__", 1, 1, 107);
+    def_native(T_SET, "__rand__", 1, 1, 107);
+    def_native(T_FROZENSET, "__rand__", 1, 1, 107);
+    def_native(T_INT, "__floordiv__", 1, 1, 108);
+    def_native(T_FLOAT, "__floordiv__", 1, 1, 108);
+    def_native(T_INT, "__rfloordiv__", 1, 1, 109);
+    def_native(T_FLOAT, "__rfloordiv__", 1, 1, 109);
+    def_native(T_LIST, "__iadd__", 1, 1, 110);
+    def_native(T_BYTEARRAY, "__iadd__", 1, 1, 110);
+    def_native(T_LIST, "__imul__", 1, 1, 111);
+    def_native(T_SET, "__ior__", 1, 1, 112);
+    def_native(T_DICT, "__ior__", 1, 1, 112);
+    def_native(T_SET, "__iand__", 1, 1, 113);
+    def_native(T_SET, "__isub__", 1, 1, 114);
+    def_native(T_SET, "__ixor__", 1, 1, 115);
+    def_native(T_INT, "__neg__", 0, 0, 116);
+    def_native(T_FLOAT, "__neg__", 0, 0, 116);
+    def_native(T_COMPLEX, "__neg__", 0, 0, 116);
+    def_native(T_INT, "__pos__", 0, 0, 117);
+    def_native(T_FLOAT, "__pos__", 0, 0, 117);
+    def_native(T_COMPLEX, "__pos__", 0, 0, 117);
+    def_native(T_INT, "__invert__", 0, 0, 118);
+    def_native(T_INT, "__abs__", 0, 0, 119);
+    def_native(T_FLOAT, "__abs__", 0, 0, 119);
+    def_native(T_COMPLEX, "__abs__", 0, 0, 119);
+    def_native(T_INT, "__divmod__", 1, 1, 120);
+    def_native(T_FLOAT, "__divmod__", 1, 1, 120);
+    def_native(T_INT, "__round__", 0, 1, 121);
+    def_native(T_FLOAT, "__round__", 0, 1, 121);
+    def_native(T_INT, "__trunc__", 0, 0, 122);
+    def_native(T_FLOAT, "__trunc__", 0, 0, 122);
+    def_native(T_INT, "__floor__", 0, 0, 123);
+    def_native(T_INT, "__ceil__", 0, 0, 124);
+    def_native(T_INT, "__bool__", 0, 0, 125);
+    def_native(T_FLOAT, "__bool__", 0, 0, 125);
+    def_native(T_COMPLEX, "__bool__", 0, 0, 125);
+    def_native(T_FLOAT, "__floor__", 0, 0, 126);
+    def_native(T_FLOAT, "__ceil__", 0, 0, 127);
+    def_native(T_INT, "bit_length", 0, 0, 128);
+    def_native(T_INT, "bit_count", 0, 0, 129);
+    def_native(T_INT, "is_integer", 0, 0, 130);
+    def_native(T_INT, "as_integer_ratio", 0, 0, 131);
+    def_native(T_INT, "conjugate", 0, 0, 132);
+    def_native(T_INT, "__index__", 0, 0, 132);
+    def_native(T_INT, "__int__", 0, 0, 132);
+    def_native(T_INT, "__float__", 0, 0, 133);
+    def_native(T_INT, "to_bytes", 0, 2, 134);
+    def_native(T_INT, "from_bytes", 1, 2, 135);
+    def_native(T_FLOAT, "is_integer", 0, 0, 136);
+    def_native(T_FLOAT, "conjugate", 0, 0, 137);
+    def_native(T_FLOAT, "__float__", 0, 0, 137);
+    def_native(T_FLOAT, "__int__", 0, 0, 138);
+    def_native(T_FLOAT, "hex", 0, 0, 139);
+    def_native(T_FLOAT, "fromhex", 1, 1, 140);
+    def_native(T_FLOAT, "as_integer_ratio", 0, 0, 141);
+    def_native(T_COMPLEX, "conjugate", 0, 0, 142);
+    def_native(T_RANGE, "index", 1, 1, 143);
+    def_native(T_RANGE, "count", 1, 1, 144);
+    def_native(T_SLICE, "indices", 1, 1, 145);
+    def_native(T_PROPERTY, "getter", 1, 1, 146);
+    def_native(T_PROPERTY, "setter", 1, 1, 147);
+    def_native(T_PROPERTY, "deleter", 1, 1, 148);
+}
+
+@overflowWrapping
+pub func def_natives_3(): void {
+    def_native(T_PROPERTY, "__get__", 1, 2, 149);
+    def_native(T_PROPERTY, "__set__", 2, 2, 150);
+    def_native(T_PROPERTY, "__delete__", 1, 1, 151);
+    def_native(T_STATICMETHOD, "__get__", 1, 2, 152);
+    def_native(T_CLASSMETHOD, "__get__", 1, 2, 153);
+    def_native(T_FUNCTION, "__get__", 1, 2, 154);
+    def_native(T_FUNCTION, "__call__", 0, 255, 155);
+    def_native(T_METHOD, "__call__", 0, 255, 155);
+    def_native(T_BUILTINFN, "__call__", 0, 255, 155);
+    def_native(T_STATICMETHOD, "__call__", 0, 255, 155);
+    def_native(T_GENERATOR, "send", 1, 1, 156);
+    def_native(T_COROUTINE, "send", 1, 1, 156);
+    def_native(T_GENERATOR, "throw", 1, 3, 157);
+    def_native(T_COROUTINE, "throw", 1, 3, 157);
+    def_native(T_ITERATOR, "throw", 1, 3, 157);
+    def_native(T_COROWRAP, "throw", 1, 3, 157);
+    def_native(T_GENERATOR, "close", 0, 0, 158);
+    def_native(T_COROUTINE, "close", 0, 0, 158);
+    def_native(T_COROWRAP, "close", 0, 0, 158);
+    def_native(T_GENERATOR, "__next__", 0, 0, 159);
+    def_native(T_GENERATOR, "__iter__", 0, 0, 160);
+    def_native(T_GENERATOR, "__aiter__", 0, 0, 160);
+    def_native(T_GENERATOR, "__await__", 0, 0, 160);
+    def_native(T_ASYNCGEN, "__iter__", 0, 0, 160);
+    def_native(T_ASYNCGEN, "__aiter__", 0, 0, 160);
+    def_native(T_ASYNCGEN, "__await__", 0, 0, 160);
+    def_native(T_ITERATOR, "__iter__", 0, 0, 160);
+    def_native(T_ITERATOR, "__aiter__", 0, 0, 160);
+    def_native(T_ITERATOR, "__await__", 0, 0, 160);
+    def_native(T_COROUTINE, "__await__", 0, 0, 161);
+    def_native(T_ITERATOR, "send", 1, 1, 162);
+    def_native(T_COROWRAP, "send", 1, 1, 162);
+    def_native(T_ITERATOR, "close", 0, 0, 163);
+    def_native(T_ITERATOR, "__next__", 0, 0, 164);
+    def_native(T_MAPT, "__next__", 0, 0, 164);
+    def_native(T_FILTERT, "__next__", 0, 0, 164);
+    def_native(T_ZIPT, "__next__", 0, 0, 164);
+    def_native(T_ENUMT, "__next__", 0, 0, 164);
+    def_native(T_REVT, "__next__", 0, 0, 164);
+    def_native(T_COROWRAP, "__next__", 0, 0, 164);
+    def_native(T_ASYNCGEN, "__anext__", 0, 0, 165);
+    def_native(T_ASYNCGEN, "asend", 1, 1, 166);
+    def_native(T_ASYNCGEN, "athrow", 1, 3, 167);
+    def_native(T_ASYNCGEN, "aclose", 0, 0, 168);
+    def_native(T_STR, "upper", 0, 0, 169);
+    def_native(T_STR, "lower", 0, 0, 170);
+    def_native(T_STR, "casefold", 0, 0, 171);
+    def_native(T_STR, "title", 0, 0, 172);
+    def_native(T_STR, "capitalize", 0, 0, 173);
+    def_native(T_STR, "swapcase", 0, 0, 174);
+    def_native(T_STR, "strip", 0, 1, 175);
+    def_native(T_STR, "lstrip", 0, 1, 176);
+    def_native(T_STR, "rstrip", 0, 1, 177);
+    def_native(T_STR, "split", 0, 2, 178);
+    def_native(T_STR, "rsplit", 0, 2, 179);
+    def_native(T_STR, "splitlines", 0, 1, 180);
+    def_native(T_STR, "join", 1, 1, 181);
+    def_native(T_STR, "replace", 2, 3, 182);
+    def_native(T_STR, "find", 1, 3, 183);
+    def_native(T_STR, "rfind", 1, 3, 184);
+    def_native(T_STR, "index", 1, 3, 185);
+    def_native(T_STR, "rindex", 1, 3, 186);
+    def_native(T_STR, "count", 1, 3, 187);
+    def_native(T_STR, "startswith", 1, 3, 188);
+    def_native(T_STR, "endswith", 1, 3, 189);
+    def_native(T_STR, "removeprefix", 1, 1, 190);
+    def_native(T_STR, "removesuffix", 1, 1, 191);
+    def_native(T_STR, "partition", 1, 1, 192);
+    def_native(T_STR, "rpartition", 1, 1, 193);
+    def_native(T_STR, "ljust", 1, 2, 194);
+    def_native(T_STR, "rjust", 1, 2, 195);
+    def_native(T_STR, "center", 1, 2, 196);
+    def_native(T_STR, "zfill", 1, 1, 197);
+    def_native(T_STR, "expandtabs", 0, 1, 198);
+    def_native(T_STR, "isdigit", 0, 0, 199);
+    def_native(T_STR, "isdecimal", 0, 0, 200);
+    def_native(T_STR, "isnumeric", 0, 0, 201);
+    def_native(T_STR, "isalpha", 0, 0, 202);
+    def_native(T_STR, "isalnum", 0, 0, 203);
+    def_native(T_STR, "isspace", 0, 0, 204);
+}
+
+@overflowWrapping
+pub func def_natives_4(): void {
+    def_native(T_STR, "isascii", 0, 0, 205);
+    def_native(T_STR, "isprintable", 0, 0, 206);
+    def_native(T_STR, "isidentifier", 0, 0, 207);
+    def_native(T_STR, "isupper", 0, 0, 208);
+    def_native(T_STR, "islower", 0, 0, 209);
+    def_native(T_STR, "istitle", 0, 0, 210);
+    def_native(T_STR, "encode", 0, 2, 211);
+    def_native(T_STR, "format", 0, 255, 212);
+    def_native(T_STR, "format_map", 1, 1, 213);
+    def_native(T_STR, "maketrans", 0, 2, 214);
+    def_native(T_STR, "translate", 1, 1, 215);
+    def_native(T_BYTES, "strip", 0, 1, 216);
+    def_native(T_BYTEARRAY, "strip", 0, 1, 216);
+    def_native(T_BYTES, "lstrip", 0, 1, 217);
+    def_native(T_BYTEARRAY, "lstrip", 0, 1, 217);
+    def_native(T_BYTES, "rstrip", 0, 1, 218);
+    def_native(T_BYTEARRAY, "rstrip", 0, 1, 218);
+    def_native(T_BYTES, "split", 0, 2, 219);
+    def_native(T_BYTEARRAY, "split", 0, 2, 219);
+    def_native(T_BYTES, "rsplit", 0, 2, 220);
+    def_native(T_BYTEARRAY, "rsplit", 0, 2, 220);
+    def_native(T_BYTES, "find", 1, 3, 221);
+    def_native(T_BYTEARRAY, "find", 1, 3, 221);
+    def_native(T_BYTES, "rfind", 1, 3, 222);
+    def_native(T_BYTEARRAY, "rfind", 1, 3, 222);
+    def_native(T_BYTES, "index", 1, 3, 223);
+    def_native(T_BYTEARRAY, "index", 1, 3, 223);
+    def_native(T_BYTES, "rindex", 1, 3, 224);
+    def_native(T_BYTEARRAY, "rindex", 1, 3, 224);
+    def_native(T_BYTES, "count", 1, 3, 225);
+    def_native(T_BYTEARRAY, "count", 1, 3, 225);
+    def_native(T_BYTES, "replace", 2, 3, 226);
+    def_native(T_BYTEARRAY, "replace", 2, 3, 226);
+    def_native(T_BYTES, "startswith", 1, 3, 227);
+    def_native(T_BYTEARRAY, "startswith", 1, 3, 227);
+    def_native(T_BYTES, "endswith", 1, 3, 228);
+    def_native(T_BYTEARRAY, "endswith", 1, 3, 228);
+    def_native(T_BYTES, "removeprefix", 1, 1, 229);
+    def_native(T_BYTEARRAY, "removeprefix", 1, 1, 229);
+    def_native(T_BYTES, "removesuffix", 1, 1, 230);
+    def_native(T_BYTEARRAY, "removesuffix", 1, 1, 230);
+    def_native(T_BYTES, "partition", 1, 1, 231);
+    def_native(T_BYTEARRAY, "partition", 1, 1, 231);
+    def_native(T_BYTES, "rpartition", 1, 1, 232);
+    def_native(T_BYTEARRAY, "rpartition", 1, 1, 232);
+    def_native(T_BYTES, "center", 1, 2, 233);
+    def_native(T_BYTEARRAY, "center", 1, 2, 233);
+    def_native(T_BYTES, "ljust", 1, 2, 234);
+    def_native(T_BYTEARRAY, "ljust", 1, 2, 234);
+    def_native(T_BYTES, "rjust", 1, 2, 235);
+    def_native(T_BYTEARRAY, "rjust", 1, 2, 235);
+    def_native(T_BYTES, "zfill", 1, 1, 236);
+    def_native(T_BYTEARRAY, "zfill", 1, 1, 236);
+    def_native(T_BYTES, "expandtabs", 0, 1, 237);
+    def_native(T_BYTEARRAY, "expandtabs", 0, 1, 237);
+    def_native(T_BYTES, "upper", 0, 0, 238);
+    def_native(T_BYTEARRAY, "upper", 0, 0, 238);
+    def_native(T_BYTES, "lower", 0, 0, 239);
+    def_native(T_BYTEARRAY, "lower", 0, 0, 239);
+    def_native(T_BYTES, "title", 0, 0, 240);
+    def_native(T_BYTEARRAY, "title", 0, 0, 240);
+    def_native(T_BYTES, "capitalize", 0, 0, 241);
+    def_native(T_BYTEARRAY, "capitalize", 0, 0, 241);
+    def_native(T_BYTES, "swapcase", 0, 0, 242);
+    def_native(T_BYTEARRAY, "swapcase", 0, 0, 242);
+    def_native(T_BYTES, "isalpha", 0, 0, 243);
+    def_native(T_BYTEARRAY, "isalpha", 0, 0, 243);
+    def_native(T_BYTES, "isdigit", 0, 0, 244);
+    def_native(T_BYTEARRAY, "isdigit", 0, 0, 244);
+    def_native(T_BYTES, "isalnum", 0, 0, 245);
+    def_native(T_BYTEARRAY, "isalnum", 0, 0, 245);
+    def_native(T_BYTES, "isspace", 0, 0, 246);
+    def_native(T_BYTEARRAY, "isspace", 0, 0, 246);
+    def_native(T_BYTES, "isupper", 0, 0, 247);
+    def_native(T_BYTEARRAY, "isupper", 0, 0, 247);
+    def_native(T_BYTES, "islower", 0, 0, 248);
+    def_native(T_BYTEARRAY, "islower", 0, 0, 248);
+    def_native(T_BYTES, "istitle", 0, 0, 249);
+    def_native(T_BYTEARRAY, "istitle", 0, 0, 249);
+    def_native(T_BYTES, "isascii", 0, 0, 250);
+}
+
+@overflowWrapping
+pub func def_natives_5(): void {
+    def_native(T_BYTEARRAY, "isascii", 0, 0, 250);
+    def_native(T_BYTES, "splitlines", 0, 1, 251);
+    def_native(T_BYTEARRAY, "splitlines", 0, 1, 251);
+    def_native(T_BYTES, "decode", 0, 2, 252);
+    def_native(T_BYTEARRAY, "decode", 0, 2, 252);
+    def_native(T_BYTES, "hex", 0, 2, 253);
+    def_native(T_BYTEARRAY, "hex", 0, 2, 253);
+    def_native(T_BYTES, "fromhex", 1, 1, 254);
+    def_native(T_BYTEARRAY, "fromhex", 1, 1, 254);
+    def_native(T_BYTES, "join", 1, 1, 255);
+    def_native(T_BYTEARRAY, "join", 1, 1, 255);
+    def_native(T_BYTES, "translate", 1, 2, 256);
+    def_native(T_BYTEARRAY, "translate", 1, 2, 256);
+    def_native(T_BYTES, "maketrans", 1, 1, 257);
+    def_native(T_BYTEARRAY, "maketrans", 1, 1, 257);
+    def_native(T_BYTEARRAY, "append", 1, 1, 258);
+    def_native(T_BYTEARRAY, "extend", 1, 1, 259);
+    def_native(T_BYTEARRAY, "pop", 0, 1, 260);
+    def_native(T_BYTEARRAY, "insert", 2, 2, 261);
+    def_native(T_BYTEARRAY, "remove", 1, 1, 262);
+    def_native(T_BYTEARRAY, "clear", 0, 0, 263);
+    def_native(T_BYTEARRAY, "reverse", 0, 0, 264);
+    def_native(T_BYTEARRAY, "copy", 0, 0, 265);
+    def_native(T_BYTEARRAY, "__init__", 0, 255, 266);
+    def_native(FN, "print", 0, 255, 267);
+    def_native(FN, "len", 1, 1, 268);
+    def_native(FN, "repr", 1, 1, 269);
+    def_native(FN, "ascii", 1, 1, 270);
+    def_native(FN, "abs", 1, 1, 271);
+    def_native(FN, "min", 0, 255, 272);
+    def_native(FN, "max", 0, 255, 273);
+    def_native(FN, "sum", 1, 2, 274);
+    def_native(FN, "sorted", 1, 1, 275);
+    def_native(FN, "any", 1, 1, 276);
+    def_native(FN, "all", 1, 1, 277);
+    def_native(FN, "isinstance", 2, 2, 278);
+    def_native(FN, "issubclass", 2, 2, 279);
+    def_native(FN, "hasattr", 2, 2, 280);
+    def_native(FN, "getattr", 2, 3, 281);
+    def_native(FN, "setattr", 3, 3, 282);
+    def_native(FN, "delattr", 2, 2, 283);
+    def_native(FN, "ord", 1, 1, 284);
+    def_native(FN, "chr", 1, 1, 285);
+    def_native(FN, "hex", 1, 1, 286);
+    def_native(FN, "oct", 1, 1, 287);
+    def_native(FN, "bin", 1, 1, 288);
+    def_native(FN, "round", 0, 2, 289);
+    def_native(FN, "divmod", 2, 2, 290);
+    def_native(FN, "pow", 0, 3, 291);
+    def_native(FN, "hash", 1, 1, 292);
+    def_native(FN, "id", 1, 1, 293);
+    def_native(FN, "iter", 1, 2, 294);
+    def_native(FN, "next", 1, 2, 295);
+    def_native(FN, "callable", 1, 1, 296);
+    def_native(FN, "format", 1, 2, 297);
+    def_native(FN, "vars", 0, 1, 298);
+    def_native(FN, "dir", 0, 1, 299);
+    def_native(FN, "aiter", 1, 1, 300);
+    def_native(FN, "anext", 1, 2, 301);
+    def_native(FN, "exit", 0, 255, 302);
+    def_native(FN, "input", 0, 1, 303);
+    def_native(FN, "__import__", 1, 5, 304);
+    def_native(FN, "eval", 0, 255, 305);
+    def_native(FN, "exec", 0, 255, 305);
+    def_native(FN, "compile", 0, 255, 305);
+    def_native(RT, "sin", 1, 1, 306);
+    def_native(RT, "cos", 1, 1, 307);
+    def_native(RT, "tan", 1, 1, 308);
+    def_native(RT, "asin", 1, 1, 309);
+    def_native(RT, "acos", 1, 1, 310);
+    def_native(RT, "atan", 1, 1, 311);
+    def_native(RT, "sinh", 1, 1, 312);
+    def_native(RT, "cosh", 1, 1, 313);
+    def_native(RT, "tanh", 1, 1, 314);
+    def_native(RT, "asinh", 1, 1, 315);
+    def_native(RT, "acosh", 1, 1, 316);
+    def_native(RT, "atanh", 1, 1, 317);
+    def_native(RT, "exp", 1, 1, 318);
+    def_native(RT, "expm1", 1, 1, 319);
+    def_native(RT, "log1p", 1, 1, 320);
+}
+
+@overflowWrapping
+pub func def_natives_6(): void {
+    def_native(RT, "sqrt", 1, 1, 321);
+    def_native(RT, "cbrt", 1, 1, 322);
+    def_native(RT, "fabs", 1, 1, 323);
+    def_native(RT, "atan2", 2, 2, 324);
+    def_native(RT, "copysign", 2, 2, 325);
+    def_native(RT, "fmod", 2, 2, 326);
+    def_native(RT, "mpow", 2, 2, 327);
+    def_native(RT, "hypot2", 2, 2, 328);
+    def_native(RT, "log", 1, 2, 329);
+    def_native(RT, "log2", 1, 1, 330);
+    def_native(RT, "log10", 1, 1, 331);
+    def_native(RT, "floor", 1, 1, 332);
+    def_native(RT, "ceil", 1, 1, 333);
+    def_native(RT, "trunc", 1, 1, 334);
+    def_native(RT, "isnan", 1, 1, 335);
+    def_native(RT, "isinf", 1, 1, 336);
+    def_native(RT, "isfinite", 1, 1, 337);
+    def_native(RT, "isqrt", 1, 1, 338);
+    def_native(RT, "frexp", 1, 1, 339);
+    def_native(RT, "gcd2", 2, 2, 340);
+    def_native(RT, "float_bits", 1, 1, 341);
+    def_native(RT, "bits_float", 1, 1, 342);
+    def_native(RT, "clock", 1, 1, 343);
+    def_native(RT, "sleep_ns", 1, 1, 344);
+    def_native(RT, "flush", 0, 255, 345);
+    def_native(RT, "out", 1, 1, 346);
+    def_native(RT, "eprint", 1, 1, 347);
+    def_native(RT, "readline", 0, 255, 348);
+    def_native(RT, "read_text", 1, 1, 349);
+    def_native(RT, "read_bytes", 1, 1, 350);
+    def_native(RT, "read_packed", 1, 1, 351);
+    def_native(RT, "write_text", 2, 2, 352);
+    def_native(RT, "remove", 1, 1, 353);
+    def_native(RT, "exists", 1, 1, 354);
+    def_native(RT, "env", 1, 1, 355);
+    def_native(RT, "argv", 0, 0, 356);
+    def_native(RT, "modules", 0, 0, 357);
+    def_native(RT, "exc_info", 0, 0, 358);
+    def_native(RT, "tb_lines", 1, 1, 359);
+    def_native(RT, "setrecursionlimit", 1, 1, 360);
+    def_native(RT, "getrecursionlimit", 0, 0, 361);
+    def_native(RT, "set_budget", 1, 1, 362);
+    def_native(RT, "intern", 1, 1, 363);
+    def_native(RT, "gc_collect", 0, 255, 364);
+    def_native(RT, "heap_size", 0, 255, 365);
+    def_native(RT, "awaitable", 1, 1, 366);
+    def_native(RT, "step", 2, 3, 367);
+    def_native(RT, "type_new", 4, 4, 368);
+    def_native(RT, "class_ns", 1, 1, 369);
+    def_native(RT, "union", 1, 255, 370);
+    def_native(RT, "alias", 2, 2, 371);
+    def_native(RT, "isfunc", 1, 1, 372);
+    def_native(RT, "funcflags", 1, 1, 373);
+    def_native(RT, "inst_dict", 1, 1, 374);
+    def_native(RT, "obj_new", 1, 255, 375);
+    def_native(RT, "is_abstract", 1, 1, 376);
+    def_native(RT, "getattr_static", 2, 2, 377);
+    def_native(RT, "set_typelike", 1, 1, 378);
+}
+
+@overflowWrapping
+pub func def_natives(): void {
+    def_natives_0();
+    def_natives_1();
+    def_natives_2();
+    def_natives_3();
+    def_natives_4();
+    def_natives_5();
+    def_natives_6();
+}

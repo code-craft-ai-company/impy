@@ -1,0 +1,400 @@
+@mode(freestanding)
+# Character classes and case. ASCII is answered directly, the rest from the tables in unidata, unpacked when
+# first asked for.
+
+from mem import (copyb, malloc, si);
+from names import (C_QUOTE, C_UNDER);
+from value import (builder, built, by_n, by_p, by_room, char_at, char_len, drop_builder, is_ascii, putb, putc, sn, sp, str_room, vbytes);
+from unidata import (table_alpha, table_decimal, table_digit, table_hidden, table_idmore, table_idstart, table_lower, table_numeric, table_space, table_title, table_to_fold, table_to_fold_more, table_to_lower, table_to_lower_more, table_to_title, table_to_title_more, table_to_upper, table_to_upper_more, table_upper);
+
+pub const U_ALPHA: uint64 = 0;
+pub const U_NUMERIC: uint64 = 1;
+pub const U_DIGIT: uint64 = 2;
+pub const U_DECIMAL: uint64 = 3;
+pub const U_SPACE: uint64 = 4;
+pub const U_UPPER: uint64 = 5;
+pub const U_LOWER: uint64 = 6;
+pub const U_TITLE: uint64 = 7;
+pub const U_HIDDEN: uint64 = 8; # not printable
+pub const U_IDSTART: uint64 = 9;
+pub const U_IDMORE: uint64 = 10; # may only continue a name
+pub const TO_UPPER: uint64 = 11;
+pub const TO_LOWER: uint64 = 12;
+pub const TO_TITLE: uint64 = 13; # where it is not the upper case
+pub const TO_FOLD: uint64 = 14; # where it is not the lower case
+# Unpacked: for a set, pairs of u32 start and end; for a mapping, start, end, step, difference.
+pub var g_utab: buffer[uint64, 32];
+pub var g_ulen: buffer[uint64, 32];
+pub var g_upos: uint64 = 0;
+pub var g_ascii_bits: buffer[uint64, 32];
+
+@overflowWrapping
+pub func utext(k: uint64): string {
+    if (k == U_ALPHA) {
+        return table_alpha();
+    }
+    if (k == U_NUMERIC) {
+        return table_numeric();
+    }
+    if (k == U_DIGIT) {
+        return table_digit();
+    }
+    if (k == U_DECIMAL) {
+        return table_decimal();
+    }
+    if (k == U_SPACE) {
+        return table_space();
+    }
+    if (k == U_UPPER) {
+        return table_upper();
+    }
+    if (k == U_LOWER) {
+        return table_lower();
+    }
+    if (k == U_TITLE) {
+        return table_title();
+    }
+    if (k == U_HIDDEN) {
+        return table_hidden();
+    }
+    if (k == U_IDSTART) {
+        return table_idstart();
+    }
+    if (k == U_IDMORE) {
+        return table_idmore();
+    }
+    if (k == TO_UPPER) {
+        return table_to_upper();
+    }
+    if (k == TO_LOWER) {
+        return table_to_lower();
+    }
+    if (k == TO_TITLE) {
+        return table_to_title();
+    }
+    return table_to_fold();
+}
+
+@overflowWrapping
+pub func umore(k: uint64): string {
+    if (k == TO_UPPER) {
+        return table_to_upper_more();
+    }
+    if (k == TO_LOWER) {
+        return table_to_lower_more();
+    }
+    if (k == TO_TITLE) {
+        return table_to_title_more();
+    }
+    return table_to_fold_more();
+}
+
+# The next number of a table, moving `g_upos`.
+@overflowWrapping
+pub func unum(t: string): uint64 {
+    var x: uint64 = 0;
+    var sh: uint64 = 0;
+    while (true) {
+        var c = t.byteAt(g_upos as int) as uint64;
+        if (c == 126) {
+            c = 92;
+        }
+        g_upos = g_upos + 1;
+        x = x | (((c - 48) & 31) << sh);
+        if (c - 48 < 32) {
+            break;
+        }
+        sh = sh + 5;
+    }
+    return x;
+}
+
+@overflowWrapping
+pub func uload(k: uint64): void {
+    let t = utext(k);
+    let n = t.byteLength() as uint64;
+    let l = vbytes(n * 8, 0);
+    var at: uint64 = 0;
+    g_upos = 0;
+    while (g_upos < n) {
+        at = at + unum(t);
+        let count = unum(t);
+        put32(l, at);
+        if (k < TO_UPPER) {
+            at = at + count;
+            put32(l, at);
+        } else {
+            let step = unum(t);
+            let z = unum(t);
+            put32(l, at + (count - 1) * step + 1);
+            put32(l, step);
+            put32(l, if ((z & 1) == 0) {
+                z >> 1
+            } else {
+                0 - ((z + 1) >> 1)
+            });
+        }
+    }
+    let i = si(k);
+    let m = by_n(l);
+    g_utab[i] = malloc(m);
+    copyb(g_utab[i], by_p(l), m);
+    g_ulen[i] = m;
+    drop_builder(l);
+}
+
+@overflowWrapping
+pub func put32(b: uint64, x: uint64): void {
+    let n = by_n(b);
+    by_room(b, n + 4);
+    bufSetU32(by_p(b) + n, 0, x);
+    bufSetU32(b, 1, n + 4);
+}
+
+# Address of the range that holds c, or 0.
+@overflowWrapping
+pub func urange(k: uint64, c: uint64): uint64 {
+    let i = si(k);
+    if (g_utab[i] == 0) {
+        uload(k);
+    }
+    let w = if (k < TO_UPPER) {
+        (8 as uint64)
+    } else {
+        (16 as uint64)
+    };
+    let p = g_utab[i];
+    var lo: uint64 = 0;
+    var hi = g_ulen[i] / w;
+    while (lo < hi) {
+        let m = (lo + hi) >> 1;
+        let e = p + m * w;
+        if (c < bufGetU32(e, 0)) {
+            hi = m;
+        } else if (c >= bufGetU32(e, 1)) {
+            lo = m + 1;
+        } else {
+            return e;
+        }
+    }
+    return 0;
+}
+
+@overflowWrapping
+pub func uis(k: uint64, c: uint64): bool {
+    if (c < 128) {
+        let l = c | 32;
+        let letter = l >= 97 and l < 123;
+        if (k == U_ALPHA) {
+            return letter;
+        }
+        if (k >= U_NUMERIC and k <= U_DECIMAL) {
+            return c >= 48 and c < 58;
+        }
+        if (k == U_SPACE) {
+            return c == 32 or (c >= 9 and c < 14) or (c >= 28 and c < 32);
+        }
+        if (k == U_UPPER) {
+            return c >= 65 and c < 91;
+        }
+        if (k == U_LOWER) {
+            return c >= 97 and c < 123;
+        }
+        if (k == U_HIDDEN) {
+            return c < 32 or c == 127;
+        }
+        if (k == U_IDSTART) {
+            return letter or c == C_UNDER;
+        }
+        if (k == U_IDMORE) {
+            return c >= 48 and c < 58;
+        }
+        return false;
+    }
+    return urange(k, c) != 0;
+}
+
+@overflowWrapping
+pub func ualnum(c: uint64): bool {
+    return uis(U_ALPHA, c) or uis(U_NUMERIC, c) or uis(U_DECIMAL, c) or uis(U_DIGIT, c);
+}
+
+@overflowWrapping
+pub func ucased(c: uint64): bool {
+    return uis(U_UPPER, c) or uis(U_LOWER, c) or uis(U_TITLE, c);
+}
+
+# Append c in another case.
+@overflowWrapping
+pub func put_case(o: uint64, k: uint64, c: uint64): void {
+    if (c < 128) {
+        if (k == TO_UPPER or k == TO_TITLE) {
+            putb(o, if (c >= 97 and c < 123) {
+                c - 32
+            } else {
+                c
+            });
+            return;
+        }
+        putb(o, if (c >= 65 and c < 91) {
+            c + 32
+        } else {
+            c
+        });
+        return;
+    }
+    if (umore_put(o, k, c)) {
+        return;
+    }
+    let e = urange(k, c);
+    if (e != 0 and (c - bufGetU32(e, 0)) % (bufGetU32(e, 2) | 0) == 0) {
+        putc(o, (c + bufGetU32(e, 3)) & 0xFFFF_FFFF);
+        return;
+    }
+    if (k == TO_TITLE) {
+        put_case(o, TO_UPPER, c);
+        return;
+    }
+    if (k == TO_FOLD) {
+        put_case(o, TO_LOWER, c);
+        return;
+    }
+    putc(o, c);
+}
+
+@overflowWrapping
+pub func umore_put(o: uint64, k: uint64, c: uint64): bool {
+    let t = umore(k);
+    let n = t.byteLength() as uint64;
+    var at: uint64 = 0;
+    g_upos = 0;
+    while (g_upos < n) {
+        at = at + unum(t);
+        if (at > c) {
+            return false;
+        }
+        let m = unum(t);
+        for (var i: uint64 = 0; i < m; i = i + 1) {
+            let x = unum(t);
+            if (at == c) {
+                putc(o, x);
+            }
+        }
+        if (at == c) {
+            return true;
+        }
+    }
+    return false;
+}
+
+# ---------------------------------------------------------------- whole strings
+@overflowWrapping
+pub func str_case(s: uint64, k: uint64): uint64 {
+    let n = sn(s);
+    let p = sp(s);
+    if (is_ascii(s)) {
+        let r = str_room(n, n);
+        let q = sp(r);
+        let a = if (k == TO_UPPER) {
+            (97 as uint64)
+        } else {
+            (65 as uint64)
+        };
+        for (var i: uint64 = 0; i < n; i = i + 1) {
+            let c = bufGetU8(p, i);
+            bufSetU8(q, i, if (c - a < 26) {
+                c ^ 32
+            } else {
+                c
+            });
+        }
+        return r;
+    }
+    let o = builder();
+    var i: uint64 = 0;
+    while (i < n) {
+        let c = char_at(p + i);
+        if (c == 0x3A3 and k == TO_LOWER) {
+            putc(o, if (final_sigma(p, n, i)) {
+                0x3C2u64
+            } else {
+                0x3C3u64
+            });
+        } else {
+            put_case(o, k, c);
+        }
+        i = i + char_len(p + i);
+    }
+    return built(o);
+}
+
+# A capital sigma at the end of a word becomes the final form.
+@overflowWrapping
+pub func final_sigma(p: uint64, n: uint64, i: uint64): bool {
+    var j = i;
+    var before = false;
+    while (j > 0) {
+        j = j - 1;
+        while ((bufGetU8(p, j) & 0xC0) == 0x80) {
+            j = j - 1;
+        }
+        let c = char_at(p + j);
+        if (ucased(c)) {
+            before = true;
+            break;
+        }
+        if (c != C_QUOTE and c != 0x2019 and c != 0xAD) {
+            break;
+        }
+    }
+    if (not before) {
+        return false;
+    }
+    j = i + 2;
+    while (j < n) {
+        let c = char_at(p + j);
+        if (ucased(c)) {
+            return false;
+        }
+        if (c != C_QUOTE and c != 0x2019 and c != 0xAD) {
+            break;
+        }
+        j = j + char_len(p + j);
+    }
+    return true;
+}
+
+# The lower case of the character at offset i.
+@overflowWrapping
+pub func put_lower(o: uint64, s: uint64, i: uint64): void {
+    let c = char_at(sp(s) + i);
+    if (c == 0x3A3) {
+        putc(o, if (final_sigma(sp(s), sn(s), i)) {
+            0x3C2u64
+        } else {
+            0x3C3u64
+        });
+    } else {
+        put_case(o, TO_LOWER, c);
+    }
+}
+
+@overflowWrapping
+pub func str_title(s: uint64): uint64 {
+    let o = builder();
+    let p = sp(s);
+    let n = sn(s);
+    var i: uint64 = 0;
+    var inside = false;
+    while (i < n) {
+        let c = char_at(p + i);
+        if (inside) {
+            put_lower(o, s, i);
+        } else {
+            put_case(o, TO_TITLE, c);
+        }
+        inside = ucased(c);
+        i = i + char_len(p + i);
+    }
+    return built(o);
+}

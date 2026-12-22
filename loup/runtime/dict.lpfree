@@ -1,0 +1,487 @@
+@mode(freestanding)
+# Insertion-ordered hash table, used for dict, set and every namespace.
+#
+# A table is six u32: entries, how many (with holes), room, index, slots in the index, live entries. An entry
+# is 24 bytes: hash, key, value; a deleted one has key 0. Below eight entries there is no index.
+# Functions take the address of the table: `v + 8` for a dict or set object.
+
+from mem import (copyw, malloc, mfree, moveb, mrealloc, msize, obj, ui);
+from hooks import (h_eq, h_hash);
+from value import (K_DICT, K_SET, g_exc, int_of, is_i, is_str, kind, push, set_flags, str_eq, str_hash, vlist);
+
+pub const MISSING: uint64 = 0xFFFF_FFFF;
+pub const FAILED: uint64 = 0xFFFF_FFFE;
+
+@overflowWrapping
+pub func d_init(d: uint64): void {
+    bufSetU64(d, 0, 0);
+    bufSetU64(d, 1, 0);
+    bufSetU64(d, 2, 0);
+}
+
+@overflowWrapping
+pub func d_room(d: uint64, n: uint64): void {
+    d_init(d);
+    if (n > 0) {
+        let b = msize(n * 24);
+        bufSetU32(d, 0, malloc(b));
+        bufSetU32(d, 2, b / 24);
+    }
+}
+
+@overflowWrapping
+pub func d_free(d: uint64): void {
+    mfree(bufGetU32(d, 0), bufGetU32(d, 2) * 24);
+    mfree(bufGetU32(d, 3), bufGetU32(d, 4) * 4);
+    d_init(d);
+}
+
+@overflowWrapping
+pub func d_n(d: uint64): uint64 {
+    return bufGetU32(d, 1);
+}
+
+@overflowWrapping
+pub func d_len(d: uint64): uint64 {
+    return bufGetU32(d, 5);
+}
+
+@overflowWrapping
+pub func d_ent(d: uint64, i: uint64): uint64 {
+    return bufGetU32(d, 0) + i * 24;
+}
+
+# Key (0 for a hole) and value of entry `i`.
+@overflowWrapping
+pub func d_key(d: uint64, i: uint64): uint64 {
+    return bufGetU64(bufGetU32(d, 0) + i * 24, 1);
+}
+
+@overflowWrapping
+pub func d_val(d: uint64, i: uint64): uint64 {
+    return bufGetU64(bufGetU32(d, 0) + i * 24, 2);
+}
+
+@overflowWrapping
+pub func vdict(frozen: uint64): uint64 {
+    let v = obj(K_DICT, 32);
+    if (frozen != 0) {
+        set_flags(v, 1);
+    }
+    d_init(v + 8);
+    return v;
+}
+
+@overflowWrapping
+pub func vset(frozen: uint64): uint64 {
+    let v = obj(K_SET, 32);
+    if (frozen != 0) {
+        set_flags(v, 1);
+    }
+    d_init(v + 8);
+    return v;
+}
+
+@overflowWrapping
+pub func is_dict(v: uint64): bool {
+    return kind(v) == K_DICT;
+}
+
+@overflowWrapping
+pub func key_hash(k: uint64): int {
+    if (is_i(k)) {
+        let i = int_of(k);
+        return ((if (i == 0 - (1 as uint64)) {
+            0 - (2 as uint64)
+        } else {
+            i
+        }) & 0xFFFF_FFFF) as int;
+    }
+    if (is_str(k)) {
+        return str_hash(k) as int;
+    }
+    let h = h_hash(k);
+    if (g_exc != 0) {
+        return 0 - 1;
+    }
+    return (h & 0xFFFF_FFFF) as int;
+}
+
+# 1 when entry `e` holds key `k`, 0 when not, 2 for an exception.
+@overflowWrapping
+pub func d_same(e: uint64, k: uint64, h: uint64): uint64 {
+    let x = bufGetU64(e, 1);
+    if (x == k) {
+        return 1;
+    }
+    if (bufGetU32(e, 0) != h or x == 0) {
+        return 0;
+    }
+    if (is_str(x) and is_str(k)) {
+        return if (str_eq(x, k)) {
+            (1 as uint64)
+        } else {
+            (0 as uint64)
+        };
+    }
+    return h_eq(x, k);
+}
+
+@overflowWrapping
+pub func d_slot(h: uint64, m: uint64): uint64 {
+    return (((h * 0x9E37_79B9) & 0xFFFF_FFFF) >> 7) & m;
+}
+
+@overflowWrapping
+pub func d_find(d: uint64, k: uint64, h: uint64): uint64 {
+    if (bufGetU32(d, 4) == 0) {
+        for (var i: uint64 = 0; i < bufGetU32(d, 1); i = i + 1) {
+            let r = d_same(d_ent(d, i), k, h);
+            if (r != 0) {
+                return if (r == 1) {
+                    i
+                } else {
+                    FAILED
+                };
+            }
+        }
+        return MISSING;
+    }
+    var m = bufGetU32(d, 4) - 1;
+    var p = d_slot(h, m);
+    while (true) {
+        let i = bufGetU32(bufGetU32(d, 3), p);
+        if (i == MISSING) {
+            return MISSING;
+        }
+        if (i < bufGetU32(d, 1)) {
+            let e = d_ent(d, i);
+            if (bufGetU64(e, 1) == k) {
+                return i;
+            }
+            # A comparison may run Python code that changes the table.
+            if (bufGetU32(e, 0) == h) {
+                let r = d_same(e, k, h);
+                if (r != 0) {
+                    return if (r == 1) {
+                        i
+                    } else {
+                        FAILED
+                    };
+                }
+                if (bufGetU32(d, 4) == 0) {
+                    return MISSING;
+                }
+                m = bufGetU32(d, 4) - 1;
+            }
+        }
+        p = (p + 1) & m;
+    }
+    return MISSING;
+}
+
+@overflowWrapping
+pub func d_link(d: uint64, i: uint64): void {
+    let ix = bufGetU32(d, 3);
+    let m = bufGetU32(d, 4) - 1;
+    var p = d_slot(bufGetU32(d_ent(d, i), 0), m);
+    while (bufGetU32(ix, p) != MISSING) {
+        p = (p + 1) & m;
+    }
+    bufSetU32(ix, p, i);
+}
+
+# Close the holes and make the index afresh, with space for more.
+@overflowWrapping
+pub func d_rebuild(d: uint64): void {
+    let n = bufGetU32(d, 1);
+    if (n > bufGetU32(d, 5)) {
+        var j: uint64 = 0;
+        for (var i: uint64 = 0; i < n; i = i + 1) {
+            let e = d_ent(d, i);
+            if (bufGetU64(e, 1) != 0) {
+                if (i != j) {
+                    copyw(d_ent(d, j), e, 3);
+                }
+                j = j + 1;
+            }
+        }
+        bufSetU32(d, 1, j);
+    }
+    let live = bufGetU32(d, 1);
+    mfree(bufGetU32(d, 3), bufGetU32(d, 4) * 4);
+    bufSetU32(d, 3, 0);
+    bufSetU32(d, 4, 0);
+    if (live < 8) {
+        return;
+    }
+    var c: uint64 = 16;
+    while (c < (live + 1) * 3) {
+        c = c * 2;
+    }
+    let ix = malloc(c * 4);
+    for (var i: uint64 = 0; i < c / 2; i = i + 1) {
+        bufSetU64(ix, i, 0xFFFF_FFFF_FFFF_FFFF);
+    }
+    bufSetU32(d, 3, ix);
+    bufSetU32(d, 4, c);
+    for (var i: uint64 = 0; i < live; i = i + 1) {
+        d_link(d, i);
+    }
+}
+
+# Add a key known to be absent.
+@overflowWrapping
+pub func d_add(d: uint64, k: uint64, v: uint64, h: uint64): void {
+    let n = bufGetU32(d, 1);
+    if (bufGetU32(d, 4) == 0) {
+        if (n >= 8) {
+            d_rebuild(d);
+        }
+    } else if ((n + 1) * 3 > bufGetU32(d, 4) * 2) {
+        d_rebuild(d);
+    }
+    let i = bufGetU32(d, 1);
+    let cap = bufGetU32(d, 2);
+    if (i == cap) {
+        let b = msize(if (cap == 0) {
+            (96 as uint64)
+        } else {
+            cap * 48
+        });
+        bufSetU32(d, 0, mrealloc(bufGetU32(d, 0), cap * 24, b));
+        bufSetU32(d, 2, b / 24);
+    }
+    let e = d_ent(d, i);
+    bufSetU32(e, 0, h);
+    bufSetU64(e, 1, k);
+    bufSetU64(e, 2, v);
+    bufSetU32(d, 1, i + 1);
+    bufSetU32(d, 5, bufGetU32(d, 5) + 1);
+    if (bufGetU32(d, 4) != 0) {
+        d_link(d, i);
+    }
+}
+
+# 1, or 2 for an exception.
+@overflowWrapping
+pub func d_set(d: uint64, k: uint64, v: uint64): uint64 {
+    let h = key_hash(k);
+    if (h < 0) {
+        return 2;
+    }
+    let i = d_find(d, k, ui(h));
+    if (i == FAILED) {
+        return 2;
+    }
+    if (i != MISSING) {
+        bufSetU64(d_ent(d, i), 2, v);
+        return 1;
+    }
+    d_add(d, k, v, ui(h));
+    return 1;
+}
+
+# The value, 0 when absent, 1 for an exception.
+@overflowWrapping
+pub func d_get(d: uint64, k: uint64): uint64 {
+    if (bufGetU32(d, 5) == 0 and is_str(k)) {
+        return 0;
+    }
+    let h = key_hash(k);
+    if (h < 0) {
+        return 1;
+    }
+    let i = d_find(d, k, ui(h));
+    if (i == FAILED) {
+        return 1;
+    }
+    return if (i == MISSING) {
+        (0 as uint64)
+    } else {
+        d_val(d, i)
+    };
+}
+
+@overflowWrapping
+pub func d_del_at(d: uint64, i: uint64): uint64 {
+    let e = d_ent(d, i);
+    let v = bufGetU64(e, 2);
+    bufSetU32(d, 5, bufGetU32(d, 5) - 1);
+    if (bufGetU32(d, 4) == 0) {
+        let n = bufGetU32(d, 1) - 1;
+        moveb(e, e + 24, (n - i) * 24);
+        bufSetU32(d, 1, n);
+        return v;
+    }
+    bufSetU32(e, 0, 0);
+    bufSetU64(e, 1, 0);
+    bufSetU64(e, 2, 0);
+    if (bufGetU32(d, 1) > 32 and bufGetU32(d, 5) * 4 < bufGetU32(d, 1)) {
+        d_rebuild(d);
+    }
+    return v;
+}
+
+# Like d_get, and removes it.
+@overflowWrapping
+pub func d_del(d: uint64, k: uint64): uint64 {
+    let h = key_hash(k);
+    if (h < 0) {
+        return 1;
+    }
+    let i = d_find(d, k, ui(h));
+    if (i == FAILED) {
+        return 1;
+    }
+    return if (i == MISSING) {
+        (0 as uint64)
+    } else {
+        d_del_at(d, i)
+    };
+}
+
+# Lookup by an interned name, which cannot fail.
+@overflowWrapping
+pub func d_name(d: uint64, k: uint64): uint64 {
+    let n = bufGetU32(d, 1);
+    var e = bufGetU32(d, 0);
+    if (bufGetU32(d, 4) == 0) {
+        for (var i: uint64 = 0; i < n; i = i + 1) {
+            if (bufGetU64(e, 1) == k) {
+                return bufGetU64(e, 2);
+            }
+            e = e + 24;
+        }
+        e = bufGetU32(d, 0);
+        let h = str_hash(k);
+        for (var i: uint64 = 0; i < n; i = i + 1) {
+            if (bufGetU32(e, 0) == h) {
+                let x = bufGetU64(e, 1);
+                if (is_str(x) and str_eq(x, k)) {
+                    return bufGetU64(e, 2);
+                }
+            }
+            e = e + 24;
+        }
+        return 0;
+    }
+    let i = d_find(d, k, str_hash(k));
+    return if (i >= FAILED) {
+        (0 as uint64)
+    } else {
+        d_val(d, i)
+    };
+}
+
+@overflowWrapping
+pub func d_put(d: uint64, k: uint64, v: uint64): void {
+    let r = d_set(d, k, v);
+}
+
+# The entry under this very key object in a table without an index, or 0.
+@overflowWrapping
+pub func d_quick(d: uint64, k: uint64): uint64 {
+    if (bufGetU32(d, 4) != 0) {
+        return 0;
+    }
+    var e = bufGetU32(d, 0);
+    let end = e + bufGetU32(d, 1) * 24;
+    while (e != end) {
+        if (bufGetU64(e, 1) == k) {
+            return e;
+        }
+        e = e + 24;
+    }
+    return 0;
+}
+
+# Make the empty table `to` a copy.
+@overflowWrapping
+pub func d_copy(to: uint64, d: uint64): void {
+    let n = bufGetU32(d, 1);
+    if (n > bufGetU32(d, 5)) {
+        d_room(to, bufGetU32(d, 5));
+        for (var i: uint64 = 0; i < n; i = i + 1) {
+            let e = d_ent(d, i);
+            if (bufGetU64(e, 1) != 0) {
+                d_add(to, bufGetU64(e, 1), bufGetU64(e, 2), bufGetU32(e, 0));
+            }
+        }
+        return;
+    }
+    d_room(to, n);
+    if (n == 0) {
+        return;
+    }
+    copyw(bufGetU32(to, 0), bufGetU32(d, 0), n * 3);
+    bufSetU32(to, 1, n);
+    bufSetU32(to, 5, n);
+    if (bufGetU32(d, 4) != 0) {
+        let c = bufGetU32(d, 4);
+        let ix = malloc(c * 4);
+        copyw(ix, bufGetU32(d, 3), c / 2);
+        bufSetU32(to, 3, ix);
+        bufSetU32(to, 4, c);
+    }
+}
+
+# Give table `d` the contents of `src`, which becomes empty.
+@overflowWrapping
+pub func d_take(d: uint64, src: uint64): void {
+    d_free(d);
+    copyw(d, src, 3);
+    d_init(src);
+}
+
+@overflowWrapping
+pub func dict_copy(v: uint64, frozen: uint64): uint64 {
+    let r = vdict(frozen);
+    d_copy(r + 8, v + 8);
+    return r;
+}
+
+@overflowWrapping
+pub func set_copy(v: uint64, frozen: uint64): uint64 {
+    let r = vset(frozen);
+    d_copy(r + 8, v + 8);
+    return r;
+}
+
+@overflowWrapping
+pub func d_keys(d: uint64): uint64 {
+    let l = vlist(d_len(d));
+    for (var i: uint64 = 0; i < d_n(d); i = i + 1) {
+        let k = d_key(d, i);
+        if (k != 0) {
+            push(l, k);
+        }
+    }
+    return l;
+}
+
+@overflowWrapping
+pub func d_vals(d: uint64): uint64 {
+    let l = vlist(d_len(d));
+    for (var i: uint64 = 0; i < d_n(d); i = i + 1) {
+        if (d_key(d, i) != 0) {
+            push(l, d_val(d, i));
+        }
+    }
+    return l;
+}
+
+# Copy every entry of `d` into `to`; 1, or 2 for an exception.
+@overflowWrapping
+pub func d_merge(to: uint64, d: uint64): uint64 {
+    for (var i: uint64 = 0; i < d_n(d); i = i + 1) {
+        let k = d_key(d, i);
+        if (k != 0) {
+            let t1 = d_set(to, k, d_val(d, i));
+            if (t1 > 1) {
+                return 2;
+            }
+        }
+    }
+    return 1;
+}

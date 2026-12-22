@@ -1,0 +1,644 @@
+@mode(freestanding)
+# Classes, functions, instances: where their parts are, attribute lookup through the class, and raising errors.
+
+from mem import (obj, wasm_fill);
+from hooks import (h_repr);
+from names import (C_PERCENT, C_c, C_d, C_n, C_r, C_s, C_t, S__empty, S_args, S_value);
+from value import (DBL, I_CORO, I_ENUM, I_FILTER, I_MAP, I_REV, I_ZIP, K_BIG, K_BOUND, K_BYTES, K_CELL, K_CLASS, K_CLASSM, K_COMPLEX, K_DICT, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_LIST, K_MODULE, K_NATIVE, K_PROPERTY, K_RANGE, K_SET, K_SLICE, K_STATICM, K_STR, K_SUPER, K_TUPLE, K_VIEW, NONE, NOTIMPL, TAG, T_ASYNCGEN, T_BASEEXC, T_BOOL, T_BUILTINFN, T_BYTEARRAY, T_BYTES, T_CELL, T_CLASSMETHOD, T_COMPLEX, T_COROUTINE, T_COROWRAP, T_DICT, T_DKEYS, T_ELLIPSIST, T_ENUMT, T_FILTERT, T_FLOAT, T_FROZENDICT, T_FROZENSET, T_FUNCTION, T_GENERATOR, T_INT, T_ITERATOR, T_KEYERR, T_LAZY, T_LIST, T_MAPT, T_METHOD, T_MODULE, T_NONETYPE, T_NOTIMPLT, T_OBJECT, T_PROPERTY, T_RANGE, T_REVT, T_SET, T_SLICE, T_STATICMETHOD, T_STOPITER, T_STR, T_SUPER, T_TUPLE, T_TYPE, T_ZIPT, a32, ascii_str, builder, built, cls, drop_builder, flags, g_exc, is_bool, is_str, kind, putb, putc, puti, puts, seq_n, seq_p, set_flags, sn, tuple1, vtuple, w1);
+from dict import (d_init, d_name, d_put);
+
+pub var g_ver: uint64 = 0; # grows whenever a class changes
+pub var g_mcache: uint64 = 0; # 2048 pairs of (class, name) and what the class has under that name
+pub var g_codes: uint64 = 0; # u32 address of every code object
+pub var g_ncodes: uint64 = 0;
+pub var g_modules: uint64 = 0; # dict objects
+pub var g_builtins: uint64 = 0;
+pub var g_reprs: uint64 = 0; # list of what is being printed, to stop at cycles
+
+# Code: u32 function index, slots, positional, positional-only, keyword-only, flags, line, parameters; then
+# name, qualified name, file, docstring and the parameter names. Flags: 1 *args, 2 **kwargs, 4 generator,
+# 8 coroutine, 16 class body.
+@overflowWrapping
+pub func code_slots(c: uint64): uint64 {
+    return bufGetU32(c, 1);
+}
+
+@overflowWrapping
+pub func code_npos(c: uint64): uint64 {
+    return bufGetU32(c, 2);
+}
+
+@overflowWrapping
+pub func code_flags(c: uint64): uint64 {
+    return bufGetU32(c, 5);
+}
+
+@overflowWrapping
+pub func code_param(c: uint64, i: uint64): uint64 {
+    return bufGetU64(c, 8 + i);
+}
+
+@overflowWrapping
+pub func code_at(i: uint64): uint64 {
+    return bufGetU32(g_codes, i);
+}
+
+# Function: code, attributes, then these.
+@overflowWrapping
+pub func f_code(f: uint64): uint64 {
+    return bufGetU32(f, 1);
+}
+
+@overflowWrapping
+pub func f_defaults(f: uint64): uint64 {
+    return bufGetU64(f, 4);
+}
+
+@overflowWrapping
+pub func f_kwdefaults(f: uint64): uint64 {
+    return bufGetU64(f, 5);
+}
+
+@overflowWrapping
+pub func f_closure(f: uint64): uint64 {
+    return bufGetU64(f, 6);
+}
+
+@overflowWrapping
+pub func f_module(f: uint64): uint64 {
+    return bufGetU64(f, 7);
+}
+
+@overflowWrapping
+pub func f_annotate(f: uint64): uint64 {
+    return bufGetU64(f, 8);
+}
+
+@overflowWrapping
+pub func f_name(f: uint64): uint64 {
+    return bufGetU64(f, 9);
+}
+
+@overflowWrapping
+pub func f_qualname(f: uint64): uint64 {
+    return bufGetU64(f, 10);
+}
+
+@overflowWrapping
+pub func vfunc(code: uint64, defaults: uint64, kwdefaults: uint64, closure: uint64, module: uint64, annotate: uint64): uint64 {
+    let f = obj(K_FUNC, 88);
+    bufSetU32(f, 1, code);
+    d_init(f + 8);
+    bufSetU64(f, 4, defaults);
+    bufSetU64(f, 5, kwdefaults);
+    bufSetU64(f, 6, closure);
+    bufSetU64(f, 7, module);
+    bufSetU64(f, 8, annotate);
+    bufSetU64(f, 9, bufGetU64(code, 4));
+    bufSetU64(f, 10, bufGetU64(code, 5));
+    return f;
+}
+
+# Class: which builtin type its instances are based on, attributes, then these. Flag 1: builtin.
+@overflowWrapping
+pub func c_kind(c: uint64): uint64 {
+    return bufGetU32(c, 1);
+}
+
+@overflowWrapping
+pub func c_name(c: uint64): uint64 {
+    return bufGetU64(c, 4);
+}
+
+@overflowWrapping
+pub func c_qualname(c: uint64): uint64 {
+    return bufGetU64(c, 5);
+}
+
+@overflowWrapping
+pub func c_meta(c: uint64): uint64 {
+    return bufGetU64(c, 6);
+}
+
+@overflowWrapping
+pub func c_bases(c: uint64): uint64 {
+    return bufGetU64(c, 7);
+}
+
+@overflowWrapping
+pub func c_mro(c: uint64): uint64 {
+    return bufGetU64(c, 8);
+}
+
+@overflowWrapping
+pub func c_builtin(c: uint64): bool {
+    return (bufGetU32(c, 0) >> 16) != 0;
+}
+
+@overflowWrapping
+pub func is_class(v: uint64): bool {
+    return kind(v) == K_CLASS;
+}
+
+@overflowWrapping
+pub func vclass(tag: uint64, name: uint64, qualname: uint64, meta: uint64, bases: uint64, mro: uint64): uint64 {
+    let c = obj(K_CLASS, 104);
+    bufSetU32(c, 1, tag);
+    d_init(c + 8);
+    bufSetU64(c, 4, name);
+    bufSetU64(c, 5, qualname);
+    bufSetU64(c, 6, meta);
+    bufSetU64(c, 7, bases);
+    bufSetU64(c, 8, mro);
+    bufSetU64(c, 9, 0);
+    bufSetU64(c, 10, 0);
+    bufSetU64(c, 11, 0);
+    bufSetU64(c, 12, 0);
+    return c;
+}
+
+# What the fast paths want to know about a class (see `info`).
+pub const INFO_GETATTR: uint64 = 1; # has its own __getattribute__
+pub const INFO_SETATTR: uint64 = 2; # storing an attribute takes more than storing it
+pub const INFO_SIMPLE: uint64 = 4; # calling it only makes an instance and runs __init__
+
+# Instance: class, attributes, the builtin value of a subclass of a builtin type, and the dict that
+# `obj.__dict__` moved the attributes to.
+@overflowWrapping
+pub func is_inst(v: uint64): bool {
+    return kind(v) == K_INST;
+}
+
+@overflowWrapping
+pub func i_cls(v: uint64): uint64 {
+    return bufGetU32(v, 1);
+}
+
+@overflowWrapping
+pub func i_payload(v: uint64): uint64 {
+    return bufGetU64(v, 4);
+}
+
+@overflowWrapping
+pub func i_d(v: uint64): uint64 {
+    let x = bufGetU64(v, 5);
+    return if (x != 0) {
+        x + 8
+    } else {
+        v + 8
+    };
+}
+
+@overflowWrapping
+pub func vinst(c: uint64, payload: uint64): uint64 {
+    let v = obj(K_INST, 48);
+    bufSetU32(v, 1, c);
+    d_init(v + 8);
+    bufSetU64(v, 4, payload);
+    bufSetU64(v, 5, 0);
+    return v;
+}
+
+# The builtin value behind an instance of a subclass, or the value itself.
+@overflowWrapping
+pub func un(v: uint64): uint64 {
+    if (kind(v) == K_INST) {
+        let p = bufGetU64(v, 4);
+        if (p != 0) {
+            return p;
+        }
+    }
+    return v;
+}
+
+# Module: address of its globals, other attributes, then these.
+@overflowWrapping
+pub func m_slots(m: uint64): uint64 {
+    return bufGetU64(m, 4);
+}
+
+@overflowWrapping
+pub func m_name(m: uint64): uint64 {
+    return bufGetU64(m, 5);
+}
+
+@overflowWrapping
+pub func m_file(m: uint64): uint64 {
+    return bufGetU64(m, 6);
+}
+
+@overflowWrapping
+pub func m_state(m: uint64): uint64 {
+    return bufGetU32(m, 14);
+}
+
+@overflowWrapping
+pub func vmodule(name: uint64, file: uint64, slots: uint64, base: uint64, state: uint64, code: uint64): uint64 {
+    let m = obj(K_MODULE, 64);
+    bufSetU32(m, 1, base);
+    d_init(m + 8);
+    bufSetU64(m, 4, slots);
+    bufSetU64(m, 5, name);
+    bufSetU64(m, 6, file);
+    bufSetU32(m, 14, state);
+    bufSetU32(m, 15, code);
+    return m;
+}
+
+@overflowWrapping
+pub func vnative(id: uint64, name: uint64, lo: uint64, hi: uint64, fl: uint64): uint64 {
+    let n = obj(K_NATIVE, 32);
+    bufSetU32(n, 6, 0);
+    set_flags(n, fl);
+    bufSetU32(n, 1, id);
+    bufSetU64(n, 1, name);
+    bufSetU32(n, 4, lo);
+    bufSetU32(n, 5, hi);
+    return n;
+}
+
+@overflowWrapping
+pub func is_native(f: uint64): bool {
+    return kind(f) == K_NATIVE;
+}
+
+@overflowWrapping
+pub func gen_func(g: uint64): uint64 {
+    return bufGetU64(g, 2);
+}
+
+pub const GEN_DONE: uint64 = 0xFFFF_FFFF;
+
+# ---------------------------------------------------------------- the type of a value
+@overflowWrapping
+pub func type_id(v: uint64): uint64 {
+    if (v >= TAG) {
+        return T_INT;
+    }
+    if (v >= DBL) {
+        return T_FLOAT;
+    }
+    if (v < 1024) {
+        if (is_bool(v)) {
+            return T_BOOL;
+        }
+        return if (v == NONE) {
+            T_NONETYPE
+        } else if (v == NOTIMPL) {
+            T_NOTIMPLT
+        } else {
+            T_ELLIPSIST
+        };
+    }
+    let k = bufGetU8(v, 0);
+    let f = flags(v);
+    if (k == K_STR) {
+        return T_STR;
+    }
+    if (k == K_LIST) {
+        return T_LIST;
+    }
+    if (k == K_TUPLE) {
+        return T_TUPLE;
+    }
+    if (k == K_DICT) {
+        return if (f == 0) {
+            T_DICT
+        } else {
+            T_FROZENDICT
+        };
+    }
+    if (k == K_SET) {
+        return if (f == 0) {
+            T_SET
+        } else {
+            T_FROZENSET
+        };
+    }
+    if (k == K_BIG) {
+        return T_INT;
+    }
+    if (k == K_COMPLEX) {
+        return T_COMPLEX;
+    }
+    if (k == K_BYTES) {
+        return if (f == 0) {
+            T_BYTES
+        } else {
+            T_BYTEARRAY
+        };
+    }
+    if (k == K_VIEW) {
+        return T_DKEYS + a32(v);
+    }
+    if (k == K_FUNC) {
+        return T_FUNCTION;
+    }
+    if (k == K_NATIVE) {
+        return T_BUILTINFN;
+    }
+    if (k == K_BOUND) {
+        return if (is_native(w1(v))) {
+            T_BUILTINFN
+        } else {
+            T_METHOD
+        };
+    }
+    if (k == K_GEN) {
+        let c = code_flags(f_code(gen_func(v))) & 12;
+        return if (c == 8) {
+            T_COROUTINE
+        } else if (c == 12) {
+            T_ASYNCGEN
+        } else {
+            T_GENERATOR
+        };
+    }
+    if (k == K_ITER) {
+        let i = a32(v);
+        if (i == I_CORO) {
+            return T_COROWRAP;
+        }
+        if (i == I_MAP) {
+            return T_MAPT;
+        }
+        if (i == I_FILTER) {
+            return T_FILTERT;
+        }
+        if (i == I_ZIP) {
+            return T_ZIPT;
+        }
+        if (i == I_ENUM) {
+            return T_ENUMT;
+        }
+        return if (i == I_REV) {
+            T_REVT
+        } else {
+            T_ITERATOR
+        };
+    }
+    if (k == K_CELL) {
+        return T_CELL;
+    }
+    if (k == K_RANGE) {
+        return T_RANGE;
+    }
+    if (k == K_SLICE) {
+        return T_SLICE;
+    }
+    if (k == K_MODULE) {
+        return T_MODULE;
+    }
+    if (k == K_PROPERTY) {
+        return T_PROPERTY;
+    }
+    if (k == K_STATICM) {
+        return T_STATICMETHOD;
+    }
+    if (k == K_CLASSM) {
+        return T_CLASSMETHOD;
+    }
+    if (k == K_SUPER) {
+        return T_SUPER;
+    }
+    if (k == K_LAZY) {
+        return T_LAZY;
+    }
+    return T_OBJECT;
+}
+
+@overflowWrapping
+pub func type_of(v: uint64): uint64 {
+    let k = kind(v);
+    if (k == K_INST) {
+        return bufGetU32(v, 1);
+    }
+    if (k == K_CLASS) {
+        return c_meta(v);
+    }
+    return cls(type_id(v));
+}
+
+@overflowWrapping
+pub func tname(v: uint64): uint64 {
+    return c_name(type_of(v));
+}
+
+@overflowWrapping
+pub func seq_has(s: uint64, v: uint64): bool {
+    let n = seq_n(s);
+    let p = seq_p(s);
+    for (var i: uint64 = 0; i < n; i = i + 1) {
+        if (bufGetU64(p, i) == v) {
+            return true;
+        }
+    }
+    return false;
+}
+
+@overflowWrapping
+pub func is_sub(c: uint64, base: uint64): bool {
+    return c == base or (is_class(c) and seq_has(c_mro(c), base));
+}
+
+@overflowWrapping
+pub func is_a(v: uint64, id: uint64): bool {
+    return is_sub(type_of(v), cls(id));
+}
+
+@overflowWrapping
+pub func is_exc(v: uint64): bool {
+    return is_inst(v) and is_a(v, T_BASEEXC);
+}
+
+# ---------------------------------------------------------------- lookup along the method resolution order
+# What the class or its bases have under an interned name, or 0. Cached; any change to a class empties the cache.
+@overflowWrapping
+pub func lookup(c: uint64, name: uint64): uint64 {
+    let e = g_mcache + ((((c >> 4) ^ (name >> 4) ^ (name >> 13)) & 2047) << 4);
+    let key = (c << 32) | name;
+    if (bufGetU64(e, 0) == key) {
+        return bufGetU64(e, 1);
+    }
+    return lookup_slow(c, name, e, key);
+}
+
+@overflowWrapping
+pub func lookup_slow(c: uint64, name: uint64, e: uint64, key: uint64): uint64 {
+    if (not is_class(c)) {
+        return 0;
+    }
+    let mro = c_mro(c);
+    var r: uint64 = 0;
+    for (var i: uint64 = 0; i < seq_n(mro); i = i + 1) {
+        r = d_name(bufGetU64(mro, 1 + i) + 8, name);
+        if (r != 0) {
+            break;
+        }
+    }
+    bufSetU64(e, 0, key);
+    bufSetU64(e, 1, r);
+    return r;
+}
+
+@overflowWrapping
+pub func cache_clear(): void {
+    wasm_fill(g_mcache, 0, 2048 * 16);
+}
+
+@overflowWrapping
+pub func classes_changed(): void {
+    g_ver = g_ver + 1;
+    cache_clear();
+}
+
+# The same, but only what is not a builtin of ours.
+@overflowWrapping
+pub func lookup_user(c: uint64, name: uint64): uint64 {
+    let f = lookup(c, name);
+    return if (f != 0 and is_native(f)) {
+        (0 as uint64)
+    } else {
+        f
+    };
+}
+
+# Only instances and classes with a metaclass of their own can override operators.
+@overflowWrapping
+pub func user_dunder(v: uint64, name: uint64): uint64 {
+    let k = kind(v);
+    if (k == K_INST) {
+        return lookup_user(bufGetU32(v, 1), name);
+    }
+    if (k == K_CLASS and c_meta(v) != cls(T_TYPE)) {
+        return lookup_user(c_meta(v), name);
+    }
+    return 0;
+}
+
+# ---------------------------------------------------------------- exceptions
+@overflowWrapping
+pub func make_exc(id: uint64, args: uint64): uint64 {
+    let e = vinst(cls(id), 0);
+    d_put(e + 8, S_args, args);
+    return e;
+}
+
+@overflowWrapping
+pub func exc_is(id: uint64): bool {
+    return g_exc != 0 and is_sub(type_of(g_exc), cls(id));
+}
+
+@overflowWrapping
+pub func clear_exc(): void {
+    g_exc = 0;
+}
+
+# Text with holes: %s a string, %d a signed number, %u its size, %t the type name of a value, %n the name of a
+# class, %r repr, %c a character.
+@overflowWrapping
+pub func say(m: string, a: uint64, b: uint64, c: uint64): uint64 {
+    let o = builder();
+    let n = m.byteLength() as uint64;
+    var arg = a;
+    var k: uint64 = 0;
+    for (var i: uint64 = 0; i < n; i = i + 1) {
+        let x = m.byteAt(i as int) as uint64;
+        if (x != C_PERCENT) {
+            putb(o, x);
+            continue;
+        }
+        i = i + 1;
+        let y = m.byteAt(i as int) as uint64;
+        if (y == C_PERCENT) {
+            putb(o, y);
+            continue;
+        }
+        if (y == C_s) {
+            if (is_str(arg)) {
+                puts(o, arg);
+            }
+        } else if (y == C_d) {
+            puti(o, arg);
+        } else if (y == C_t) {
+            puts(o, tname(arg));
+        } else if (y == C_n) {
+            puts(o, c_name(arg));
+        } else if (y == C_c) {
+            putc(o, arg);
+        } else if (y == C_r) {
+            let r = h_repr(arg);
+            if (r == 0) {
+                drop_builder(o);
+                return 0;
+            }
+            puts(o, r);
+        }
+        k = k + 1;
+        arg = if (k == 1) {
+            b
+        } else {
+            c
+        };
+    }
+    return built(o);
+}
+
+# Raise a builtin exception with such a message. The number in the name is what it returns.
+@overflowWrapping
+pub func err(id: uint64, m: string, a: uint64 = 0, b: uint64 = 0, c: uint64 = 0): uint64 {
+    let had = g_exc;
+    g_exc = 0;
+    let t = say(m, a, b, c);
+    if (t == 0) {
+        return 0;
+    }
+    return err_str(id, t);
+}
+
+@overflowWrapping
+pub func err1(id: uint64, m: string, a: uint64 = 0, b: uint64 = 0, c: uint64 = 0): uint64 {
+    let r = err(id, m, a, b, c);
+    return 1;
+}
+
+@overflowWrapping
+pub func err2(id: uint64, m: string, a: uint64 = 0, b: uint64 = 0, c: uint64 = 0): uint64 {
+    let r = err(id, m, a, b, c);
+    return 2;
+}
+
+@overflowWrapping
+pub func err_str(id: uint64, t: uint64): uint64 {
+    let e = make_exc(id, if (sn(t) == 0) {
+        vtuple(0)
+    } else {
+        tuple1(t)
+    });
+    if (id == T_STOPITER) {
+        d_put(e + 8, S_value, NONE);
+    }
+    g_exc = e;
+    return 0;
+}
+
+@overflowWrapping
+pub func raise(e: uint64): uint64 {
+    g_exc = e;
+    return 0;
+}
+
+@overflowWrapping
+pub func key_err(k: uint64): uint64 {
+    return raise(make_exc(T_KEYERR, tuple1(k)));
+}
+
+# "" or "s".
+@overflowWrapping
+pub func plural(n: uint64): uint64 {
+    return if (n == 1) {
+        S__empty
+    } else {
+        ascii_str(C_s)
+    };
+}

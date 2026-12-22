@@ -2,3 +2,4 @@ target/
 __pycache__/
 *.wasm
 /doom/build/
+/loup/runtime/build/

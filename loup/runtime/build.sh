@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Builds Impy's runtime module from the Loup source here: *.lpfree -> build/rt.wasm. No Rust, no C.
+# Use it with:  IMPY_RT=$PWD/build/rt.wasm cargo build --release   (in the repository root)
+#
+# Needs loup-llvm of Loup 1.36.1 or later ($LOUP_LLVM, else beside the `loup` on PATH), and clang and wasm-ld of
+# LLVM 18 or later. With wasm-opt (binaryen) in $WASM_OPT or on PATH the module is optimised further.
+set -euo pipefail
+cd "$(dirname "$0")"
+llvm="${LOUP_LLVM:-$(command -v loup-llvm || true)}"
+[ -n "$llvm" ] || { loup="$(command -v loup)" && llvm="$(dirname "$loup")/loup-llvm"; } || { echo "loup-llvm not found; set LOUP_LLVM" >&2; exit 1; }
+out="${1:-build/rt.wasm}"
+mkdir -p build "$(dirname "$out")"
+t="build/rt"
+# `library`: the module has no main function and exports its @cexport functions
+"$llvm" main.lpfree "$t.ll" wasm32 library
+flags=(--target=wasm32-unknown-unknown -mbulk-memory -msign-ext -mnontrapping-fptoint)
+# Through assembler text, because Loup's inline assembler lines only make sense to the text assembler, whose own
+# type checker does not know what they do.
+clang "${flags[@]}" -O2 -Wno-override-module -S "$t.ll" -o "$t.s"
+clang "${flags[@]}" -Wa,--no-type-check -c "$t.s" -o "$t.o"
+# Loup marks @cexport functions as used but does not export them on wasm32, so name them (docs/loup-issues-runtime.md)
+exports=$(grep -A3 '^@cexport' main.lpfree | sed -n 's/^pub func \([a-z0-9_]*\)(.*/--export=\1/p')
+# --stack-first: running out of machine stack traps instead of overwriting data, and the linker relies on the low
+# addresses being free
+# shellcheck disable=SC2086
+wasm-ld --no-entry --export-table --export-memory -z stack-size=4194304 --stack-first $exports "$t.o" -o "$t.wasm"
+opt="${WASM_OPT:-$(command -v wasm-opt || true)}"
+if [ -n "$opt" ]; then
+  # not --all-features: it switches on import encodings the linker does not read
+  "$opt" ${WASM_OPT_LEVEL:--Os} --enable-bulk-memory --enable-bulk-memory-opt --enable-sign-ext --enable-mutable-globals \
+    --enable-nontrapping-float-to-int --enable-reference-types --enable-call-indirect-overlong --enable-multivalue \
+    "$t.wasm" -o "$out"
+elif [ "$t.wasm" != "$out" ]; then cp "$t.wasm" "$out"; fi
+echo "built $out ($(stat -c %s "$out") bytes)"

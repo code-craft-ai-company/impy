@@ -1,0 +1,281 @@
+@mode(freestanding)
+# The world outside: printing, files, clock. The linker supplies these functions on top of Loup's capabilities
+# (cli/src/link.rs).
+
+from mem import (si, trap, ui);
+from value import (NONE, builder, built, by_free, by_n, by_p, lit, put, putb, putc, puts, sn, sp, str_of, vbytes);
+@symbol("h_print")
+extern native "c" func h_print(p: uint32, n: uint32): void;
+@symbol("h_eprint")
+extern native "c" func h_eprint(p: uint32, n: uint32): void;
+@symbol("h_read")
+extern native "c" func h_read(p: uint32, n: uint32): int32;
+@symbol("h_error")
+extern native "c" func h_error(): int32;
+@symbol("h_copy")
+extern native "c" func h_copy(p: uint32): void;
+@symbol("h_write")
+extern native "c" func h_write(p: uint32, n: uint32, d: uint32, m: uint32): int32;
+@symbol("h_packed")
+extern native "c" func h_packed(p: uint32, n: uint32): int32;
+@symbol("h_unpack")
+extern native "c" func h_unpack(p: uint32, words: int32): void;
+@symbol("h_remove")
+extern native "c" func h_remove(p: uint32, n: uint32): int32;
+@symbol("h_exists")
+extern native "c" func h_exists(p: uint32, n: uint32): int32;
+@symbol("h_env")
+extern native "c" func h_env(p: uint32, n: uint32): int32;
+@symbol("h_clock")
+extern native "c" func h_clock(which: int): int;
+@symbol("h_sleep")
+extern native "c" func h_sleep(ns: int): int;
+@symbol("h_exit")
+extern native "c" func h_exit(code: int): void;
+
+# Where they are imported from: Loup has no way to say it, the default being `env`.
+@naked
+@unsafe("assembler directives only")
+pub func import_names(): void {
+    asm { ".import_module h_print, impy_host" ".import_name h_print, h_print" ".import_module h_eprint, impy_host" ".import_name h_eprint, h_eprint" ".import_module h_read, impy_host" ".import_name h_read, h_read" ".import_module h_error, impy_host" ".import_name h_error, h_error" ".import_module h_copy, impy_host" ".import_name h_copy, h_copy" ".import_module h_write, impy_host" ".import_name h_write, h_write" ".import_module h_packed, impy_host" ".import_name h_packed, h_packed" ".import_module h_unpack, impy_host" ".import_name h_unpack, h_unpack" ".import_module h_remove, impy_host" ".import_name h_remove, h_remove" ".import_module h_exists, impy_host" ".import_name h_exists, h_exists" ".import_module h_env, impy_host" ".import_name h_env, h_env" ".import_module h_clock, impy_host" ".import_name h_clock, h_clock" ".import_module h_sleep, impy_host" ".import_name h_sleep, h_sleep" ".import_module h_exit, impy_host" ".import_name h_exit, h_exit" "return" }
+}
+
+pub var g_out: uint64 = 0; # bytes object with what is not printed yet
+pub var g_input: uint64 = 0; # all of standard input, once something was read
+pub var g_input_at: uint64 = 0;
+pub var g_fault: uint64 = 0; # the host's message about the last failure
+
+@overflowWrapping
+pub func flush(): void {
+    if (by_n(g_out) > 0) {
+        h_print(by_p(g_out) as uint32, by_n(g_out) as uint32);
+        bufSetU32(g_out, 1, 0);
+    }
+}
+
+@overflowWrapping
+pub func emit(s: uint64): void {
+    puts(g_out, s);
+    if (by_n(g_out) > 8192) {
+        flush();
+    }
+}
+
+@overflowWrapping
+pub func eprint(s: uint64): void {
+    flush();
+    h_eprint(sp(s) as uint32, sn(s) as uint32);
+}
+
+@overflowWrapping
+pub func take(n: uint64): uint64 {
+    let b = vbytes(n + 1, 0);
+    h_copy(by_p(b) as uint32);
+    bufSetU32(b, 1, n);
+    return b;
+}
+
+@overflowWrapping
+pub func fault(): uint64 {
+    let n = h_error();
+    let b = take(ui(n as int));
+    g_fault = lossy(by_p(b), by_n(b));
+    by_free(b);
+    return 0;
+}
+
+# The bytes of a file, or 0 with `g_fault` set.
+@overflowWrapping
+pub func read_file(path: uint64): uint64 {
+    flush();
+    let n = h_read(sp(path) as uint32, sn(path) as uint32) as int;
+    if (n < 0) {
+        return fault();
+    }
+    return take(ui(n));
+}
+
+# A file that holds `length word word ...` in decimal, each word seven bytes, lowest first.
+@overflowWrapping
+pub func read_packed(path: uint64): uint64 {
+    flush();
+    let n = h_packed(sp(path) as uint32, sn(path) as uint32) as int;
+    if (n < 0) {
+        return fault();
+    }
+    let words = (ui(n) + 6) / 7;
+    let b = vbytes(words * 7 + 8, 0);
+    h_unpack(by_p(b) as uint32, words as int32);
+    bufSetU32(b, 1, ui(n));
+    return b;
+}
+
+@overflowWrapping
+pub func write_file(path: uint64, s: uint64): bool {
+    if (h_write(sp(path) as uint32, sn(path) as uint32, sp(s) as uint32, sn(s) as uint32) < 0) {
+        let x = fault();
+        return false;
+    }
+    return true;
+}
+
+@overflowWrapping
+pub func remove_file(path: uint64): bool {
+    if (h_remove(sp(path) as uint32, sn(path) as uint32) < 0) {
+        let x = fault();
+        return false;
+    }
+    return true;
+}
+
+@overflowWrapping
+pub func file_exists(path: uint64): bool {
+    return h_exists(sp(path) as uint32, sn(path) as uint32) != 0;
+}
+
+@overflowWrapping
+pub func env_var(name: uint64): uint64 {
+    let n = h_env(sp(name) as uint32, sn(name) as uint32) as int;
+    if (n < 0) {
+        return NONE;
+    }
+    let b = take(ui(n));
+    let s = lossy(by_p(b), by_n(b));
+    by_free(b);
+    return s;
+}
+
+@overflowWrapping
+pub func clock(which: uint64): uint64 {
+    return ui(h_clock(si(which)));
+}
+
+@overflowWrapping
+pub func sleep_ns(ns: uint64): void {
+    flush();
+    let r = h_sleep(si(ns));
+}
+
+@overflowWrapping
+pub func exit_with(code: uint64): void {
+    flush();
+    h_exit(si(code));
+    trap();
+}
+
+# Standard input can only be read whole, so read it once and hand out lines, or 0 at the end.
+@overflowWrapping
+pub func read_line(): uint64 {
+    if (g_input == 0) {
+        g_input = read_file(lit("/dev/fd/3"));
+        if (g_input == 0) {
+            g_input = read_file(lit("/dev/stdin"));
+        }
+        if (g_input == 0) {
+            g_input = vbytes(0, 0);
+        }
+    }
+    let n = by_n(g_input);
+    if (g_input_at >= n) {
+        return 0;
+    }
+    let p = by_p(g_input) + g_input_at;
+    let left = n - g_input_at;
+    var e: uint64 = 0;
+    while (e < left and bufGetU8(p, e) != 10) {
+        e = e + 1;
+    }
+    g_input_at = g_input_at + e + 1;
+    var m = e;
+    while (m > 0 and bufGetU8(p, m - 1) == 13) {
+        m = m - 1;
+    }
+    let o = builder();
+    let s = lossy(p, m);
+    puts(o, s);
+    if (e < left) {
+        putb(o, 10);
+    }
+    return built(o);
+}
+
+# ---------------------------------------------------------------- UTF-8 from outside
+pub var g_bad: uint64 = 0; # length of the sequence that is wrong; 0 when the text ends inside one
+
+# How many bytes at p are valid UTF-8.
+@overflowWrapping
+pub func utf8_valid(p: uint64, n: uint64): uint64 {
+    var i: uint64 = 0;
+    while (i < n) {
+        let a = bufGetU8(p, i);
+        if (a < 128) {
+            i = i + 1;
+            continue;
+        }
+        let need = if (a >= 0xC2 and a < 0xE0) {
+            (1 as uint64)
+        } else if (a >= 0xE0 and a < 0xF0) {
+            (2 as uint64)
+        } else if (a >= 0xF0 and a < 0xF5) {
+            (3 as uint64)
+        } else {
+            (0 as uint64)
+        };
+        if (need == 0) {
+            g_bad = 1;
+            return i;
+        }
+        for (var k: uint64 = 1; k <= need; k = k + 1) {
+            if (i + k >= n) {
+                g_bad = 0;
+                return i;
+            }
+            let b = bufGetU8(p, i + k);
+            var lo: uint64 = 0x80;
+            var hi: uint64 = 0xBF;
+            if (k == 1) {
+                if (a == 0xE0) {
+                    lo = 0xA0;
+                }
+                if (a == 0xED) {
+                    hi = 0x9F;
+                }
+                if (a == 0xF0) {
+                    lo = 0x90;
+                }
+                if (a == 0xF4) {
+                    hi = 0x8F;
+                }
+            }
+            if (b < lo or b > hi) {
+                g_bad = k;
+                return i;
+            }
+        }
+        i = i + need + 1;
+    }
+    return n;
+}
+
+# A string from bytes, with U+FFFD where they are not UTF-8.
+@overflowWrapping
+pub func lossy(p: uint64, n: uint64): uint64 {
+    if (utf8_valid(p, n) == n) {
+        return str_of(p, n);
+    }
+    let o = builder();
+    var i: uint64 = 0;
+    while (i < n) {
+        let k = utf8_valid(p + i, n - i);
+        put(o, p + i, k);
+        i = i + k;
+        if (i < n) {
+            putc(o, 0xFFFD);
+            if (g_bad == 0) {
+                break;
+            }
+            i = i + g_bad;
+        }
+    }
+    return built(o);
+}

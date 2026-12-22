@@ -1,0 +1,1671 @@
+@mode(freestanding)
+# Floating point: text in both directions, and the elementary functions.
+#
+# Text is exact: digits come from integer arithmetic on the double's own fraction, so the shortest text that
+# reads back as the same double and any number of decimals are both correctly rounded.
+# The functions work in pairs of doubles (about 100 bits) and round once at the end.
+
+from mem import (bits, clz, g_box, g_fbox, malloc, mfree, si, stop, ui, unbits, wasm_round, wasm_trunc, zerow);
+from names import (C_0, C_1, C_9, C_DOT, C_MINUS, C_PLUS, C_UNDER, C_e);
+from value import (TAG, builder, built, by_n, by_p, char_at, char_len, drop_builder, putb, putl, putn, putu);
+from big import (compose, g_ln, g_lp, g_quot, g_rem, int_add, int_digits, int_float, int_mul, int_neg, int_pow, int_quorem, int_ratio, int_shl, int_shr, int_sub, load, mag_float, mcmp, mmul1, msub, vu64);
+from unicode import (U_SPACE, uis);
+from ops import (len);
+
+@overflowWrapping
+pub func ffloor(x: float): float {
+    wasm_round(x, 0, addressOf(g_fbox));
+    return g_fbox[0];
+}
+
+@overflowWrapping
+pub func fceil(x: float): float {
+    wasm_round(x, 1, addressOf(g_fbox));
+    return g_fbox[0];
+}
+
+@overflowWrapping
+pub func ftrunc(x: float): float {
+    wasm_round(x, 2, addressOf(g_fbox));
+    return g_fbox[0];
+}
+
+@overflowWrapping
+pub func fnear(x: float): float {
+    let f = ffloor(x);
+    let d = x - f;
+    if (d > 0.5 or (d == 0.5 and ffloor(f / 2.0) * 2.0 != f)) {
+        return f + 1.0;
+    }
+    return if (f == 0.0 and x < 0.0) {
+        0.0 - 0.0 * 1.0
+    } else {
+        f
+    };
+}
+
+@overflowWrapping
+pub func fabs(x: float): float {
+    return unbits(bits(x) & 0x7FFF_FFFF_FFFF_FFFF);
+}
+
+@overflowWrapping
+pub func fneg(x: float): float {
+    return unbits(bits(x) ^ 0x8000_0000_0000_0000);
+}
+
+@overflowWrapping
+pub func fsign(x: float): uint64 {
+    return bits(x) >> 63;
+}
+
+@overflowWrapping
+pub func copysign(x: float, y: float): float {
+    return unbits((bits(x) & 0x7FFF_FFFF_FFFF_FFFF) | (bits(y) & 0x8000_0000_0000_0000));
+}
+
+@overflowWrapping
+pub func finite(x: float): bool {
+    return ((bits(x) >> 52) & 2047) != 2047;
+}
+
+@overflowWrapping
+pub func is_nan(x: float): bool {
+    return x != x;
+}
+
+@overflowWrapping
+pub func is_inf(x: float): bool {
+    return (bits(x) & 0x7FFF_FFFF_FFFF_FFFF) == 0x7FF0_0000_0000_0000;
+}
+
+@overflowWrapping
+pub func inf(): float {
+    return unbits(0x7FF0_0000_0000_0000);
+}
+
+@overflowWrapping
+pub func nan(): float {
+    return unbits(0x7FF8_0000_0000_0000);
+}
+
+# To a 64-bit integer; the caller has checked the range.
+@overflowWrapping
+pub func f2i(x: float): uint64 {
+    wasm_trunc(x, addressOf(g_box));
+    return g_box[0];
+}
+
+@overflowWrapping
+pub func is_whole(x: float): bool {
+    return finite(x) and ftrunc(x) == x;
+}
+
+@overflowWrapping
+pub func pow2(e: int): float {
+    return unbits(ui(e + 1023) << 52);
+}
+
+@overflowWrapping
+pub func ldexp(x: float, k: int): float {
+    var r = x;
+    var n = k;
+    while (n > 1000) {
+        r = r * pow2(1000);
+        n = n - 1000;
+    }
+    while (n < 0 - 1000) {
+        r = r * pow2(0 - 1000);
+        n = n + 1000;
+    }
+    return r * pow2(n);
+}
+
+# Remainder with the sign of x, exact.
+@overflowWrapping
+pub func fmod(x: float, y: float): float {
+    let a = fabs(x);
+    let b = fabs(y);
+    if (not finite(x) or is_nan(y) or b == 0.0) {
+        return nan();
+    }
+    if (a < b) {
+        return x;
+    }
+    if (a < 9007199254740992.0 and is_whole(a) and is_whole(b)) {
+        let q = f2i(b);
+        if (q == 0) {
+            stop();
+        }
+        return copysign(si(f2i(a) % q) as float, x);
+    }
+    var ea = (bits(a) >> 52) & 2047;
+    var eb = (bits(b) >> 52) & 2047;
+    var ma = bits(a) & 0xF_FFFF_FFFF_FFFF;
+    var mb = bits(b) & 0xF_FFFF_FFFF_FFFF;
+    if (ea == 0) {
+        ea = 1;
+    } else {
+        ma = ma | 0x10_0000_0000_0000;
+    }
+    if (eb == 0) {
+        eb = 1;
+    } else {
+        mb = mb | 0x10_0000_0000_0000;
+    }
+    if (mb == 0) {
+        stop();
+    }
+    var n = ea - eb;
+    ma = ma % mb;
+    while (n > 0) {
+        let s = if (n > 11) {
+            (11 as uint64)
+        } else {
+            n
+        };
+        ma = (ma << s) % mb;
+        n = n - s;
+    }
+    return copysign(compose(ma, eb - 1075), x);
+}
+
+# Python's `%` on floats.
+@overflowWrapping
+pub func py_fmod(x: float, y: float): float {
+    let m = fmod(x, y);
+    if (m != 0.0) {
+        return if ((m < 0.0) != (y < 0.0)) {
+            m + y
+        } else {
+            m
+        };
+    }
+    return copysign(0.0, y);
+}
+
+# ---------------------------------------------------------------- digits of a double
+pub var g_dexp: int = 0; # the value is 0.DIGITS times 10 to this
+pub var g_r: uint64 = 0; # numerator, denominator and half the gap to the next double, of g_nl limbs
+pub var g_s: uint64 = 0;
+pub var g_mp: uint64 = 0;
+pub var g_mm: uint64 = 0;
+pub var g_nl: uint64 = 0;
+
+@overflowWrapping
+pub func lshift(p: uint64, n: uint64, k: uint64): void {
+    let w = k >> 5;
+    let s = k & 31;
+    var i = n;
+    while (i > 0) {
+        i = i - 1;
+        let hi = if (i >= w) {
+            bufGetU32(p, i - w)
+        } else {
+            (0 as uint64)
+        };
+        let lo = if (i > w) {
+            bufGetU32(p, i - w - 1)
+        } else {
+            (0 as uint64)
+        };
+        bufSetU32(p, i, ((hi << 32) | lo) >> (32 - s));
+    }
+}
+
+@overflowWrapping
+pub func lmul(p: uint64, f: uint64): void {
+    let c = mmul1(p, g_nl, f, 0);
+}
+
+@overflowWrapping
+pub func lpow10(p: uint64, k: uint64): void {
+    var n = k;
+    while (n >= 9) {
+        lmul(p, 1000000000);
+        n = n - 9;
+    }
+    while (n > 0) {
+        lmul(p, 10);
+        n = n - 1;
+    }
+}
+
+@overflowWrapping
+pub func lcmp(a: uint64, b: uint64): int {
+    return mcmp(a, g_nl, b, g_nl);
+}
+
+# Compare a + c with b.
+@overflowWrapping
+pub func lcmp3(a: uint64, c: uint64, b: uint64): int {
+    var k: uint64 = 0;
+    var r: int = 0;
+    for (var i: uint64 = 0; i < g_nl; i = i + 1) {
+        k = k + bufGetU32(a, i) + bufGetU32(c, i);
+        let x = k & 0xFFFF_FFFF;
+        let y = bufGetU32(b, i);
+        if (x != y) {
+            r = if (x < y) {
+                0 - 1
+            } else {
+                1
+            };
+        }
+        k = k >> 32;
+    }
+    return if (k != 0) {
+        1
+    } else {
+        r
+    };
+}
+
+@overflowWrapping
+pub func lsub(a: uint64, b: uint64): void {
+    msub(a, g_nl, b, g_nl, a);
+}
+
+# Digits of x > 0. Mode 0: the shortest that read back as x; 1: n of them; 2: n after the decimal point.
+@overflowWrapping
+pub func digits(x: float, mode: uint64, n: uint64): uint64 {
+    let o = builder();
+    let b = bits(x);
+    let be = (b >> 52) & 2047;
+    if (mode == 0 and x < 1.0e15 and x >= 0.00001) {
+        var p: float = 1.0;
+        var k: int = 0;
+        while (k < 17) {
+            let t = x * p;
+            if (t >= 1.0e15) {
+                break;
+            }
+            let r = f2i(t + 0.5);
+            if ((si(r) as float) / p == x) {
+                var m = r;
+                if (k == 0) {
+                    while (m % 10 == 0) {
+                        m = m / 10;
+                    }
+                }
+                putu(o, m);
+                var len: int = 0;
+                var q = r;
+                while (q != 0) {
+                    q = q / 10;
+                    len = len + 1;
+                }
+                g_dexp = len - k;
+                return o;
+            }
+            p = p * 10.0;
+            k = k + 1;
+        }
+    }
+    let m = if (be == 0) {
+        b
+    } else {
+        (b & 0xF_FFFF_FFFF_FFFF) | 0x10_0000_0000_0000
+    };
+    let e = si(if (be == 0) {
+        (1 as uint64)
+    } else {
+        be
+    }) - 1075;
+    let edge = m == 0x10_0000_0000_0000 and be > 1; # the double below is only half as far away
+    let extra = if (edge) {
+        (2 as uint64)
+    } else {
+        (1 as uint64)
+    };
+    # estimate of the decimal exponent, at most one too small
+    let top = e + 63 - si(clz(m));
+    var k: int = f2i(ffloor((top as float) * 0.30102999566398114)) as int;
+    let ab = ui(if (e < 0) {
+        0 - e
+    } else {
+        e
+    });
+    let ak = ui(if (k < 0) {
+        0 - k
+    } else {
+        k
+    });
+    g_nl = ((ab + ak * 4 + 80) >> 5) + 2;
+    let room = g_nl * 16;
+    let mem = malloc(room);
+    zerow(mem, g_nl * 2);
+    g_r = mem;
+    g_s = mem + g_nl * 4;
+    g_mp = mem + g_nl * 8;
+    g_mm = mem + g_nl * 12;
+    bufSetU32(g_r, 0, m);
+    bufSetU32(g_r, 1, m >> 32);
+    bufSetU32(g_s, 0, 1);
+    bufSetU32(g_mp, 0, 1);
+    bufSetU32(g_mm, 0, 1);
+    lshift(g_r, g_nl, (if (e > 0) {
+        ui(e)
+    } else {
+        (0 as uint64)
+    }) + extra);
+    lshift(g_s, g_nl, (if (e < 0) {
+        ui(0 - e)
+    } else {
+        (0 as uint64)
+    }) + extra);
+    lshift(g_mp, g_nl, (if (e > 0) {
+        ui(e)
+    } else {
+        (0 as uint64)
+    }) + extra - 1);
+    lshift(g_mm, g_nl, if (e > 0) {
+        ui(e)
+    } else {
+        (0 as uint64)
+    });
+    if (k >= 0) {
+        lpow10(g_s, ui(k));
+    } else {
+        lpow10(g_r, ui(0 - k));
+        lpow10(g_mp, ui(0 - k));
+        lpow10(g_mm, ui(0 - k));
+    }
+    let even = (m & 1) == 0;
+    # now value = R/S * 10^k; make R/S (with the gap, for the shortest) less than one
+    while (true) {
+        let c = if (mode == 0) {
+            lcmp3(g_r, g_mp, g_s)
+        } else {
+            lcmp(g_r, g_s)
+        };
+        if (c > 0 or (c == 0 and (mode != 0 or even))) {
+            lmul(g_s, 10);
+            k = k + 1;
+        } else {
+            break;
+        }
+    }
+    g_dexp = k;
+    if (mode == 0) {
+        while (true) {
+            lmul(g_r, 10);
+            lmul(g_mp, 10);
+            lmul(g_mm, 10);
+            var d: uint64 = 0;
+            while (lcmp(g_r, g_s) >= 0) {
+                lsub(g_r, g_s);
+                d = d + 1;
+            }
+            let cl = lcmp(g_r, g_mm);
+            let ch = lcmp3(g_r, g_mp, g_s);
+            let low = cl < 0 or (cl == 0 and even);
+            let high = ch > 0 or (ch == 0 and even);
+            if (not low and not high) {
+                putb(o, 48 + d);
+                continue;
+            }
+            var up = high;
+            if (low and high) {
+                let c = lcmp3(g_r, g_r, g_s);
+                up = c > 0 or (c == 0 and (d & 1) == 1);
+            }
+            putb(o, 48 + d);
+            if (up) {
+                round_up(o);
+            }
+            break;
+        }
+    } else {
+        let want = if (mode == 1) {
+            n as int
+        } else {
+            k + (n as int)
+        };
+        if (want >= 0) {
+            for (var i: int = 0; i < want; i = i + 1) {
+                lmul(g_r, 10);
+                var d: uint64 = 0;
+                while (lcmp(g_r, g_s) >= 0) {
+                    lsub(g_r, g_s);
+                    d = d + 1;
+                }
+                putb(o, 48 + d);
+            }
+            let c = lcmp3(g_r, g_r, g_s);
+            let len = by_n(o);
+            if (c > 0 or (c == 0 and len > 0 and (bufGetU8(by_p(o), len - 1) & 1) == 1)) {
+                round_up(o);
+                if (mode == 2 and by_n(o) == len and g_dexp > k) {
+                    putb(o, C_0);
+                }
+            }
+        }
+    }
+    mfree(mem, room);
+    return o;
+}
+
+# Add one to the last digit. When every digit was 9 the exponent grows instead of the text.
+@overflowWrapping
+pub func round_up(o: uint64): void {
+    var i = by_n(o);
+    let p = by_p(o);
+    while (i > 0) {
+        i = i - 1;
+        if (bufGetU8(p, i) != C_9) {
+            bufSetU8(p, i, bufGetU8(p, i) + 1);
+            return;
+        }
+        bufSetU8(p, i, C_0);
+    }
+    g_dexp = g_dexp + 1;
+    if (by_n(o) == 0) {
+        putb(o, C_1);
+    } else {
+        bufSetU8(p, 0, C_1);
+    }
+}
+
+# Append digits a..b of the text, zeros where it has none.
+@overflowWrapping
+pub func put_digits(o: uint64, ds: uint64, a: int, b: int): void {
+    let n = by_n(ds) as int;
+    for (var i = a; i < b; i = i + 1) {
+        putb(o, if (i >= 0 and i < n) {
+            bufGetU8(by_p(ds), ui(i))
+        } else {
+            (48 as uint64)
+        });
+    }
+}
+
+@overflowWrapping
+pub func put_exp(o: uint64, e: int): void {
+    putb(o, C_e);
+    putb(o, if (e < 0) {
+        C_MINUS
+    } else {
+        C_PLUS
+    });
+    let a = ui(if (e < 0) {
+        0 - e
+    } else {
+        e
+    });
+    if (a < 10) {
+        putb(o, C_0);
+    }
+    putu(o, a);
+}
+
+# repr() of a float.
+@overflowWrapping
+pub func put_float(o: uint64, x: float): void {
+    if (is_nan(x)) {
+        putl(o, "nan");
+        return;
+    }
+    if (fsign(x) == 1) {
+        putb(o, C_MINUS);
+    }
+    if (is_inf(x)) {
+        putl(o, "inf");
+        return;
+    }
+    if (x == 0.0) {
+        putl(o, "0.0");
+        return;
+    }
+    let ds = digits(fabs(x), 0, 0);
+    let n = by_n(ds) as int;
+    let e = g_dexp;
+    if (e < 0 - 3 or e > 16) {
+        put_digits(o, ds, 0, 1);
+        if (n > 1) {
+            putb(o, C_DOT);
+            put_digits(o, ds, 1, n);
+        }
+        put_exp(o, e - 1);
+    } else if (e <= 0) {
+        putl(o, "0.");
+        put_digits(o, ds, e, n);
+    } else {
+        put_digits(o, ds, 0, e);
+        putb(o, C_DOT);
+        put_digits(o, ds, e, if (n > e) {
+            n
+        } else {
+            e + 1
+        });
+    }
+    drop_builder(ds);
+}
+
+# x >= 0 with p decimals.
+@overflowWrapping
+pub func put_fixed(o: uint64, x: float, p: uint64): void {
+    if (x == 0.0) {
+        putb(o, C_0);
+        if (p > 0) {
+            putb(o, C_DOT);
+            putn(o, C_0, p);
+        }
+        return;
+    }
+    let ds = digits(x, 2, p);
+    let e = if (by_n(ds) == 0) {
+        0
+    } else {
+        g_dexp
+    };
+    if (by_n(ds) == 0) {
+        putb(o, C_0);
+        if (p > 0) {
+            putb(o, C_DOT);
+            putn(o, C_0, p);
+        }
+        drop_builder(ds);
+        return;
+    }
+    if (e <= 0) {
+        putb(o, C_0);
+    } else {
+        put_digits(o, ds, 0, e);
+    }
+    if (p > 0) {
+        putb(o, C_DOT);
+        put_digits(o, ds, e, e + (p as int));
+    }
+    drop_builder(ds);
+}
+
+# x >= 0 as d.ddde+dd with p decimals.
+@overflowWrapping
+pub func put_expo(o: uint64, x: float, p: uint64, alt: bool): void {
+    if (x == 0.0) {
+        putb(o, C_0);
+        if (p > 0 or alt) {
+            putb(o, C_DOT);
+        }
+        putn(o, C_0, p);
+        putl(o, "e+00");
+        return;
+    }
+    let ds = digits(x, 1, p + 1);
+    let e = g_dexp;
+    put_digits(o, ds, 0, 1);
+    if (p > 0 or alt) {
+        putb(o, C_DOT);
+    }
+    put_digits(o, ds, 1, (p as int) + 1);
+    put_exp(o, e - 1);
+    drop_builder(ds);
+}
+
+# x >= 0 with p significant digits, in whichever form is shorter; trailing zeros go unless `alt`.
+@overflowWrapping
+pub func put_general(o: uint64, x: float, p0: uint64, alt: bool): void {
+    let p = if (p0 == 0) {
+        (1 as uint64)
+    } else {
+        p0
+    };
+    if (x == 0.0) {
+        putb(o, C_0);
+        if (alt) {
+            putb(o, C_DOT);
+            putn(o, C_0, p - 1);
+        }
+        return;
+    }
+    let ds = digits(x, 1, p);
+    let e = g_dexp;
+    var n = by_n(ds) as int;
+    if (not alt) {
+        while (n > 1 and bufGetU8(by_p(ds), ui(n - 1)) == C_0) {
+            n = n - 1;
+        }
+    }
+    bufSetU32(ds, 1, ui(n));
+    if (e < 0 - 3 or e > (p as int)) {
+        put_digits(o, ds, 0, 1);
+        if (n > 1 or alt) {
+            putb(o, C_DOT);
+        }
+        put_digits(o, ds, 1, n);
+        put_exp(o, e - 1);
+    } else if (e <= 0) {
+        putl(o, "0.");
+        put_digits(o, ds, e, n);
+    } else {
+        put_digits(o, ds, 0, e);
+        if (n > e or alt) {
+            putb(o, C_DOT);
+        }
+        put_digits(o, ds, e, n);
+    }
+    drop_builder(ds);
+}
+
+@overflowWrapping
+pub func float_text(x: float): uint64 {
+    let o = builder();
+    put_float(o, x);
+    return built(o);
+}
+
+# ---------------------------------------------------------------- reading numbers
+pub var g_from: uint64 = 0;
+pub var g_len: uint64 = 0;
+
+# Set `g_from` and `g_len` to the text at p without white space around it.
+@overflowWrapping
+pub func trim(p: uint64, n: uint64): void {
+    var a = p;
+    var e = p + n;
+    while (a < e) {
+        let c = char_at(a);
+        if (not uis(U_SPACE, c)) {
+            break;
+        }
+        a = a + char_len(a);
+    }
+    while (e > a) {
+        var q = e - 1;
+        while ((bufGetU8(q, 0) & 0xC0) == 0x80) {
+            q = q - 1;
+        }
+        if (not uis(U_SPACE, char_at(q))) {
+            break;
+        }
+        e = q;
+    }
+    g_from = a;
+    g_len = e - a;
+}
+
+# Does the text at p, in any case, spell this lower-case word?
+@overflowWrapping
+pub func spells(p: uint64, n: uint64, w: string): bool {
+    if (n != (w.byteLength() as uint64)) {
+        return false;
+    }
+    for (var i: uint64 = 0; i < n; i = i + 1) {
+        if ((bufGetU8(p, i) | 32) != (w.byteAt(i as int) as uint64)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+@overflowWrapping
+pub func is_digit(c: uint64): bool {
+    return c >= 48 and c < 58;
+}
+
+pub var g_f: float = 0.0; # what `read_float` found
+
+@overflowWrapping
+pub func read_float(p0: uint64, n0: uint64): bool {
+    trim(p0, n0);
+    var p = g_from;
+    let end = p + g_len;
+    var neg = false;
+    if (p == end) {
+        return false;
+    }
+    if (bufGetU8(p, 0) == C_MINUS or bufGetU8(p, 0) == C_PLUS) {
+        neg = bufGetU8(p, 0) == C_MINUS;
+        p = p + 1;
+    }
+    if (spells(p, end - p, "inf") or spells(p, end - p, "infinity")) {
+        g_f = if (neg) {
+            fneg(inf())
+        } else {
+            inf()
+        };
+        return true;
+    }
+    if (spells(p, end - p, "nan")) {
+        g_f = nan();
+        return true;
+    }
+    let ds = builder();
+    var e: int = 0;
+    var seen: uint64 = 0;
+    var dot = false;
+    var last: uint64 = 0;
+    while (p < end) {
+        let c = bufGetU8(p, 0);
+        if (is_digit(c)) {
+            seen = seen + 1;
+            if (by_n(ds) > 0 or c != C_0) {
+                if (by_n(ds) < 800) {
+                    putb(ds, c);
+                } else {
+                    e = e + 1;
+                    if (c != C_0) {
+                        bufSetU8(by_p(ds), 799, C_1);
+                    }
+                }
+            }
+            if (dot) {
+                e = e - 1;
+            }
+        } else if (c == C_DOT and not dot and last != C_UNDER) {
+            dot = true;
+        } else if (c == C_UNDER and is_digit(last)) {
+            if (p + 1 == end or not is_digit(bufGetU8(p, 1))) {
+                drop_builder(ds);
+                return false;
+            }
+        } else {
+            break;
+        }
+        last = c;
+        p = p + 1;
+    }
+    if (seen == 0) {
+        drop_builder(ds);
+        return false;
+    }
+    if (p < end) {
+        if ((bufGetU8(p, 0) | 32) != C_e) {
+            drop_builder(ds);
+            return false;
+        }
+        p = p + 1;
+        var xn = false;
+        var x: int = 0;
+        var some = false;
+        if (p < end and (bufGetU8(p, 0) == C_MINUS or bufGetU8(p, 0) == C_PLUS)) {
+            xn = bufGetU8(p, 0) == C_MINUS;
+            p = p + 1;
+        }
+        while (p < end) {
+            let c = bufGetU8(p, 0);
+            if (c == C_UNDER and some and p + 1 < end and is_digit(bufGetU8(p, 1))) {
+                p = p + 1;
+                continue;
+            }
+            if (not is_digit(c)) {
+                drop_builder(ds);
+                return false;
+            }
+            some = true;
+            if (x < 100000) {
+                x = x * 10 + ((c - 48) as int);
+            }
+            p = p + 1;
+        }
+        if (not some) {
+            drop_builder(ds);
+            return false;
+        }
+        e = if (xn) {
+            e - x
+        } else {
+            e + x
+        };
+    }
+    let r = dec_float(by_p(ds), by_n(ds), e);
+    drop_builder(ds);
+    g_f = if (neg) {
+        fneg(r)
+    } else {
+        r
+    };
+    return true;
+}
+
+# The digits at p times 10^e.
+@overflowWrapping
+pub func dec_float(p: uint64, n: uint64, e: int): float {
+    if (n == 0) {
+        return 0.0;
+    }
+    let top = (n as int) + e;
+    if (top > 310) {
+        return inf();
+    }
+    if (top < 0 - 330) {
+        return 0.0;
+    }
+    if (n <= 15 and e >= 0 - 22 and e <= 22) {
+        var m: uint64 = 0;
+        for (var i: uint64 = 0; i < n; i = i + 1) {
+            m = m * 10 + bufGetU8(p, i) - 48;
+        }
+        var t: float = 1.0;
+        var k = if (e < 0) {
+            0 - e
+        } else {
+            e
+        };
+        while (k > 0) {
+            t = t * 10.0;
+            k = k - 1;
+        }
+        return if (e < 0) {
+            (si(m) as float) / t
+        } else {
+            (si(m) as float) * t
+        };
+    }
+    let v = int_digits(p, n, 10, 0);
+    if (e >= 0) {
+        return int_float(int_mul(v, int_pow(TAG | 10, ui(e))));
+    }
+    return int_ratio(v, int_pow(TAG | 10, ui(0 - e)));
+}
+
+# ---------------------------------------------------------------- pairs of doubles
+pub struct D {
+    var hi: float;
+    var lo: float;
+}
+
+@overflowWrapping
+pub func d1(x: float): D {
+    return D(hi = x, lo = 0.0);
+}
+
+@overflowWrapping
+pub func dq(a: float, b: float): D {
+    let s = a + b;
+    return D(hi = s, lo = b - (s - a));
+}
+
+@overflowWrapping
+pub func ds2(a: float, b: float): D {
+    let s = a + b;
+    let v = s - a;
+    return D(hi = s, lo = (a - (s - v)) + (b - v));
+}
+
+@overflowWrapping
+pub func dp2(a: float, b: float): D {
+    let p = a * b;
+    let t = 134217729.0 * a;
+    let x = t - (t - a);
+    let y = a - x;
+    let w = 134217729.0 * b;
+    let u = w - (w - b);
+    let v = b - u;
+    return D(hi = p, lo = ((x * u - p) + x * v + y * u) + y * v);
+}
+
+@overflowWrapping
+pub func dadd(a: D, b: D): D {
+    let s = ds2(a.hi, b.hi);
+    let t = ds2(a.lo, b.lo);
+    let q = dq(s.hi, s.lo + t.hi);
+    return dq(q.hi, q.lo + t.lo);
+}
+
+@overflowWrapping
+pub func dneg(a: D): D {
+    return D(hi = 0.0 - a.hi, lo = 0.0 - a.lo);
+}
+
+@overflowWrapping
+pub func dsub(a: D, b: D): D {
+    return dadd(a, dneg(b));
+}
+
+@overflowWrapping
+pub func dmul(a: D, b: D): D {
+    let p = dp2(a.hi, b.hi);
+    return dq(p.hi, p.lo + (a.hi * b.lo + a.lo * b.hi));
+}
+
+@overflowWrapping
+pub func ddiv(a: D, b: D): D {
+    let q = a.hi / b.hi;
+    let r = dsub(a, dmul(b, d1(q)));
+    let q2 = r.hi / b.hi;
+    let r2 = dsub(r, dmul(b, d1(q2)));
+    return dadd(dq(q, q2), d1(r2.hi / b.hi));
+}
+
+@overflowWrapping
+pub func dscale(a: D, f: float): D {
+    return D(hi = a.hi * f, lo = a.lo * f);
+}
+
+@overflowWrapping
+pub func dldexp(a: D, k: int): D {
+    return D(hi = ldexp(a.hi, k), lo = ldexp(a.lo, k));
+}
+
+@overflowWrapping
+pub func dsqrt(a: D): D {
+    if (a.hi <= 0.0) {
+        return d1(0.0);
+    }
+    let s = fsqrt(a.hi);
+    let r = dsub(a, dp2(s, s));
+    return dq(s, r.hi / (2.0 * s));
+}
+
+@overflowWrapping
+pub func dval(a: D): float {
+    return a.hi + a.lo;
+}
+
+@overflowWrapping
+pub func fsqrt(x: float): float {
+    if (x < 0.0) {
+        return nan();
+    }
+    return if (x == 0.0) {
+        x
+    } else {
+        x ** 0.5
+    };
+}
+
+# An imported float `const` is 0 in a library build (LR5), so these are functions.
+@overflowWrapping
+pub func ln2a(): float {
+    return 0.6931471805599453;
+}
+
+@overflowWrapping
+pub func ln2b(): float {
+    return 2.3190468138462996e-17;
+}
+
+@overflowWrapping
+pub func ln2c(): float {
+    return 5.707708438416212e-34;
+}
+
+@overflowWrapping
+pub func pio2a(): float {
+    return 1.5707963267948966;
+}
+
+@overflowWrapping
+pub func pio2b(): float {
+    return 6.123233995736766e-17;
+}
+
+@overflowWrapping
+pub func pio2c(): float {
+    return 0.0 - 1.4973849048591698e-33;
+}
+
+@overflowWrapping
+pub func dln2(): D {
+    return D(hi = ln2a(), lo = ln2b());
+}
+
+pub var g_k: int = 0; # power of two or quarter turns taken off by the last reduction
+
+# exp(a) - 1 without the factor 2^g_k.
+@overflowWrapping
+pub func expm1_part(a: D): D {
+    let k = fnear(a.hi / ln2a());
+    g_k = f2i(k) as int;
+    let r = dscale(dsub(dsub(dsub(a, dp2(k, ln2a())), dp2(k, ln2b())), d1(k * ln2c())), 0.001953125);
+    var t = r;
+    var s = dadd(r, d1(0.0)); # not `= r`, which would share the return slot with r (LR4)
+    for (var i: int = 2; i < 9; i = i + 1) {
+        t = ddiv(dmul(t, r), d1(i as float));
+        s = dadd(s, t);
+    }
+    for (var i: int = 0; i < 9; i = i + 1) {
+        s = dadd(dscale(s, 2.0), dmul(s, s));
+    }
+    return s;
+}
+
+@overflowWrapping
+pub func exp_part(a: D): D {
+    return dadd(expm1_part(a), d1(1.0));
+}
+
+# Logarithm of m between 0.7 and 1.5, to a double's precision.
+@overflowWrapping
+pub func log_near(m: float): float {
+    let s = (m - 1.0) / (m + 1.0);
+    let q = s * s;
+    var t: float = 0.0;
+    var i: int = 25;
+    while (i > 0) {
+        t = t * q + 1.0 / (i as float);
+        i = i - 2;
+    }
+    return 2.0 * s * t;
+}
+
+# Logarithm of a normal positive number.
+@overflowWrapping
+pub func dlog(a0: D): D {
+    var e = si((bits(a0.hi) >> 52) & 2047) - 1023;
+    var a = dldexp(a0, 0 - e);
+    if (a.hi > 1.4142) {
+        a = dscale(a, 0.5);
+        e = e + 1;
+    }
+    let y = log_near(a.hi);
+    let x0 = exp_part(d1(y));
+    let x = dldexp(x0, g_k);
+    let z = ddiv(dsub(a, x), x);
+    let l = dsub(dadd(d1(y), z), dscale(dmul(z, z), 0.5));
+    return dadd(dadd(l, dp2(e as float, ln2a())), dp2(e as float, ln2b()));
+}
+
+@overflowWrapping
+pub func log_any(x: float): D {
+    if (x < 1.0e-290) {
+        return dsub(dlog(d1(x * pow2(200))), dadd(dp2(200.0, ln2a()), dp2(200.0, ln2b())));
+    }
+    return dlog(d1(x));
+}
+
+# log(1 + a), for a small too.
+@overflowWrapping
+pub func dlog1p(a: D): D {
+    if (a.hi > 0.0001 or a.hi < 0.0 - 0.0001) {
+        return dlog(dadd(d1(1.0), a));
+    }
+    var s = d1(0.0);
+    var i: int = 9;
+    while (i > 0) {
+        s = dsub(ddiv(d1(1.0), d1(i as float)), dmul(a, s));
+        i = i - 1;
+    }
+    return dmul(a, s);
+}
+
+@overflowWrapping
+pub func exp_scaled(l: D, more: int): float {
+    let m = exp_part(l);
+    let k = g_k + more;
+    return if (k < 0 - 1020) {
+        ldexp(ldexp(dval(m), 0 - 1000), k + 1000)
+    } else {
+        ldexp(ldexp(dval(m), k / 2), k - k / 2)
+    };
+}
+
+@overflowWrapping
+pub func fexp(x: float): float {
+    if (is_nan(x)) {
+        return x;
+    }
+    if (x > 709.79) {
+        return inf();
+    }
+    if (x < 0.0 - 745.2) {
+        return 0.0;
+    }
+    return exp_scaled(d1(x), 0);
+}
+
+@overflowWrapping
+pub func flog(x: float): float {
+    if (is_nan(x) or x == inf()) {
+        return x;
+    }
+    if (x < 0.0) {
+        return nan();
+    }
+    if (x == 0.0) {
+        return fneg(inf());
+    }
+    return dval(log_any(x));
+}
+
+@overflowWrapping
+pub func flog2(x: float): float {
+    if (is_nan(x) or x <= 0.0 or x == inf()) {
+        return flog(x);
+    }
+    if (x > 1.0e-290 and (bits(x) & 0xF_FFFF_FFFF_FFFF) == 0) {
+        return (si(bits(x) >> 52) - 1023) as float;
+    }
+    return dval(ddiv(log_any(x), dln2()));
+}
+
+@overflowWrapping
+pub func flog10(x: float): float {
+    if (is_nan(x) or x <= 0.0 or x == inf()) {
+        return flog(x);
+    }
+    return dval(ddiv(log_any(x), D(hi = 2.302585092994046, lo = 0.0 - 2.1707562233822494e-16)));
+}
+
+@overflowWrapping
+pub func fexpm1(x: float): float {
+    if (is_nan(x) or x == 0.0) {
+        return x;
+    }
+    if (x > 709.79) {
+        return inf();
+    }
+    if (x < 0.0 - 50.0) {
+        return 0.0 - 1.0;
+    }
+    if (fabs(x) < 1.0e-17) {
+        return x;
+    }
+    let s = expm1_part(d1(x));
+    let k = g_k;
+    if (k == 0) {
+        return dval(s);
+    }
+    if (k > 1000) {
+        return fexp(x);
+    }
+    return dval(dsub(dldexp(dadd(s, d1(1.0)), k), d1(1.0)));
+}
+
+@overflowWrapping
+pub func flog1p(x: float): float {
+    if (is_nan(x) or x == inf() or fabs(x) < 1.0e-17) {
+        return x;
+    }
+    if (x < 0.0 - 1.0) {
+        return nan();
+    }
+    if (x == 0.0 - 1.0) {
+        return fneg(inf());
+    }
+    return dval(dlog1p(d1(x)));
+}
+
+@overflowWrapping
+pub func is_odd(y: float): bool {
+    return fabs(y) < 9007199254740992.0 and is_whole(y) and (f2i(y) & 1) == 1;
+}
+
+@overflowWrapping
+pub func fpow(x: float, y: float): float {
+    if (y == 0.0 or x == 1.0) {
+        return 1.0;
+    }
+    if (is_nan(x) or is_nan(y)) {
+        return nan();
+    }
+    if (y == 1.0) {
+        return x;
+    }
+    if (y == 2.0) {
+        return x * x;
+    }
+    if (y == 0.0 - 1.0) {
+        return 1.0 / x;
+    }
+    let a = fabs(x);
+    let odd = is_odd(y);
+    if (is_inf(y)) {
+        if (a == 1.0) {
+            return 1.0;
+        }
+        return if ((a > 1.0) == (y > 0.0)) {
+            inf()
+        } else {
+            0.0
+        };
+    }
+    if (a == 0.0 or is_inf(x)) {
+        let r = if ((a == 0.0) == (y > 0.0)) {
+            0.0
+        } else {
+            inf()
+        };
+        return if (odd) {
+            copysign(r, x)
+        } else {
+            r
+        };
+    }
+    if (x < 0.0 and not is_whole(y)) {
+        return nan();
+    }
+    if (y == 0.5) {
+        return fsqrt(x);
+    }
+    var r: float = 1.0;
+    if (a != 1.0) {
+        let l = log_any(a);
+        let q = l.hi * y;
+        if (q > 709.79) {
+            r = inf();
+        } else if (q < 0.0 - 745.2) {
+            r = 0.0;
+        } else {
+            r = exp_scaled(dmul(l, d1(y)), 0);
+        }
+    }
+    return if (x < 0.0 and odd) {
+        fneg(r)
+    } else {
+        r
+    };
+}
+
+# ---------------------------------------------------------------- trigonometry
+pub var g_pio2: uint64 = 0; # pi/2 * 2^1250, computed when a large angle first needs it
+
+@overflowWrapping
+pub func atan_inv(k: uint64, sh: uint64): uint64 {
+    var t = int_shl(TAG | 1, sh);
+    int_quorem(t, TAG | k);
+    t = g_quot;
+    var s = t;
+    var n: uint64 = 3;
+    var plus = false;
+    while (t != TAG) {
+        int_quorem(t, TAG | (k * k));
+        t = g_quot;
+        int_quorem(t, TAG | n);
+        s = if (plus) {
+            int_add(s, g_quot)
+        } else {
+            int_sub(s, g_quot)
+        };
+        plus = not plus;
+        n = n + 2;
+    }
+    return s;
+}
+
+# x minus g_k quarter turns.
+@overflowWrapping
+pub func quarter(x: float): D {
+    let a = fabs(x);
+    if (a < 100000.0) {
+        let k = fnear(x / pio2a());
+        g_k = f2i(k) as int;
+        return dsub(dsub(dsub(d1(x), dp2(k, pio2a())), dp2(k, pio2b())), d1(k * pio2c()));
+    }
+    if (g_pio2 == 0) {
+        let sh: uint64 = 1300;
+        g_pio2 = int_shr(int_sub(int_mul(atan_inv(5, sh), TAG | 8), int_mul(atan_inv(239, sh), TAG | 2)), 50);
+    }
+    let b = bits(a);
+    let m = vu64((b & 0xF_FFFF_FFFF_FFFF) | 0x10_0000_0000_0000, 0);
+    int_quorem(int_shl(m, (b >> 52) - 1075 + 1250), g_pio2);
+    let r = g_rem;
+    let hi = mag_float(r, false, 0 - (1250 as uint64));
+    load(g_quot, 0);
+    g_k = if (g_ln[0] == 0) {
+        0
+    } else {
+        (bufGetU32(g_lp[0], 0) & 3) as int
+    };
+    if (hi == 0.0) {
+        return d1(0.0);
+    }
+    let hb = bits(hi);
+    let rest = int_sub(r, int_shl(vu64((hb & 0xF_FFFF_FFFF_FFFF) | 0x10_0000_0000_0000, 0), (hb >> 52) - 1075 + 1250));
+    let lo = mag_float(rest, false, 0 - (1250 as uint64));
+    let d = dq(hi, if (int_neg(rest)) {
+        0.0 - lo
+    } else {
+        lo
+    });
+    if (x < 0.0) {
+        g_k = 0 - g_k;
+        return dneg(d);
+    }
+    return d;
+}
+
+pub var g_sc: buffer[float, 4];
+
+@overflowWrapping
+pub func gsin(): D {
+    return D(hi = g_sc[0], lo = g_sc[1]);
+}
+
+@overflowWrapping
+pub func gcos(): D {
+    return D(hi = g_sc[2], lo = g_sc[3]);
+}
+
+@overflowWrapping
+pub func sincos(x: float): void {
+    let r = quarter(x);
+    let q = dneg(dmul(r, r));
+    var s = r;
+    var c = d1(1.0);
+    var t = r;
+    var u = d1(1.0);
+    for (var i: int = 1; i < 15; i = i + 1) {
+        let n = 2.0 * (i as float);
+        u = ddiv(dmul(u, q), d1(n * (n - 1.0)));
+        c = dadd(c, u);
+        t = ddiv(dmul(t, q), d1(n * (n + 1.0)));
+        s = dadd(s, t);
+    }
+    let k = ui(g_k) & 3;
+    let sn1 = if (k == 0) {
+        s
+    } else if (k == 1) {
+        c
+    } else if (k == 2) {
+        dneg(s)
+    } else {
+        dneg(c)
+    };
+    let cs1 = if (k == 0) {
+        c
+    } else if (k == 1) {
+        dneg(s)
+    } else if (k == 2) {
+        dneg(c)
+    } else {
+        s
+    };
+    g_sc[0] = sn1.hi;
+    g_sc[1] = sn1.lo;
+    g_sc[2] = cs1.hi;
+    g_sc[3] = cs1.lo;
+}
+
+@overflowWrapping
+pub func fsin(x: float): float {
+    if (not finite(x)) {
+        return nan();
+    }
+    if (fabs(x) < 1.0e-9) {
+        return x;
+    }
+    sincos(x);
+    return dval(gsin());
+}
+
+@overflowWrapping
+pub func fcos(x: float): float {
+    if (not finite(x)) {
+        return nan();
+    }
+    sincos(x);
+    return dval(gcos());
+}
+
+@overflowWrapping
+pub func ftan(x: float): float {
+    if (not finite(x)) {
+        return nan();
+    }
+    if (fabs(x) < 1.0e-9) {
+        return x;
+    }
+    sincos(x);
+    return dval(ddiv(gsin(), gcos()));
+}
+
+# Angle of the point (x, y) to a double's precision.
+@overflowWrapping
+pub func angle_near(y: float, x: float): float {
+    let ay = fabs(y);
+    let ax = fabs(x);
+    let t = if (ay < ax) {
+        ay / ax
+    } else {
+        ax / ay
+    };
+    let turn = t > 0.4142;
+    let z = if (turn) {
+        (t - 1.0) / (t + 1.0)
+    } else {
+        t
+    };
+    let q = z * z;
+    var s: float = 0.0;
+    var i: int = 43;
+    while (i > 0) {
+        s = 1.0 / (i as float) - q * s;
+        i = i - 2;
+    }
+    var a = z * s + (if (turn) {
+        0.7853981633974483
+    } else {
+        0.0
+    });
+    if (ay >= ax) {
+        a = 1.5707963267948966 - a;
+    }
+    if (x < 0.0) {
+        a = 3.141592653589793 - a;
+    }
+    return copysign(a, y);
+}
+
+@overflowWrapping
+pub func dangle(y: D, x: D): D {
+    let est = angle_near(y.hi, x.hi);
+    sincos(est);
+    let r = dsqrt(dadd(dmul(x, x), dmul(y, y)));
+    return dadd(d1(est), ddiv(dsub(dmul(y, gcos()), dmul(x, gsin())), r));
+}
+
+@overflowWrapping
+pub func fatan2(y0: float, x0: float): float {
+    if (is_nan(x0) or is_nan(y0)) {
+        return nan();
+    }
+    var y = y0;
+    var x = x0;
+    if (is_inf(x) or is_inf(y)) {
+        if (is_inf(x) and is_inf(y)) {
+            x = copysign(1.0, x);
+            y = copysign(1.0, y);
+        } else if (is_inf(x)) {
+            x = copysign(1.0, x);
+            y = copysign(0.0, y);
+        } else {
+            y = copysign(1.0, y);
+            x = 0.0;
+        }
+    }
+    if (y == 0.0) {
+        return if (fsign(x) == 1) {
+            copysign(3.141592653589793, y)
+        } else {
+            y
+        };
+    }
+    if (x == 0.0) {
+        return copysign(1.5707963267948966, y);
+    }
+    let ey = si((bits(y) >> 52) & 2047);
+    let ex = si((bits(x) >> 52) & 2047);
+    if (ey - ex > 70) {
+        return copysign(1.5707963267948966, y);
+    }
+    if (ex - ey > 70 and x < 0.0) {
+        return copysign(3.141592653589793, y);
+    }
+    if (x > 0.0 and ex - ey > 30) {
+        return y / x;
+    }
+    let sh = 1023 - (if (ex > ey) {
+        ex
+    } else {
+        ey
+    });
+    return dval(dangle(d1(ldexp(y, sh)), d1(ldexp(x, sh))));
+}
+
+@overflowWrapping
+pub func fatan(x: float): float {
+    return if (fabs(x) < 1.0e-9) {
+        x
+    } else {
+        fatan2(x, 1.0)
+    };
+}
+
+@overflowWrapping
+pub func dcos_of(x: float): D {
+    return dsqrt(dsub(d1(1.0), dp2(x, x)));
+}
+
+@overflowWrapping
+pub func fasin(x: float): float {
+    let a = fabs(x);
+    if (is_nan(x) or a > 1.0) {
+        return nan();
+    }
+    if (a < 1.0e-9) {
+        return x;
+    }
+    if (a == 1.0) {
+        return copysign(1.5707963267948966, x);
+    }
+    return dval(dangle(d1(x), dcos_of(x)));
+}
+
+@overflowWrapping
+pub func facos(x: float): float {
+    let a = fabs(x);
+    if (is_nan(x) or a > 1.0) {
+        return nan();
+    }
+    if (x == 1.0) {
+        return 0.0;
+    }
+    if (a == 1.0) {
+        return 3.141592653589793;
+    }
+    return dval(dangle(dcos_of(x), d1(x)));
+}
+
+# ---------------------------------------------------------------- hyperbolic functions, roots
+@overflowWrapping
+pub func fsinh(x: float): float {
+    let a = fabs(x);
+    if (is_nan(x) or is_inf(x) or a < 1.0e-9) {
+        return x;
+    }
+    if (a > 711.0) {
+        return copysign(inf(), x);
+    }
+    if (a > 40.0) {
+        return copysign(exp_scaled(d1(a), 0 - 1), x);
+    }
+    let s = expm1_part(d1(a));
+    let e = if (g_k == 0) {
+        s
+    } else {
+        dsub(dldexp(dadd(s, d1(1.0)), g_k), d1(1.0))
+    };
+    return copysign(dval(dscale(dadd(e, ddiv(e, dadd(e, d1(1.0)))), 0.5)), x);
+}
+
+@overflowWrapping
+pub func fcosh(x: float): float {
+    let a = fabs(x);
+    if (is_nan(x)) {
+        return x;
+    }
+    if (a > 711.0) {
+        return inf();
+    }
+    if (a > 40.0) {
+        return exp_scaled(d1(a), 0 - 1);
+    }
+    let e = dldexp(exp_part(d1(a)), g_k);
+    return dval(dscale(dadd(e, ddiv(d1(1.0), e)), 0.5));
+}
+
+@overflowWrapping
+pub func ftanh(x: float): float {
+    let a = fabs(x);
+    if (is_nan(x) or a < 1.0e-9) {
+        return x;
+    }
+    if (a > 40.0) {
+        return copysign(1.0, x);
+    }
+    let s = expm1_part(d1(2.0 * a));
+    let e = if (g_k == 0) {
+        s
+    } else {
+        dsub(dldexp(dadd(s, d1(1.0)), g_k), d1(1.0))
+    };
+    return copysign(dval(ddiv(e, dadd(e, d1(2.0)))), x);
+}
+
+@overflowWrapping
+pub func fasinh(x: float): float {
+    let a = fabs(x);
+    if (is_nan(x) or is_inf(x) or a < 1.0e-9) {
+        return x;
+    }
+    if (a > 1.0e140) {
+        return copysign(dval(dadd(log_any(a), dln2())), x);
+    }
+    let q = dp2(a, a);
+    return copysign(dval(dlog1p(dadd(d1(a), ddiv(q, dadd(d1(1.0), dsqrt(dadd(q, d1(1.0)))))))), x);
+}
+
+@overflowWrapping
+pub func facosh(x: float): float {
+    if (is_nan(x) or x < 1.0) {
+        return nan();
+    }
+    if (is_inf(x)) {
+        return x;
+    }
+    if (x > 1.0e140) {
+        return dval(dadd(log_any(x), dln2()));
+    }
+    let y = ds2(x, 0.0 - 1.0);
+    return dval(dlog1p(dadd(y, dsqrt(dmul(y, dadd(d1(x), d1(1.0)))))));
+}
+
+@overflowWrapping
+pub func fatanh(x: float): float {
+    let a = fabs(x);
+    if (is_nan(x) or a > 1.0) {
+        return nan();
+    }
+    if (a == 1.0) {
+        return copysign(inf(), x);
+    }
+    if (a < 1.0e-9) {
+        return x;
+    }
+    return copysign(dval(dscale(dlog1p(ddiv(d1(2.0 * a), ds2(1.0, 0.0 - a))), 0.5)), x);
+}
+
+@overflowWrapping
+pub func fcbrt(x: float): float {
+    if (x == 0.0 or not finite(x)) {
+        return x;
+    }
+    return copysign(exp_scaled(ddiv(log_any(fabs(x)), d1(3.0)), 0), x);
+}
+
+@overflowWrapping
+pub func fhypot(x: float, y: float): float {
+    if (is_inf(x) or is_inf(y)) {
+        return inf();
+    }
+    if (is_nan(x) or is_nan(y)) {
+        return nan();
+    }
+    let a = fabs(x);
+    let b = fabs(y);
+    let m = if (a > b) {
+        a
+    } else {
+        b
+    };
+    if (m == 0.0) {
+        return 0.0;
+    }
+    let e = si((bits(m) >> 52) & 2047) - 1023;
+    let p = ldexp(a, 0 - e);
+    let q = ldexp(b, 0 - e);
+    return ldexp(dval(dsqrt(dadd(dp2(p, p), dp2(q, q)))), e);
+}

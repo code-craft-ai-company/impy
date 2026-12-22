@@ -1,0 +1,1443 @@
+@mode(freestanding)
+# Calls, argument binding, generators and coroutines, making classes, importing.
+#
+# Compiled code has the signature (frame, function, state) -> value. A frame is a run of slots on the shadow
+# stack, where the collector finds what is in them; that of a generator lives in the heap.
+
+from mem import (call_code, copyw, malloc, obj, ui, zerow);
+from hooks import (h_call_native, h_construct, h_sort_list);
+from names import (C_DOT, C_QUOTE, C_s, S__0slots, S___abstractmethods__, S___await__, S___call__, S___cause__, S___class_getitem__, S___classcell__, S___context__, S___dict__, S___eq__, S___hash__, S___init__, S___init_subclass__, S___isabstractmethod__, S___mro_entries__, S___new__, S___orig_bases__, S___origin__, S___qualname__, S___set_name__, S___slots__, S_args, S_close, S_metaclass, S_name, S_replace, S_send, S_sorted, S_throw);
+from value import (I_ASTEP, I_CORO, K_AGVAL, K_BOUND, K_CELL, K_CLASS, K_CLASSM, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_MODULE, K_NATIVE, K_PROPERTY, K_STATICM, K_SUPER, NONE, TRUE, T_ALIAS, T_BASEEXC, T_BOOL, T_BYTEARRAY, T_DICT, T_ELLIPSIST, T_FEXISTS, T_FNFERR, T_FUNCTION, T_GENERATOR, T_GENEXIT, T_IMPORTERR, T_ISDIRERR, T_LIST, T_MODNOTFOUND, T_NONETYPE, T_NOTDIRERR, T_OBJECT, T_OSERR, T_PERMERR, T_RANGE, T_RECERR, T_RUNTIMEERR, T_SET, T_SLICE, T_STOPASYNC, T_STOPITER, T_TIMEOUTERR, T_TYPE, T_TYPEERR, T_VALUEERR, a32, ascii_str, builder, built, by_n, cell1, cell3, cls, flags, g_exc, g_handled, g_nogc, g_sent, g_sp, g_stack_end, g_stopval, int_of, intern, intern_at, is_i, is_str, kind, list_add, list_of, list_remove, lit, push, putb, putl, puts, putu, seq_at, seq_n, seq_p, set_flags, sn, sp, str_eq, tuple_of, vlist, vtuple, w1, w2, w3, w4);
+from dict import (MISSING, d_del, d_key, d_len, d_n, d_name, d_put, d_room, d_set, d_val, is_dict, vdict);
+from types import (GEN_DONE, INFO_SIMPLE, c_builtin, c_kind, c_meta, c_mro, c_name, cache_clear, code_at, code_flags, code_npos, code_param, code_slots, err, err_str, exc_is, f_code, f_defaults, f_kwdefaults, f_qualname, g_modules, gen_func, i_cls, i_d, i_payload, is_a, is_class, is_inst, is_native, is_sub, lookup, lookup_user, m_name, m_state, make_exc, plural, seq_has, tname, type_of, un, vclass, vfunc, vinst);
+from ops import (args_room, bind, callk, cv0, cv1, dcall0, dcall2, find, g_returned, getattr, getattr_opt, has, info, info_init, iter, len, next, rfind, setattr, stop_value, to_list, to_seq);
+
+pub var g_budget: int = 0; # calls of `rt_poll` left before a program counts as running away
+pub var g_depth: uint64 = 0;
+pub var g_reclimit: uint64 = 0;
+pub var g_ystate: int = 0; # where the generator that just yielded goes on; -1 when it did not yield
+pub var g_yfdone: uint64 = 0; # the inner iterator of `yield from` returned
+
+@overflowWrapping
+pub func push_frame(n: uint64): uint64 {
+    let p = g_sp;
+    if (g_depth >= g_reclimit or p + n * 8 > g_stack_end) {
+        return err(T_RECERR, "maximum recursion depth exceeded");
+    }
+    g_depth = g_depth + 1;
+    zerow(p, n);
+    g_sp = p + n * 8;
+    return p;
+}
+
+# The arguments with one more in front, in the shadow stack; the caller puts `g_sp` back.
+@overflowWrapping
+pub func prepend(s: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
+    let m = n + (if (kw == 0) {
+        (0 as uint64)
+    } else {
+        seq_n(kw)
+    });
+    let p = args_room(m + 1);
+    bufSetU64(p, 0, s);
+    copyw(p + 8, a, m);
+    return p;
+}
+
+@overflowWrapping
+pub func not_callable(f: uint64): uint64 {
+    return err(T_TYPEERR, "'%t' object is not callable", f);
+}
+
+# Call f with n arguments at a, followed by the values of the keyword arguments named in kw.
+@overflowWrapping
+pub func call(f: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
+    let k = kind(f);
+    if (k == K_FUNC) {
+        return call_func(f, a, n, kw);
+    }
+    if (k == K_NATIVE) {
+        return call_builtin(f, a, n, kw);
+    }
+    if (k == K_BOUND) {
+        let s = g_sp;
+        let p = prepend(w2(f), a, n, kw);
+        let r = call(w1(f), p, n + 1, kw);
+        g_sp = s;
+        return r;
+    }
+    if (k == K_CLASS) {
+        return call_class(f, a, n, kw);
+    }
+    if (k == K_INST) {
+        if (i_cls(f) == cls(T_ALIAS)) {
+            return call(d_name(f + 8, S___origin__), a, n, kw);
+        }
+        let m = lookup(i_cls(f), S___call__);
+        if (m == 0) {
+            return not_callable(f);
+        }
+        if (kind(m) == K_FUNC) {
+            return call_with(m, f, a, n, kw);
+        }
+        let b = bind(m, f, i_cls(f));
+        if (b == 0) {
+            return 0;
+        }
+        return call(b, a, n, kw);
+    }
+    if (k == K_STATICM) {
+        return call(w1(f), a, n, kw);
+    }
+    return not_callable(f);
+}
+
+@overflowWrapping
+pub func call_builtin(f: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
+    if (n < bufGetU32(f, 4) or (n > bufGetU32(f, 5) and bufGetU32(f, 5) != 255)) {
+        return bad_arity(f, a, n);
+    }
+    let own = bufGetU32(f, 6);
+    if (own != 0) {
+        let c = type_of(bufGetU64(a, 0));
+        if (c != cls(own) and not is_sub(c, cls(own))) {
+            return err(T_TYPEERR, "descriptor '%s' for '%n' objects doesn't apply to a '%t' object", w1(f), cls(own), bufGetU64(a, 0));
+        }
+    }
+    if ((flags(f) & 1) != 0 and is_inst(bufGetU64(a, 0)) and i_payload(bufGetU64(a, 0)) != 0) {
+        # the method of a builtin type works on the builtin value
+        let v = bufGetU64(a, 0);
+        let s = g_sp;
+        bufSetU64(s, 0, v);
+        g_sp = s + 8;
+        bufSetU64(a, 0, i_payload(v));
+        let r = h_call_native(bufGetU32(f, 1), a, n, kw);
+        bufSetU64(a, 0, v);
+        g_sp = s;
+        return r;
+    }
+    return h_call_native(bufGetU32(f, 1), a, n, kw);
+}
+
+@overflowWrapping
+pub func bad_arity(f: uint64, a: uint64, n: uint64): uint64 {
+    let m: uint64 = if ((flags(f) & 2) != 0) {
+        (1 as uint64)
+    } else {
+        (0 as uint64)
+    };
+    let lo = bufGetU32(f, 4) - m;
+    let hi = bufGetU32(f, 5) - m;
+    let name = w1(f);
+    let o = builder();
+    if (n < m) {
+        return err(T_TYPEERR, "unbound method %s() needs an argument", name);
+    }
+    let got = n - m;
+    if (lo == hi and lo < 2 and name != S_sorted) {
+        if (m == 1) {
+            puts(o, tname(un(bufGetU64(a, 0))));
+            putb(o, C_DOT);
+        }
+        puts(o, name);
+        putl(o, if (lo == 0) {
+            "() takes no arguments ("
+        } else {
+            "() takes exactly one argument ("
+        });
+        putu(o, got);
+        putl(o, " given)");
+    } else if (name == S_replace and got < lo) {
+        putl(o, "replace() takes at least ");
+        putu(o, lo);
+        putl(o, " positional arguments (");
+        putu(o, got);
+        putl(o, " given)");
+    } else {
+        let c = if (got < lo) {
+            lo
+        } else {
+            hi
+        };
+        puts(o, name);
+        putl(o, " expected ");
+        if (lo != hi) {
+            putl(o, if (got < lo) {
+                "at least "
+            } else {
+                "at most "
+            });
+        }
+        putu(o, c);
+        putl(o, " argument");
+        puts(o, plural(c));
+        putl(o, ", got ");
+        putu(o, got);
+    }
+    return err_str(T_TYPEERR, built(o));
+}
+
+@overflowWrapping
+pub func call_class(c: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
+    let f = info(c);
+    if ((f & INFO_SIMPLE) != 0) {
+        let init = info_init(c);
+        if (init != 0) {
+            let v = vinst(c, 0);
+            let room = bufGetU32(c, 19);
+            let s = g_sp;
+            if (room != 0) {
+                d_room(v + 8, room);
+            }
+            bufSetU64(s, 0, v);
+            g_sp = s + 8;
+            let r = call_with(init, v, a, n, kw);
+            g_sp = s;
+            if (r == 0) {
+                return 0;
+            }
+            let m = d_len(v + 8);
+            if (m > room and m <= 8) {
+                bufSetU32(c, 19, m);
+            } # the next one gets its table at full size
+            return if (r == NONE) {
+                v
+            } else {
+                bad_init(r)
+            };
+        }
+        if (n == 0 and kw == 0) {
+            return vinst(c, 0);
+        }
+    }
+    if (c_meta(c) != cls(T_TYPE)) {
+        let m = lookup_user(c_meta(c), S___call__);
+        if (m != 0) {
+            return call_with(m, c, a, n, kw);
+        }
+    }
+    return instantiate(c, a, n, kw);
+}
+
+@overflowWrapping
+pub func bad_init(r: uint64): uint64 {
+    return err(T_TYPEERR, "__init__() should return None, not '%t'", r);
+}
+
+# Call f with s in front of the arguments, straight into its frame where that is all it takes.
+@overflowWrapping
+pub func call_with(f: uint64, s: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
+    if (kind(f) == K_FUNC) {
+        let c = f_code(f);
+        if ((code_flags(c) & 15) == 0 and bufGetU32(c, 4) == 0 and kw == 0 and n + 1 == code_npos(c)) {
+            let p = push_frame(code_slots(c));
+            if (p == 0) {
+                return 0;
+            }
+            bufSetU64(p, 0, s);
+            for (var i: uint64 = 0; i < n; i = i + 1) {
+                bufSetU64(p, i + 1, bufGetU64(a, i));
+            }
+            let r = call_code(bufGetU32(c, 0), p, f, 0);
+            g_sp = p;
+            g_depth = g_depth - 1;
+            return r;
+        }
+    }
+    let had = g_sp;
+    let q = prepend(s, a, n, kw);
+    let r = call(f, q, n + 1, kw);
+    g_sp = had;
+    return r;
+}
+
+@overflowWrapping
+pub func call_func(f: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
+    let c = f_code(f);
+    let fl = code_flags(c);
+    let plain = (fl & 3) == 0 and kw == 0 and n == code_npos(c) and bufGetU32(c, 4) == 0;
+    if ((fl & 12) != 0) {
+        let m = code_slots(c);
+        let g = obj(K_GEN, 24);
+        let q = malloc(m * 8);
+        zerow(q, m);
+        bufSetU32(g, 1, q);
+        bufSetU32(g, 2, m);
+        bufSetU32(g, 3, 0);
+        bufSetU64(g, 2, f);
+        if (plain) {
+            copyw(q, a, n);
+        } else {
+            let t32 = bind_args(f, c, a, n, kw, q);
+            if (t32 == 0) {
+                return 0;
+            }
+        }
+        return g;
+    }
+    let p = push_frame(code_slots(c));
+    if (p == 0) {
+        return 0;
+    }
+    var r: uint64 = 1;
+    if (plain) {
+        for (var i: uint64 = 0; i < n; i = i + 1) {
+            bufSetU64(p, i, bufGetU64(a, i));
+        }
+    } else {
+        r = bind_args(f, c, a, n, kw, p);
+    }
+    if (r != 0) {
+        r = call_code(bufGetU32(c, 0), p, f, 0);
+    }
+    g_sp = p;
+    g_depth = g_depth - 1;
+    return r;
+}
+
+@overflowWrapping
+pub func param_has(c: uint64, i: uint64, k: uint64): bool {
+    let p = code_param(c, i);
+    return p == k or str_eq(p, k);
+}
+
+@overflowWrapping
+pub func put_quoted(o: uint64, s: uint64): void {
+    putb(o, C_QUOTE);
+    puts(o, s);
+    putb(o, C_QUOTE);
+}
+
+@overflowWrapping
+pub func bind_args(f: uint64, c: uint64, a: uint64, n: uint64, kw: uint64, p: uint64): uint64 {
+    let np = code_npos(c);
+    let fl = code_flags(c);
+    let star = np + bufGetU32(c, 4);
+    let name = f_qualname(f);
+    let given = if (n < np) {
+        n
+    } else {
+        np
+    };
+    let posonly = bufGetU32(c, 3);
+    copyw(p, a, given);
+    if ((fl & 1) != 0) {
+        bufSetU64(p, star, tuple_of(a + given * 8, n - given));
+    }
+    var extra: uint64 = 0;
+    if ((fl & 2) != 0) {
+        extra = vdict(0);
+    }
+    if (kw != 0) {
+        for (var j: uint64 = 0; j < seq_n(kw); j = j + 1) {
+            let k = seq_at(kw, j);
+            var i = posonly;
+            while (i < star and code_param(c, i) != k) {
+                i = i + 1;
+            }
+            if (i == star) {
+                i = posonly;
+                while (i < star and not param_has(c, i, k)) {
+                    i = i + 1;
+                }
+            }
+            if (i < star) {
+                if (bufGetU64(p, i) != 0) {
+                    return err(T_TYPEERR, "%s() got multiple values for argument '%s'", name, k);
+                }
+                bufSetU64(p, i, bufGetU64(a, n + j));
+                continue;
+            }
+            if (extra != 0) {
+                d_put(extra + 8, k, bufGetU64(a, n + j));
+                continue;
+            }
+            let both = builder();
+            for (var q: uint64 = 0; q < posonly; q = q + 1) {
+                for (var z: uint64 = 0; z < seq_n(kw); z = z + 1) {
+                    if (param_has(c, q, seq_at(kw, z))) {
+                        if (by_n(both) > 0) {
+                            putl(both, ", ");
+                        }
+                        puts(both, seq_at(kw, z));
+                    }
+                }
+            }
+            if (by_n(both) > 0) {
+                return err(T_TYPEERR, "%s() got some positional-only arguments passed as keyword arguments: '%s'", name, built(both));
+            }
+            return err(T_TYPEERR, "%s() got an unexpected keyword argument '%s'", name, k);
+        }
+    }
+    let def = f_defaults(f);
+    let nd = if (def == 0) {
+        (0 as uint64)
+    } else {
+        seq_n(def)
+    };
+    if (n > np and (fl & 1) == 0) {
+        var ko: uint64 = 0;
+        let o = builder();
+        for (var i = np; i < star; i = i + 1) {
+            if (bufGetU64(p, i) != 0) {
+                ko = ko + 1;
+            }
+        }
+        puts(o, name);
+        putl(o, "() takes ");
+        if (nd > 0) {
+            putl(o, "from ");
+            putu(o, np - nd);
+            putl(o, " to ");
+        }
+        putu(o, np);
+        putl(o, " positional argument");
+        if (np != 1 or nd > 0) {
+            putb(o, C_s);
+        }
+        putl(o, " but ");
+        putu(o, n);
+        if (ko > 0) {
+            putl(o, " positional argument");
+            puts(o, plural(n));
+            putl(o, " (and ");
+            putu(o, ko);
+            putl(o, " keyword-only argument");
+            puts(o, plural(ko));
+            putl(o, ") were given");
+        } else {
+            putl(o, if (n == 1) {
+                " was given"
+            } else {
+                " were given"
+            });
+        }
+        return err_str(T_TYPEERR, built(o));
+    }
+    var miss: uint64 = 0;
+    var pos = true;
+    for (var i: uint64 = 0; i < np; i = i + 1) {
+        if (bufGetU64(p, i) == 0) {
+            if (i + nd >= np) {
+                bufSetU64(p, i, seq_at(def, i + nd - np));
+            } else {
+                if (miss == 0) {
+                    miss = vlist(4);
+                }
+                push(miss, code_param(c, i));
+            }
+        }
+    }
+    if (miss == 0) {
+        pos = false;
+        let kd = f_kwdefaults(f);
+        for (var i = np; i < star; i = i + 1) {
+            if (bufGetU64(p, i) == 0) {
+                let v = if (kd == 0) {
+                    (0 as uint64)
+                } else {
+                    d_name(kd + 8, code_param(c, i))
+                };
+                if (v != 0) {
+                    bufSetU64(p, i, v);
+                } else {
+                    if (miss == 0) {
+                        miss = vlist(4);
+                    }
+                    push(miss, code_param(c, i));
+                }
+            }
+        }
+    }
+    if (miss != 0) {
+        let m = seq_n(miss);
+        let o = builder();
+        puts(o, name);
+        putl(o, "() missing ");
+        putu(o, m);
+        putl(o, if (pos) {
+            " required positional argument"
+        } else {
+            " required keyword-only argument"
+        });
+        puts(o, plural(m));
+        putl(o, ": ");
+        for (var i: uint64 = 0; i < m; i = i + 1) {
+            if (i > 0) {
+                putl(o, if (m == 2) {
+                    " and "
+                } else if (i + 1 == m) {
+                    ", and "
+                } else {
+                    ", "
+                });
+            }
+            put_quoted(o, seq_at(miss, i));
+        }
+        return err_str(T_TYPEERR, built(o));
+    }
+    if (extra != 0) {
+        bufSetU64(p, star + (fl & 1), extra);
+    }
+    return 1;
+}
+
+# OSError(errno, ...) picks the matching subclass.
+@overflowWrapping
+pub func os_error_class(v: uint64): uint64 {
+    if (not is_i(v)) {
+        return T_OSERR;
+    }
+    let n = int_of(v);
+    return if (n == 2) {
+        T_FNFERR
+    } else if (n == 17) {
+        T_FEXISTS
+    } else if (n == 1 or n == 13) {
+        T_PERMERR
+    } else if (n == 110) {
+        T_TIMEOUTERR
+    } else if (n == 21) {
+        T_ISDIRERR
+    } else if (n == 20) {
+        T_NOTDIRERR
+    } else {
+        T_OSERR
+    };
+}
+
+@overflowWrapping
+pub func instantiate(c: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
+    if (c == cls(T_OSERR) and n >= 2) {
+        let id = os_error_class(bufGetU64(a, 0));
+        if (id != T_OSERR) {
+            return call(cls(id), a, n, kw);
+        }
+    }
+    if (c_builtin(c) and c_kind(c) != T_BASEEXC and c_kind(c) != T_OBJECT) {
+        return h_construct(c_kind(c), a, n, kw);
+    }
+    let s = g_sp;
+    let p = prepend(c, a, n, kw);
+    let r = instantiate_in(c, p, n, kw);
+    g_sp = s;
+    return r;
+}
+
+@overflowWrapping
+pub func instantiate_in(c: uint64, p: uint64, n: uint64, kw: uint64): uint64 {
+    var f = lookup(c, S___new__);
+    if (kind(f) == K_STATICM) {
+        f = w1(f);
+    }
+    let v = call(f, p, n + 1, kw);
+    if (v == 0) {
+        return 0;
+    }
+    if (not is_sub(type_of(v), c)) {
+        return v;
+    }
+    let i = lookup(type_of(v), S___init__);
+    if (i != 0) {
+        bufSetU64(p, 0, v);
+        let r = call(i, p, n + 1, kw);
+        if (r == 0) {
+            return 0;
+        }
+        if (r != NONE) {
+            return bad_init(r);
+        }
+    }
+    return v;
+}
+
+@overflowWrapping
+pub func has_native(c: uint64, name: uint64): bool {
+    let f = lookup(c, name);
+    return f == 0 or is_native(f);
+}
+
+@overflowWrapping
+pub func object_new(c: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
+    let ab = lookup(c, S___abstractmethods__);
+    let k = c_kind(c);
+    if (ab != 0) {
+        let m = len(ab);
+        if (m == 0) {
+            return 0;
+        }
+        if (m > 1) {
+            let l = to_list(ab);
+            if (l == 0) {
+                return 0;
+            }
+            if (not h_sort_list(l, NONE, false)) {
+                return 0;
+            }
+            let o = builder();
+            putl(o, "Can't instantiate abstract class ");
+            puts(o, c_name(c));
+            putl(o, " without an implementation for abstract method");
+            puts(o, plural(m - 1));
+            putb(o, 32);
+            for (var i: uint64 = 0; i < seq_n(l); i = i + 1) {
+                if (i > 0) {
+                    putl(o, ", ");
+                }
+                put_quoted(o, seq_at(l, i));
+            }
+            return err_str(T_TYPEERR, built(o));
+        }
+    }
+    if (k == T_OBJECT) {
+        if ((n > 0 or kw != 0) and has_native(c, S___init__) and has_native(c, S___new__)) {
+            return err(T_TYPEERR, "%n() takes no arguments", c);
+        }
+        return vinst(c, 0);
+    }
+    if (k == T_BASEEXC) {
+        let v = vinst(c, 0);
+        d_put(v + 8, S_args, tuple_of(a, n));
+        return v;
+    }
+    var p: uint64 = 0;
+    if (k == T_LIST or k == T_DICT or k == T_SET or k == T_BYTEARRAY) {
+        p = h_construct(k, a, 0, 0);
+    } else {
+        p = h_construct(k, a, n, if (has_native(c, S___init__)) {
+            kw
+        } else {
+            (0 as uint64)
+        });
+    }
+    return if (p == 0) {
+        (0 as uint64)
+    } else {
+        vinst(c, p)
+    };
+}
+
+# ---------------------------------------------------------------- generators
+# Resume with a value, or with 0 when an exception is pending for it. Gives what it yields, or with `g_returned`
+# set what it returns, or 0 for an exception.
+@overflowWrapping
+pub func gen_send(g: uint64, sent: uint64): uint64 {
+    g_returned = false;
+    if (kind(g) != K_GEN) {
+        return err(T_TYPEERR, "not a generator");
+    }
+    if (flags(g) != 0) {
+        return err(T_VALUEERR, "%s already executing", c_name(type_of(g)));
+    }
+    let st = bufGetU32(g, 3);
+    let f = gen_func(g);
+    let c = f_code(f);
+    if (st == GEN_DONE) {
+        if (sent == 0) {
+            return 0;
+        }
+        if ((code_flags(c) & 12) == 8) {
+            return err(T_RUNTIMEERR, "cannot reuse already awaited coroutine");
+        }
+        g_returned = true;
+        return NONE;
+    }
+    if (st == 0) {
+        if (sent == 0) {
+            bufSetU32(g, 3, GEN_DONE);
+            return 0;
+        }
+        if (sent != NONE) {
+            return err(T_TYPEERR, "can't send non-None value to a just-started %s", c_name(type_of(g)));
+        }
+    }
+    if (g_depth >= g_reclimit or g_sp + 16 > g_stack_end) {
+        return err(T_RECERR, "maximum recursion depth exceeded");
+    }
+    let s = g_sp;
+    let handled = g_handled;
+    bufSetU64(s, 0, g);
+    bufSetU64(s, 1, handled);
+    g_sp = s + 16;
+    g_depth = g_depth + 1;
+    g_sent = sent;
+    g_ystate = 0 - 1;
+    set_flags(g, 1);
+    let r = call_code(bufGetU32(c, 0), bufGetU32(g, 1), f, st);
+    set_flags(g, 0);
+    g_handled = handled;
+    g_depth = g_depth - 1;
+    g_sp = s;
+    let ys = g_ystate;
+    g_ystate = 0 - 1;
+    g_returned = false;
+    if (r != 0 and ys >= 0) {
+        bufSetU32(g, 3, ui(ys));
+        return r;
+    }
+    bufSetU32(g, 3, GEN_DONE);
+    zerow(bufGetU32(g, 1), bufGetU32(g, 2));
+    if (r != 0) {
+        g_returned = true;
+        return r;
+    }
+    if (exc_is(T_STOPITER) or (exc_is(T_STOPASYNC) and (code_flags(c) & 12) == 12)) {
+        let e = g_exc;
+        let was = if (exc_is(T_STOPITER)) {
+            "%s raised StopIteration"
+        } else {
+            "%s raised StopAsyncIteration"
+        };
+        let x = err(T_RUNTIMEERR, was, if ((code_flags(c) & 12) == 12) {
+            lit("async generator")
+        } else {
+            c_name(type_of(g))
+        });
+        if (is_inst(g_exc)) {
+            d_put(i_d(g_exc), S___cause__, e);
+            d_put(i_d(g_exc), S___context__, e);
+        }
+    }
+    return 0;
+}
+
+@overflowWrapping
+pub func throw_into(it: uint64, e: uint64): uint64 {
+    let k = kind(it);
+    if (k == K_GEN) {
+        g_exc = e;
+        return gen_send(it, 0);
+    }
+    if (k == K_ITER and a32(it) == I_CORO) {
+        return throw_into(w1(it), e);
+    }
+    if (k == K_ITER and a32(it) == I_ASTEP) {
+        g_exc = e;
+        return astep(it, 0);
+    }
+    g_returned = false;
+    if (k == K_ITER) {
+        g_exc = e;
+        return 0;
+    }
+    let f = getattr_opt(it, S_throw);
+    if (f == 1) {
+        return 0;
+    }
+    if (f != 0) {
+        return send_result(cv1(f, e));
+    }
+    g_exc = e;
+    return 0;
+}
+
+@overflowWrapping
+pub func send_result(r: uint64): uint64 {
+    g_returned = false;
+    if (r != 0 or not exc_is(T_STOPITER)) {
+        return r;
+    }
+    let e = g_exc;
+    g_exc = 0;
+    g_returned = true;
+    return stop_value(e);
+}
+
+@overflowWrapping
+pub func send_any(it: uint64, v: uint64): uint64 {
+    let k = kind(it);
+    if (k == K_GEN) {
+        return gen_send(it, v);
+    }
+    if (k == K_ITER and a32(it) == I_CORO) {
+        return gen_send(w1(it), v);
+    }
+    if (k == K_ITER and a32(it) == I_ASTEP) {
+        return astep(it, v);
+    }
+    if (v == NONE) {
+        g_stopval = NONE;
+        let x = next(it);
+        if (x == 1) {
+            return 0;
+        }
+        g_returned = x == 0;
+        if (x != 0) {
+            return x;
+        }
+        let r = g_stopval;
+        g_stopval = NONE;
+        return r;
+    }
+    let f = getattr(it, S_send);
+    if (f == 0) {
+        return 0;
+    }
+    return send_result(cv1(f, v));
+}
+
+# One step of `yield from` and `await`; `g_yfdone` says that the inner iterator returned.
+@overflowWrapping
+pub func yf_step(it: uint64): uint64 {
+    let s = g_sent;
+    var r: uint64 = 0;
+    g_yfdone = 0;
+    if (s == 0) {
+        let e = g_exc;
+        g_exc = 0;
+        if (is_a(e, T_GENEXIT)) {
+            let q = g_sp;
+            bufSetU64(q, 0, e);
+            g_sp = q + 8;
+            let ok = gen_close(it);
+            g_sp = q;
+            if (ok == 0) {
+                return 0;
+            }
+            g_exc = e;
+            return 0;
+        }
+        r = throw_into(it, e);
+    } else {
+        r = send_any(it, s);
+    }
+    g_yfdone = if (r != 0 and g_returned) {
+        (1 as uint64)
+    } else {
+        (0 as uint64)
+    };
+    return r;
+}
+
+@overflowWrapping
+pub func gen_close(it: uint64): uint64 {
+    var g = it;
+    if (kind(it) == K_ITER and a32(it) == I_CORO) {
+        g = w1(it);
+    }
+    if (kind(g) != K_GEN) {
+        let f = getattr_opt(it, S_close);
+        if (f == 1) {
+            return 0;
+        }
+        if (f != 0) {
+            let t33 = cv0(f);
+            if (t33 == 0) {
+                return 0;
+            }
+        }
+        return 1;
+    }
+    if (bufGetU32(g, 3) == 0 or bufGetU32(g, 3) == GEN_DONE) {
+        bufSetU32(g, 3, GEN_DONE);
+        return 1;
+    }
+    g_exc = make_exc(T_GENEXIT, vtuple(0));
+    let r = gen_send(g, 0);
+    if (r != 0) {
+        return if (g_returned) {
+            (1 as uint64)
+        } else {
+            err(T_RUNTIMEERR, "%s ignored GeneratorExit", c_name(type_of(g)))
+        };
+    }
+    if (exc_is(T_GENEXIT) or exc_is(T_STOPITER)) {
+        g_exc = 0;
+        return 1;
+    }
+    return 0;
+}
+
+# A step of an async generator: the generator, a value, mode (0 send, 1 throw, 2 close), started.
+@overflowWrapping
+pub func astep(st: uint64, sent: uint64): uint64 {
+    let g = w1(st);
+    let v = w2(st);
+    let mode = w3(st);
+    let started = w4(st);
+    var r: uint64 = 0;
+    bufSetU64(st, 4, 1);
+    if (started != 0 or sent == 0) {
+        r = gen_send(g, sent);
+    } else if (mode == 0) {
+        r = gen_send(g, v);
+    } else {
+        if (mode == 2 and (bufGetU32(g, 3) == 0 or bufGetU32(g, 3) == GEN_DONE)) {
+            bufSetU32(g, 3, GEN_DONE);
+            g_returned = true;
+            return NONE;
+        }
+        g_exc = v;
+        r = gen_send(g, 0);
+    }
+    if (r != 0) {
+        if (g_returned) {
+            if (mode == 2) {
+                return NONE;
+            }
+            g_returned = false;
+            return err(T_STOPASYNC, "");
+        }
+        if (kind(r) != K_AGVAL) {
+            return r;
+        }
+        if (mode == 2) {
+            return err(T_RUNTIMEERR, "async generator ignored GeneratorExit");
+        }
+        g_returned = true;
+        return w1(r);
+    }
+    if (mode == 2 and (exc_is(T_GENEXIT) or exc_is(T_STOPASYNC))) {
+        g_exc = 0;
+        g_returned = true;
+        return NONE;
+    }
+    return 0;
+}
+
+@overflowWrapping
+pub func awaitable(v: uint64): uint64 {
+    if (kind(v) == K_GEN and (code_flags(f_code(gen_func(v))) & 12) == 8) {
+        return v;
+    }
+    if (kind(v) == K_ITER and (a32(v) == I_ASTEP or a32(v) == I_CORO)) {
+        return v;
+    }
+    let f = has(v, S___await__);
+    if (f == 1) {
+        return 0;
+    }
+    if (f == 0) {
+        return err(T_TYPEERR, "'%t' object can't be awaited", v);
+    }
+    let r = dcall0(v, f);
+    if (r == 0) {
+        return 0;
+    }
+    return iter(r);
+}
+
+# ---------------------------------------------------------------- making classes
+@overflowWrapping
+pub func mro_merge(bs: uint64): uint64 {
+    let seqs = vlist(4);
+    let out = vlist(8);
+    for (var i: uint64 = 0; i < seq_n(bs); i = i + 1) {
+        let m = c_mro(seq_at(bs, i));
+        push(seqs, list_of(seq_p(m), seq_n(m)));
+    }
+    push(seqs, list_of(seq_p(bs), seq_n(bs)));
+    let n = seq_n(seqs);
+    while (true) {
+        var h: uint64 = 0;
+        var some = false;
+        var i: uint64 = 0;
+        while (i < n and h == 0) {
+            let s = seq_at(seqs, i);
+            i = i + 1;
+            if (seq_n(s) == 0) {
+                continue;
+            }
+            some = true;
+            h = seq_at(s, 0);
+            for (var j: uint64 = 0; j < n; j = j + 1) {
+                let t = seq_at(seqs, j);
+                for (var k: uint64 = 1; k < seq_n(t); k = k + 1) {
+                    if (seq_at(t, k) == h) {
+                        h = 0;
+                        break;
+                    }
+                }
+                if (h == 0) {
+                    break;
+                }
+            }
+        }
+        if (not some) {
+            return out;
+        }
+        if (h == 0) {
+            let o = builder();
+            putl(o, "Cannot create a consistent method resolution order (MRO) for bases ");
+            for (var j: uint64 = 0; j < seq_n(bs); j = j + 1) {
+                if (j > 0) {
+                    putl(o, ", ");
+                }
+                puts(o, c_name(seq_at(bs, j)));
+            }
+            return err_str(T_TYPEERR, built(o));
+        }
+        push(out, h);
+        for (var j: uint64 = 0; j < n; j = j + 1) {
+            let t = seq_at(seqs, j);
+            if (seq_n(t) > 0 and seq_at(t, 0) == h) {
+                list_remove(t, 0);
+            }
+        }
+    }
+    return 0;
+}
+
+# The classes that generic aliases and objects with __mro_entries__ among the bases stand for, as a new list.
+@overflowWrapping
+pub func resolve_bases(bases: uint64): uint64 {
+    let out = vlist(4);
+    for (var i: uint64 = 0; i < seq_n(bases); i = i + 1) {
+        let b = seq_at(bases, i);
+        if (is_class(b)) {
+            push(out, b);
+            continue;
+        }
+        if (is_inst(b) and i_cls(b) == cls(T_ALIAS)) {
+            let x = d_name(b + 8, S___origin__);
+            if (not seq_has(out, x)) {
+                push(out, x);
+            }
+            continue;
+        }
+        let f = getattr_opt(b, S___mro_entries__);
+        if (f == 1) {
+            return 0;
+        }
+        if (f == 0) {
+            return err(T_TYPEERR, "bases must be types");
+        }
+        let r = cv1(f, tuple_of(seq_p(bases), seq_n(bases)));
+        if (r == 0) {
+            return 0;
+        }
+        let l = to_list(r);
+        if (l == 0) {
+            return 0;
+        }
+        for (var j: uint64 = 0; j < seq_n(l); j = j + 1) {
+            if (not is_class(seq_at(l, j))) {
+                return err(T_TYPEERR, "bases must be types");
+            }
+            push(out, seq_at(l, j));
+        }
+    }
+    return out;
+}
+
+@overflowWrapping
+pub func all_classes(s: uint64): bool {
+    for (var i: uint64 = 0; i < seq_n(s); i = i + 1) {
+        if (not is_class(seq_at(s, i))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+@overflowWrapping
+pub func marked_abstract(f: uint64): bool {
+    return kind(f) == K_FUNC and d_name(f + 8, S___isabstractmethod__) == TRUE;
+}
+
+@overflowWrapping
+pub func is_abstract(v: uint64): bool {
+    let u = un(v);
+    let k = kind(u);
+    return marked_abstract(u) or (k == K_PROPERTY and (marked_abstract(w1(u)) or marked_abstract(w2(u)))) or ((k == K_CLASSM or k == K_STATICM) and marked_abstract(w1(u)));
+}
+
+@overflowWrapping
+pub func abstract_names(bs: uint64, d: uint64): uint64 {
+    let out = vlist(0);
+    for (var i: uint64 = 0; i < d_n(d); i = i + 1) {
+        if (d_key(d, i) != 0 and is_abstract(d_val(d, i))) {
+            push(out, d_key(d, i));
+        }
+    }
+    for (var i: uint64 = 0; i < seq_n(bs); i = i + 1) {
+        let a = lookup(seq_at(bs, i), S___abstractmethods__);
+        if (a == 0) {
+            continue;
+        }
+        let l = to_seq(a);
+        if (l == 0) {
+            return 0;
+        }
+        for (var j: uint64 = 0; j < seq_n(l); j = j + 1) {
+            let k = seq_at(l, j);
+            if (not is_str(k) or d_name(d, k) != 0 or seq_has(out, k)) {
+                continue;
+            }
+            var v: uint64 = 0;
+            var b: uint64 = 0;
+            while (v == 0 and b < seq_n(bs)) {
+                v = lookup(seq_at(bs, b), intern(k));
+                b = b + 1;
+            }
+            if (v == 0 or is_abstract(v)) {
+                push(out, k);
+            }
+        }
+    }
+    return out;
+}
+
+# type(name, bases, ns, **keywords): the values of the keywords named in kw are at kv.
+@overflowWrapping
+pub func new_type(meta: uint64, name: uint64, bases: uint64, ns: uint64, kv: uint64, kw: uint64): uint64 {
+    let orig = not all_classes(bases);
+    let bs = resolve_bases(bases);
+    if (bs == 0) {
+        return 0;
+    }
+    if (seq_n(bs) == 0) {
+        push(bs, cls(T_OBJECT));
+    }
+    var k = T_OBJECT;
+    for (var i: uint64 = 0; i < seq_n(bs); i = i + 1) {
+        let c = seq_at(bs, i);
+        let q = c_kind(c);
+        if (c_builtin(c) and (q == T_BOOL or q == T_NONETYPE or q == T_FUNCTION or q == T_RANGE or q == T_SLICE or q == T_ELLIPSIST or q == T_GENERATOR)) {
+            return err(T_TYPEERR, "type '%n' is not an acceptable base type", c);
+        }
+        if (k == T_OBJECT) {
+            k = q;
+        }
+        for (var j: uint64 = 0; j < i; j = j + 1) {
+            if (seq_at(bs, j) == c) {
+                return err(T_TYPEERR, "duplicate base class %n", c);
+            }
+        }
+    }
+    let rest = mro_merge(bs);
+    if (rest == 0) {
+        return 0;
+    }
+    let mro = vtuple(seq_n(rest) + 1);
+    let c = vclass(k, name, name, meta, tuple_of(seq_p(bs), seq_n(bs)), mro);
+    let d = c + 8;
+    bufSetU64(seq_p(mro), 0, c);
+    copyw(seq_p(mro) + 8, seq_p(rest), seq_n(rest));
+    for (var i: uint64 = 0; i < d_n(ns); i = i + 1) {
+        let x = d_key(ns, i);
+        if (is_str(x)) {
+            d_put(d, intern(x), d_val(ns, i));
+        } else if (x != 0) {
+            let t34 = d_set(d, x, d_val(ns, i));
+            if (t34 > 1) {
+                return 0;
+            }
+        }
+    }
+    if (orig) {
+        d_put(d, S___orig_bases__, tuple_of(seq_p(bases), seq_n(bases)));
+    }
+    let qn = d_del(d, S___qualname__);
+    let cell = d_del(d, S___classcell__);
+    if (qn != 0) {
+        if (not is_str(qn)) {
+            return err(T_TYPEERR, "type __qualname__ must be a str, not %t", qn);
+        }
+        bufSetU64(c, 5, qn);
+    }
+    if (d_name(d, S___eq__) != 0 and d_name(d, S___hash__) == 0) {
+        d_put(d, S___hash__, NONE);
+    }
+    let f1 = d_name(d, S___init_subclass__);
+    let f2 = d_name(d, S___class_getitem__);
+    if (kind(f1) == K_FUNC) {
+        d_put(d, S___init_subclass__, cell1(K_CLASSM, f1));
+    }
+    if (kind(f2) == K_FUNC) {
+        d_put(d, S___class_getitem__, cell1(K_CLASSM, f2));
+    }
+    let sl = d_name(d, S___slots__);
+    var all = true;
+    var some = false;
+    for (var i: uint64 = 0; i < seq_n(bs); i = i + 1) {
+        let b = seq_at(bs, i);
+        let s = lookup(b, S__0slots);
+        if (s != 0) {
+            some = true;
+        }
+        if (not c_builtin(b) and (s == 0 or s == NONE)) {
+            all = false;
+        }
+    }
+    if (sl != 0) {
+        if (all) {
+            let l = vlist(4);
+            if (is_str(sl)) {
+                push(l, intern(sl));
+            } else {
+                let x = to_seq(sl);
+                if (x == 0) {
+                    return 0;
+                }
+                for (var i: uint64 = 0; i < seq_n(x); i = i + 1) {
+                    let y = seq_at(x, i);
+                    if (not is_str(y)) {
+                        return err(T_TYPEERR, "__slots__ items must be strings, not '%t'", y);
+                    }
+                    push(l, intern(y));
+                }
+            }
+            for (var i: uint64 = 0; i < seq_n(bs); i = i + 1) {
+                let s = lookup(seq_at(bs, i), S__0slots);
+                if (s != 0) {
+                    list_add(l, seq_p(s), seq_n(s));
+                }
+            }
+            if (not seq_has(l, S___dict__)) {
+                d_put(d, S__0slots, l);
+            }
+        }
+    } else if (some) {
+        d_put(d, S__0slots, NONE);
+    }
+    let ab = abstract_names(bs, d);
+    if (ab == 0) {
+        return 0;
+    }
+    var had = false;
+    for (var i: uint64 = 0; i < seq_n(bs); i = i + 1) {
+        if (lookup(seq_at(bs, i), S___abstractmethods__) != 0) {
+            had = true;
+        }
+    }
+    if (had or seq_n(ab) > 0) {
+        d_put(d, S___abstractmethods__, tuple_of(seq_p(ab), seq_n(ab)));
+    }
+    if (cell > 1 and kind(cell) == K_CELL) {
+        bufSetU64(cell, 1, c);
+    }
+    cache_clear();
+    let vals = d_copy_items(d);
+    for (var i: uint64 = 0; i < seq_n(vals); i = i + 2) {
+        let v = seq_at(vals, i + 1);
+        if (is_inst(v)) {
+            let f = has(v, S___set_name__);
+            if (f == 1) {
+                return 0;
+            }
+            if (f != 0) {
+                let t35 = dcall2(v, f, c, seq_at(vals, i));
+                if (t35 == 0) {
+                    return 0;
+                }
+            }
+        }
+    }
+    for (var i: uint64 = 1; i < seq_n(mro); i = i + 1) {
+        let f = d_name(seq_at(mro, i) + 8, S___init_subclass__);
+        if (f != 0) {
+            let b = bind(f, 0, c);
+            if (b == 0) {
+                return 0;
+            }
+            let t36 = callk(b, kv, 0, kw);
+            if (t36 == 0) {
+                return 0;
+            }
+            return c;
+        }
+    }
+    return c;
+}
+
+# Keys and values in turn, as a list that stays as it is while the table changes.
+@overflowWrapping
+pub func d_copy_items(d: uint64): uint64 {
+    let l = vlist(d_len(d) * 2);
+    for (var i: uint64 = 0; i < d_n(d); i = i + 1) {
+        if (d_key(d, i) != 0) {
+            push(l, d_key(d, i));
+            push(l, d_val(d, i));
+        }
+    }
+    return l;
+}
+
+@overflowWrapping
+pub func build_class(name: uint64, given: uint64, kwd: uint64, ns: uint64): uint64 {
+    var bases = given;
+    let orig = not all_classes(given);
+    if (orig) {
+        let r = resolve_bases(given);
+        if (r == 0) {
+            return 0;
+        }
+        bases = r;
+        d_put(ns + 8, S___orig_bases__, given);
+    }
+    var meta: uint64 = 0;
+    let ks = vlist(0);
+    let vs = vlist(0);
+    if (kwd != 0 and is_dict(kwd)) {
+        let d = kwd + 8;
+        for (var i: uint64 = 0; i < d_n(d); i = i + 1) {
+            let k = d_key(d, i);
+            if (k == 0) {
+                continue;
+            }
+            if (intern(k) == S_metaclass) {
+                meta = d_val(d, i);
+            } else {
+                push(ks, intern(k));
+                push(vs, d_val(d, i));
+            }
+        }
+    }
+    for (var i: uint64 = 0; i < seq_n(bases); i = i + 1) {
+        let m = c_meta(seq_at(bases, i));
+        if (meta == 0 or (is_class(meta) and is_sub(m, meta))) {
+            meta = m;
+        } else if (is_class(meta) and not is_sub(meta, m)) {
+            return err(T_TYPEERR, "metaclass conflict: the metaclass of a derived class must be a (non-strict) subclass of the metaclasses of all its bases");
+        }
+    }
+    if (meta == 0) {
+        meta = cls(T_TYPE);
+    }
+    let kw = if (seq_n(ks) == 0) {
+        (0 as uint64)
+    } else {
+        tuple_of(seq_p(ks), seq_n(ks))
+    };
+    g_nogc = g_nogc + 1;
+    var r: uint64 = 0;
+    if (meta == cls(T_TYPE)) {
+        r = new_type(meta, name, bases, ns + 8, seq_p(vs), kw);
+    } else {
+        let s = g_sp;
+        let m = seq_n(vs);
+        let p = args_room(3 + m);
+        bufSetU64(p, 0, name);
+        bufSetU64(p, 1, tuple_of(seq_p(bases), seq_n(bases)));
+        bufSetU64(p, 2, ns);
+        copyw(p + 24, seq_p(vs), m);
+        r = call(meta, p, 3, kw);
+        g_sp = s;
+    }
+    g_nogc = g_nogc - 1;
+    return r;
+}
+
+@overflowWrapping
+pub func super_new(c: uint64, v: uint64): uint64 {
+    if (not is_class(c)) {
+        return err(T_TYPEERR, "super() argument 1 must be a type, not %t", c);
+    }
+    let oc = if (is_class(v) and is_sub(v, c)) {
+        v
+    } else {
+        type_of(v)
+    };
+    if (not is_sub(oc, c)) {
+        return err(T_TYPEERR, "super(type, obj): obj must be an instance or subtype of type");
+    }
+    return cell3(K_SUPER, c, v, oc);
+}
+
+# ---------------------------------------------------------------- modules
+# Attach `.name` to the pending exception.
+@overflowWrapping
+pub func named(name: uint64): uint64 {
+    if (is_inst(g_exc)) {
+        d_put(i_d(g_exc), S_name, name);
+    }
+    return 0;
+}
+
+@overflowWrapping
+pub func last_dot(s: uint64): uint64 {
+    return rfind(sp(s), sn(s), sp(ascii_str(C_DOT)), 1);
+}
+
+@overflowWrapping
+pub func import_module(name: uint64): uint64 {
+    let m = d_name(g_modules + 8, name);
+    if (m == 0) {
+        let x = err(T_MODNOTFOUND, "No module named '%s'", name);
+        return named(name);
+    }
+    if (kind(m) != K_MODULE or m_state(m) != 0) {
+        return m;
+    }
+    let dot = last_dot(name);
+    if (dot != MISSING) {
+        let t37 = import_module(intern_at(sp(name), dot));
+        if (t37 == 0) {
+            return 0;
+        }
+        if (m_state(m) != 0) {
+            return m;
+        }
+    }
+    bufSetU32(m, 14, 1);
+    let s = g_sp;
+    bufSetU64(s, 0, vfunc(code_at(bufGetU32(m, 15)), 0, 0, 0, m, 0));
+    g_sp = s + 8;
+    let r = call(bufGetU64(s, 0), s, 0, 0);
+    g_sp = s;
+    if (r == 0) {
+        bufSetU32(m, 14, 0);
+        return 0;
+    }
+    bufSetU32(m, 14, 2);
+    if (dot != MISSING) {
+        let p = d_name(g_modules + 8, intern_at(sp(name), dot));
+        if (p != 0) {
+            let t38 = setattr(p, intern_at(sp(name) + dot + 1, sn(name) - dot - 1), m);
+            if (t38 > 1) {
+                return 0;
+            }
+        }
+    }
+    return m;
+}
+
+@overflowWrapping
+pub func import_from(m: uint64, name: uint64): uint64 {
+    let v = getattr_opt(m, name);
+    if (v == 1) {
+        return 0;
+    }
+    if (v != 0) {
+        return v;
+    }
+    if (kind(m) == K_MODULE) {
+        let o = builder();
+        puts(o, m_name(m));
+        putb(o, C_DOT);
+        puts(o, name);
+        let full = intern(built(o));
+        if (d_name(g_modules + 8, full) != 0) {
+            return import_module(full);
+        }
+        return err(T_IMPORTERR, "cannot import name '%s' from '%s'", name, m_name(m));
+    }
+    return err(T_IMPORTERR, "cannot import name '%s'", name);
+}
+
+# What a lazy import stands for. Its name: 0 the module, None the package at the start of a dotted name.
+@overflowWrapping
+pub func force_lazy(v: uint64): uint64 {
+    if (kind(v) != K_LAZY) {
+        return v;
+    }
+    let name = w1(v);
+    let what = w2(v);
+    let m = import_module(name);
+    if (m == 0) {
+        return 0;
+    }
+    if (what == 0) {
+        return m;
+    }
+    if (what != NONE) {
+        return import_from(m, what);
+    }
+    let dot = find(sp(name), sn(name), sp(ascii_str(C_DOT)), 1);
+    return if (dot == MISSING) {
+        m
+    } else {
+        import_module(intern_at(sp(name), dot))
+    };
+}

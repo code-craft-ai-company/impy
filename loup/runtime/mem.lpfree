@@ -1,0 +1,419 @@
+@mode(freestanding)
+# Raw memory: WebAssembly instructions Loup has no name for, the block allocator and the cells objects live in.
+#
+# Addresses are `uint64`. Nothing is returned to the host; freed blocks go to a free list for their size.
+# Results of the assembly helpers below, which cannot return a value (LR2 in docs/loup-issues-runtime.md).
+pub var g_box: buffer[uint64, 2];
+
+@naked
+@unsafe("naked wasm32: memory.grow, old size in pages (or -1) stored at `out`")
+pub func wasm_grow(pages: uint64, out: uint64): void {
+    asm { "local.get 1" "i32.wrap_i64" "local.get 0" "i32.wrap_i64" "memory.grow 0" "i64.extend_i32_s" "i64.store 0" "return" }
+}
+
+@naked
+@unsafe("naked wasm32: memory.size in pages stored at `out`")
+pub func wasm_size(out: uint64): void {
+    asm { "local.get 0" "i32.wrap_i64" "memory.size 0" "i64.extend_i32_u" "i64.store 0" "return" }
+}
+
+@naked
+@unsafe("naked wasm32: memory.copy; both ranges are the caller's")
+pub func wasm_copy(d: uint64, s: uint64, n: uint64): void {
+    asm { "local.get 0" "i32.wrap_i64" "local.get 1" "i32.wrap_i64" "local.get 2" "i32.wrap_i64" "memory.copy 0, 0" "return" }
+}
+
+@naked
+@unsafe("naked wasm32: memory.fill; the range is the caller's")
+pub func wasm_fill(d: uint64, b: uint64, n: uint64): void {
+    asm { "local.get 0" "i32.wrap_i64" "local.get 1" "i32.wrap_i64" "local.get 2" "i32.wrap_i64" "memory.fill 0" "return" }
+}
+
+@naked
+@unsafe("naked wasm32: calls a compiled Python function through the table; result stored at `out`")
+pub func wasm_call(ix: uint64, frame: uint64, f: uint64, state: uint64, out: uint64): void {
+    asm { "local.get 4" "i32.wrap_i64" "local.get 1" "i32.wrap_i64" "local.get 2" "local.get 3" "i32.wrap_i64" "local.get 0" "i32.wrap_i64" "call_indirect (i32, i64, i32) -> (i64)" "i64.store 0" "return" }
+}
+
+@naked
+@unsafe("naked wasm32: clz, stored at `out`")
+pub func wasm_clz(x: uint64, out: uint64): void {
+    asm { "local.get 1" "i32.wrap_i64" "local.get 0" "i64.clz" "i64.store 0" "return" }
+}
+
+@naked
+@unsafe("naked wasm32: rounds a double, stored at `out`; how: 0 floor, 1 ceil, 2 trunc, 3 nearest even")
+pub func wasm_round(x: float, how: uint64, out: uint64): void {
+    asm { "local.get 2" "i32.wrap_i64" "local.get 0" "f64.reinterpret_i64" "f64.floor" "local.get 0" "f64.reinterpret_i64" "f64.ceil" "local.get 1" "i64.eqz" "f64.select" "local.get 0" "f64.reinterpret_i64" "f64.trunc" "local.get 1" "i64.const 2" "i64.lt_u" "f64.select" "f64.store 0" "return" }
+}
+
+# Two's complement views of the same 64 bits.
+@overflowWrapping
+pub func si(x: uint64): int {
+    return x as int;
+}
+
+@overflowWrapping
+pub func ui(x: int): uint64 {
+    return x as uint64;
+}
+
+@overflowWrapping
+pub func bits(x: float): uint64 {
+    g_fbox[0] = x;
+    return bufGetU64(addressOf(g_fbox), 0);
+}
+
+@overflowWrapping
+pub func unbits(x: uint64): float {
+    g_box[1] = x;
+    unsafe("overlay: g_box, the same eight bytes seen as a double") {
+        var o: buffer[float, 2] = addressOf(g_box);
+        return o[1];
+    }
+}
+
+pub var g_fbox: buffer[float, 1];
+
+@overflowWrapping
+pub func call_code(ix: uint64, frame: uint64, f: uint64, state: uint64): uint64 {
+    let o = addressOf(g_box);
+    wasm_call(ix, frame, f, state, o);
+    return bufGetU64(o, 0);
+}
+
+@overflowWrapping
+pub func clz(x: uint64): uint64 {
+    let o = addressOf(g_box);
+    wasm_clz(x, o);
+    return bufGetU64(o, 0);
+}
+
+# Copy or clear 8-byte words. Short runs are loops: `memory.copy` leaves compiled code, which costs more than they do.
+@overflowWrapping
+pub func copyw(d: uint64, s: uint64, n: uint64): void {
+    if (n > 24) {
+        wasm_copy(d, s, n * 8);
+        return;
+    }
+    for (var i: uint64 = 0; i < n; i = i + 1) {
+        bufSetU64(d, i, bufGetU64(s, i));
+    }
+}
+
+@overflowWrapping
+pub func copyb(d: uint64, s: uint64, n: uint64): void {
+    if (n > 32) {
+        wasm_copy(d, s, n);
+        return;
+    }
+    for (var i: uint64 = 0; i < n; i = i + 1) {
+        bufSetU8(d, i, bufGetU8(s, i));
+    }
+}
+
+# Ranges may overlap.
+@overflowWrapping
+pub func moveb(d: uint64, s: uint64, n: uint64): void {
+    if (n > 0) {
+        wasm_copy(d, s, n);
+    }
+}
+
+@overflowWrapping
+pub func zerow(d: uint64, n: uint64): void {
+    if (n > 32) {
+        wasm_fill(d, 0, n * 8);
+        return;
+    }
+    for (var i: uint64 = 0; i < n; i = i + 1) {
+        bufSetU64(d, i, 0);
+    }
+}
+
+@overflowWrapping
+pub func eqb(a: uint64, b: uint64, n: uint64): bool {
+    var i: uint64 = 0;
+    while (i + 8 <= n) {
+        if (bufGetU64(a + i, 0) != bufGetU64(b + i, 0)) {
+            return false;
+        }
+        i = i + 8;
+    }
+    while (i < n) {
+        if (bufGetU8(a, i) != bufGetU8(b, i)) {
+            return false;
+        }
+        i = i + 1;
+    }
+    return true;
+}
+
+# -1, 0 or 1, comparing bytes and then lengths.
+@overflowWrapping
+pub func cmpb(a: uint64, an: uint64, b: uint64, bn: uint64): int {
+    let n = if (an < bn) {
+        an
+    } else {
+        bn
+    };
+    for (var i: uint64 = 0; i < n; i = i + 1) {
+        let x = bufGetU8(a, i);
+        let y = bufGetU8(b, i);
+        if (x != y) {
+            return if (x < y) {
+                0 - 1
+            } else {
+                1
+            };
+        }
+    }
+    if (an == bn) {
+        return 0;
+    }
+    return if (an < bn) {
+        0 - 1
+    } else {
+        1
+    };
+}
+
+# ---------------------------------------------------------------- blocks
+pub var g_brk: uint64 = 0;
+pub var g_top: uint64 = 0;
+pub var g_small: buffer[uint64, 17];
+pub var g_big: buffer[uint64, 128];
+
+@overflowWrapping
+pub func stop(): noreturn {
+    unreachable;
+}
+
+@overflowWrapping
+pub func trap(): void {
+    stop();
+}
+
+@overflowWrapping
+pub func mem_init(): void {
+    wasm_size(addressOf(g_box));
+    g_brk = g_box[0] * 65536;
+    g_top = g_brk;
+}
+
+# New zeroed memory, 16-byte aligned.
+@overflowWrapping
+pub func sys(n: uint64): uint64 {
+    let m = (n + 15) & 0xFFFF_FFFF_FFFF_FFF0;
+    if (g_brk + m > g_top) {
+        var add = g_top >> 3;
+        if (add > 0x200_0000) {
+            add = 0x200_0000;
+        }
+        if (add < 0x10_0000) {
+            add = 0x10_0000;
+        }
+        let need = g_brk + m - g_top;
+        if (add < need) {
+            add = need;
+        }
+        var pages = (add + 65535) >> 16;
+        wasm_grow(pages, addressOf(g_box));
+        if (g_box[0] == 0xFFFF_FFFF_FFFF_FFFF) {
+            pages = (need + 65535) >> 16;
+            wasm_grow(pages, addressOf(g_box));
+            if (g_box[0] == 0xFFFF_FFFF_FFFF_FFFF) {
+                stop();
+            }
+        }
+        g_top = g_top + (pages << 16);
+    }
+    let p = g_brk;
+    g_brk = p + m;
+    return p;
+}
+
+# Blocks over 256 bytes come in four sizes per power of two.
+@overflowWrapping
+pub func big_class(n: uint64): uint64 {
+    let k = 63 - clz(n - 1);
+    return ((k - 8) << 2) + (((n - 1) - ((1 as uint64) << k)) >> (k - 2));
+}
+
+@overflowWrapping
+pub func big_size(c: uint64): uint64 {
+    let k = (c >> 2) + 8;
+    return ((1 as uint64) << k) + (((c & 3) + 1) << (k - 2));
+}
+
+@overflowWrapping
+pub func small_new(c: uint64): uint64 {
+    let n = c << 4;
+    if (g_chunk + n > g_chunk_end) {
+        g_chunk = sys(32768);
+        g_chunk_end = g_chunk + 32768;
+    }
+    let p = g_chunk;
+    g_chunk = p + n;
+    return p;
+}
+
+pub var g_chunk: uint64 = 0;
+pub var g_chunk_end: uint64 = 0;
+
+@overflowWrapping
+pub func malloc_big(n: uint64): uint64 {
+    let c = big_class(n);
+    let p = g_big[si(c)];
+    if (p != 0) {
+        g_big[si(c)] = bufGetU64(p, 0);
+        return p;
+    }
+    if (n > 0x7000_0000) {
+        stop();
+    }
+    return sys(big_size(c));
+}
+
+# A block of at least `n` bytes, not cleared. Give it back with the same `n`.
+@overflowWrapping
+pub func malloc(n: uint64): uint64 {
+    if (n <= 256) {
+        let c = if (n == 0) {
+            (1 as uint64)
+        } else {
+            (n + 15) >> 4
+        };
+        let p = g_small[si(c)];
+        if (p != 0) {
+            g_small[si(c)] = bufGetU64(p, 0);
+            return p;
+        }
+        return small_new(c);
+    }
+    return malloc_big(n);
+}
+
+@overflowWrapping
+pub func mfree(p: uint64, n: uint64): void {
+    if (p == 0) {
+        return;
+    }
+    if (n <= 256) {
+        let c = if (n == 0) {
+            (1 as uint64)
+        } else {
+            (n + 15) >> 4
+        };
+        bufSetU64(p, 0, g_small[si(c)]);
+        g_small[si(c)] = p;
+        return;
+    }
+    let c = big_class(n);
+    bufSetU64(p, 0, g_big[si(c)]);
+    g_big[si(c)] = p;
+}
+
+# How many bytes a block asked for as `n` really has.
+@overflowWrapping
+pub func msize(n: uint64): uint64 {
+    if (n <= 256) {
+        return if (n == 0) {
+            (16 as uint64)
+        } else {
+            (n + 15) & 0xFFF0
+        };
+    }
+    return big_size(big_class(n));
+}
+
+@overflowWrapping
+pub func mrealloc(p: uint64, old: uint64, n: uint64): uint64 {
+    if (p != 0 and msize(old) == msize(n)) {
+        return p;
+    }
+    let q = malloc(n);
+    if (p != 0) {
+        copyb(q, p, if (old < n) {
+            old
+        } else {
+            n
+        });
+        mfree(p, old);
+    }
+    return q;
+}
+
+# ---------------------------------------------------------------- object cells
+# Objects up to 256 bytes live in 64 KiB pages of equal cells, larger ones are blocks listed in `g_large`.
+# Header: kind (8 bits, 0 when free), mark (8), flags (16); a free cell links the next one at offset 8.
+pub var g_cells: buffer[uint64, 17];
+pub var g_cbump: buffer[uint64, 17];
+pub var g_cend: buffer[uint64, 17];
+pub var g_pages: uint64 = 0;
+pub var g_large: uint64 = 0;
+pub var g_large_n: uint64 = 0;
+pub var g_large_cap: uint64 = 0;
+pub var g_nalloc: uint64 = 0;
+pub const PAGE: uint64 = 65536;
+
+@overflowWrapping
+pub func cell_new(c: uint64): uint64 {
+    let k = si(c);
+    let n = c << 4;
+    if (g_cbump[k] + n > g_cend[k]) {
+        let p = sys(PAGE);
+        bufSetU64(p, 0, g_pages);
+        bufSetU64(p, 1, c);
+        g_pages = p;
+        g_cbump[k] = p + 16;
+        g_cend[k] = p + PAGE;
+    }
+    let p = g_cbump[k];
+    g_cbump[k] = p + n;
+    return p;
+}
+
+# An object of `n` bytes with its header written; the caller fills in the rest.
+@overflowWrapping
+pub func obj(tag: uint64, n: uint64): uint64 {
+    g_nalloc = g_nalloc + 1;
+    let c = (n + 15) >> 4;
+    var p: uint64 = 0;
+    if (n > 256) {
+        p = obj_large(n);
+    } else {
+        p = g_cells[si(c)];
+        if (p != 0) {
+            g_cells[si(c)] = bufGetU64(p, 1);
+        } else {
+            p = cell_new(c);
+        }
+    }
+    bufSetU32(p, 0, tag);
+    return p;
+}
+
+@overflowWrapping
+pub func obj_large(n: uint64): uint64 {
+    g_nalloc = g_nalloc + (n >> 9);
+    if (g_large_n == g_large_cap) {
+        let cap = if (g_large_cap == 0) {
+            (128 as uint64)
+        } else {
+            g_large_cap * 2
+        };
+        g_large = mrealloc(g_large, g_large_cap * 4, cap * 4);
+        g_large_cap = cap;
+    }
+    let p = malloc_big(n);
+    bufSetU32(g_large, g_large_n, p);
+    g_large_n = g_large_n + 1;
+    return p;
+}
+
+@naked
+@unsafe("naked wasm32: truncates a double to a signed 64-bit integer, stored at `out`")
+pub func wasm_trunc(x: float, out: uint64): void {
+    asm { "local.get 1" "i32.wrap_i64" "local.get 0" "f64.reinterpret_i64" "i64.trunc_sat_f64_s" "i64.store 0" "return" }
+}

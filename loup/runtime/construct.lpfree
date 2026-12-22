@@ -1,0 +1,1347 @@
+@mode(freestanding)
+# Calling the builtin types, and what several builtins share: sorting, isinstance, updating dicts.
+
+from mem import (copyw, malloc, mfree, si);
+from names import (C_0, C_LPAREN, C_MINUS, C_PLUS, C_RPAREN, C_UNDER, C_b, C_e, C_j, C_o, C_x, S__0tb, S___args__, S___bytes__, S___cause__, S___complex__, S___context__, S___float__, S___getitem__, S___index__, S___instancecheck__, S___int__, S___notes__, S___reversed__, S___subclasscheck__, S___traceback__, S___trunc__, S__empty, S_base, S_derive, S_doc, S_encoding, S_errors, S_exceptions, S_fdel, S_fget, S_fset, S_imag, S_iterable, S_keys, S_object, S_real, S_source, S_start, S_strict);
+from value import (FALSE, I_ENUM, I_FILTER, I_MAP, I_REV, I_REVDICT, I_ZIP, K_BOUND, K_BYTES, K_CLASS, K_CLASSM, K_COMPLEX, K_DICT, K_INST, K_LIST, K_MODULE, K_PROPERTY, K_RANGE, K_SET, K_SLICE, K_STATICM, K_STR, K_TUPLE, K_VIEW, NONE, TAG, T_BASEEXCGROUP, T_BOOL, T_BYTEARRAY, T_BYTES, T_CLASSMETHOD, T_COMPLEX, T_DICT, T_ENUMT, T_FILTERT, T_FLOAT, T_FROZENDICT, T_FROZENSET, T_INT, T_LIST, T_MAPT, T_MEMERR, T_METHOD, T_MODULE, T_NONETYPE, T_OBJECT, T_OVERFLOW, T_PROPERTY, T_RANGE, T_REVT, T_SET, T_SLICE, T_STATICMETHOD, T_STR, T_SUPER, T_TUPLE, T_TYPE, T_TYPEERR, T_UNION, T_VALUEERR, T_ZIPT, VNAN, a32, builder, built, by_n, by_p, bytes_of, cell1, cell2, cell3, cell4, cls, flags, flt, g_exc, g_nogc, int_of, is_f, is_i, is_seq, is_str, kind, push, putl, putn, puts, putu, seq_at, seq_n, seq_p, sn, sp, str_cmp, tuple2, vb, vbytes, vcomplex, vf, viter, vlist, vtuple, w1);
+from dict import (d_copy, d_key, d_keys, d_merge, d_n, d_name, d_put, d_set, is_dict, vdict, vset);
+from types import (c_mro, c_name, err, err2, err_str, exc_is, i_cls, i_d, is_a, is_class, is_exc, is_inst, is_sub, plural, type_of, un, user_dunder, vinst, vmodule);
+from big import (as_i64, as_int, digit_val, g_i, int_digits, int_float, int_of_float, vint);
+from num import (f2i, fabs, g_f, g_from, g_len, is_inf, is_nan, read_float, trim);
+from host import (lossy);
+from ops import (call_method, cmp, cv0, cv1, dcall0, dcall1, g_cim, g_cre, getattr_opt, getitem, has, has_dunders, hidden, index, iter, len, mod_dict, num_float, or_else, set_add, to_c, to_list, to_seq, to_str, to_tuple, truth);
+from text import (argk, argor, bytes_like, decode, encode, kwget, sarg);
+from call import (new_type, super_new);
+
+# The number written at p in this base (0: as in source code), or 0 when it is not one.
+@overflowWrapping
+pub func parse_int(p0: uint64, n0: uint64, base0: uint64): uint64 {
+    trim(p0, n0);
+    var p = g_from;
+    let end = p + g_len;
+    var neg = false;
+    var base = base0;
+    var pre = false;
+    if (p < end and (bufGetU8(p, 0) == C_MINUS or bufGetU8(p, 0) == C_PLUS)) {
+        neg = bufGetU8(p, 0) == C_MINUS;
+        p = p + 1;
+    }
+    if (p + 1 < end and bufGetU8(p, 0) == C_0) {
+        let l = bufGetU8(p, 1) | 32;
+        let b: uint64 = if (l == C_x) {
+            (16 as uint64)
+        } else if (l == C_o) {
+            (8 as uint64)
+        } else if (l == C_b) {
+            (2 as uint64)
+        } else {
+            (0 as uint64)
+        };
+        if (b != 0 and (base == 0 or base == b)) {
+            base = b;
+            p = p + 2;
+            pre = true;
+        }
+    }
+    if (base == 0) {
+        base = 10;
+        if (p + 1 < end and bufGetU8(p, 0) == C_0) {
+            for (var i = p; i < end; i = i + 1) {
+                if (bufGetU8(i, 0) != C_0 and bufGetU8(i, 0) != C_UNDER) {
+                    return 0;
+                }
+            }
+        }
+    }
+    var last = pre; # an underscore may follow
+    if (p == end) {
+        return 0;
+    }
+    for (var i = p; i < end; i = i + 1) {
+        let c = bufGetU8(i, 0);
+        if (c == C_UNDER) {
+            if (not last or i + 1 == end) {
+                return 0;
+            }
+            last = false;
+            continue;
+        }
+        if (digit_val(c) >= base) {
+            return 0;
+        }
+        last = true;
+    }
+    return int_digits(p, end - p, base, if (neg) {
+        (1 as uint64)
+    } else {
+        (0 as uint64)
+    });
+}
+
+@overflowWrapping
+pub func bad_int(v: uint64, base: uint64): uint64 {
+    return err(T_VALUEERR, "invalid literal for int() with base %d: %r", base, v);
+}
+
+# The text of a str or bytes object, or 0.
+@overflowWrapping
+pub func text_of(v: uint64): uint64 {
+    let u = un(v);
+    return if (kind(u) == K_BYTES) {
+        lossy(by_p(u), by_n(u))
+    } else if (is_str(u)) {
+        u
+    } else {
+        (0 as uint64)
+    };
+}
+
+# int(v)
+@overflowWrapping
+pub func to_int(v: uint64): uint64 {
+    if (is_i(v)) {
+        return v;
+    }
+    if (has_dunders(v)) {
+        let f = has(v, S___int__);
+        if (f == 1) {
+            return 0;
+        }
+        if (f != 0) {
+            return int_result(v, f, "__int__ returned non-int (type %t)");
+        }
+        let g = has(v, S___index__);
+        if (g == 1) {
+            return 0;
+        }
+        if (g != 0) {
+            return int_result(v, g, "__index__ returned non-int (type %t)");
+        }
+        let h = has(v, S___trunc__);
+        if (h == 1) {
+            return 0;
+        }
+        if (h != 0) {
+            return int_result(v, h, "__trunc__ returned non-Integral (type %t)");
+        }
+    }
+    let u = un(v);
+    if (is_f(u)) {
+        let x = flt(u);
+        if (is_nan(x)) {
+            return err(T_VALUEERR, "cannot convert float NaN to integer");
+        }
+        if (is_inf(x)) {
+            return err(T_OVERFLOW, "cannot convert float infinity to integer");
+        }
+        return if (fabs(x) < 9.0e18) {
+            vint(f2i(x))
+        } else {
+            int_of_float(x)
+        };
+    }
+    let i = as_int(u);
+    if (i != 0) {
+        return i;
+    }
+    let s = text_of(u);
+    if (s == 0) {
+        return err(T_TYPEERR, "int() argument must be a string, a bytes-like object or a real number, not '%t'", v);
+    }
+    let r = parse_int(sp(s), sn(s), 10);
+    return if (r == 0) {
+        bad_int(u, 10)
+    } else {
+        r
+    };
+}
+
+@overflowWrapping
+pub func int_result(v: uint64, f: uint64, what: string): uint64 {
+    let r = dcall0(v, f);
+    if (r == 0) {
+        return 0;
+    }
+    let i = as_int(r);
+    return if (i == 0) {
+        err(T_TYPEERR, what, r)
+    } else {
+        i
+    };
+}
+
+@overflowWrapping
+pub func to_float(v: uint64): uint64 {
+    if (has_dunders(v)) {
+        let f = has(v, S___float__);
+        if (f == 1) {
+            return 0;
+        }
+        if (f != 0) {
+            let r = dcall0(v, f);
+            if (r == 0) {
+                return 0;
+            }
+            if (not is_f(un(r))) {
+                return err(T_TYPEERR, "%t.__float__ returned non-float (type %t)", v, r);
+            }
+            return un(r);
+        }
+        let g = has(v, S___index__);
+        if (g == 1) {
+            return 0;
+        }
+        if (g != 0) {
+            let r = dcall0(v, g);
+            if (r == 0) {
+                return 0;
+            }
+            return to_float(r);
+        }
+    }
+    let u = un(v);
+    if (is_f(u)) {
+        return u;
+    }
+    let i = as_int(u);
+    if (i != 0) {
+        let x = int_float(i);
+        return if (is_inf(x)) {
+            err(T_OVERFLOW, "int too large to convert to float")
+        } else {
+            vf(x)
+        };
+    }
+    let s = text_of(u);
+    if (s == 0) {
+        return err(T_TYPEERR, "float() argument must be a string or a real number, not '%t'", v);
+    }
+    return if (read_float(sp(s), sn(s))) {
+        vf(g_f)
+    } else {
+        err(T_VALUEERR, "could not convert string to float: %r", u)
+    };
+}
+
+# The imaginary part written at p, where a sign alone means one.
+@overflowWrapping
+pub func read_imag(p: uint64, n: uint64): bool {
+    if (n == 0 or (n == 1 and (bufGetU8(p, 0) == C_PLUS or bufGetU8(p, 0) == C_MINUS))) {
+        g_f = if (n == 1 and bufGetU8(p, 0) == C_MINUS) {
+            0.0 - 1.0
+        } else {
+            1.0
+        };
+        return true;
+    }
+    return read_float(p, n);
+}
+
+@overflowWrapping
+pub func parse_complex(s: uint64): uint64 {
+    trim(sp(s), sn(s));
+    var p = g_from;
+    var n = g_len;
+    if (n > 1 and bufGetU8(p, 0) == C_LPAREN and bufGetU8(p, n - 1) == C_RPAREN) {
+        trim(p + 1, n - 2);
+        p = g_from;
+        n = g_len;
+    }
+    if (n == 0) {
+        return 0;
+    }
+    if ((bufGetU8(p, n - 1) | 32) != C_j) {
+        return if (read_float(p, n)) {
+            vcomplex(g_f, 0.0)
+        } else {
+            (0 as uint64)
+        };
+    }
+    n = n - 1;
+    var cut: uint64 = 0;
+    for (var i: uint64 = 1; i < n; i = i + 1) {
+        if ((bufGetU8(p, i) == C_PLUS or bufGetU8(p, i) == C_MINUS) and (bufGetU8(p, i - 1) | 32) != C_e) {
+            cut = i;
+        }
+    }
+    var re: float = 0.0;
+    if (cut > 0) {
+        if (not read_float(p, cut)) {
+            return 0;
+        }
+        re = g_f;
+    }
+    return if (read_imag(p + cut, n - cut)) {
+        vcomplex(re, g_f)
+    } else {
+        (0 as uint64)
+    };
+}
+
+@overflowWrapping
+pub func to_complex(a: uint64, n: uint64, kw: uint64): uint64 {
+    let re = argk(a, n, kw, 0, S_real);
+    let im = argk(a, n, kw, 1, S_imag);
+    if (re != 0 and is_str(un(re))) {
+        if (im != 0) {
+            return err(T_TYPEERR, "complex() can't take second arg if first is a string");
+        }
+        let c = parse_complex(un(re));
+        return if (c == 0) {
+            err(T_VALUEERR, "complex() arg is a malformed string")
+        } else {
+            c
+        };
+    }
+    var p: float = 0.0;
+    var q: float = 0.0;
+    var both = false;
+    if (re != 0) {
+        let f = has(re, S___complex__);
+        if (f == 1) {
+            return 0;
+        }
+        var v = re;
+        if (f != 0) {
+            let r = dcall0(re, f);
+            if (r == 0) {
+                return 0;
+            }
+            v = r;
+            if (im == 0) {
+                return r;
+            }
+        } else if (has_dunders(re) and un(re) == re) {
+            let r = to_float(re);
+            if (r == 0) {
+                return 0;
+            }
+            v = r;
+        }
+        if (not to_c(v)) {
+            return err(T_TYPEERR, "complex() argument must be a string or a number, not %t", re);
+        }
+        p = g_cre;
+        q = g_cim;
+        both = kind(un(v)) == K_COMPLEX;
+    }
+    if (im == 0) {
+        return vcomplex(p, q);
+    }
+    var w = im;
+    if (has_dunders(im) and un(im) == im) {
+        let r = to_float(im);
+        if (r == 0) {
+            return 0;
+        }
+        w = r;
+    }
+    if (not to_c(w)) {
+        return err(T_TYPEERR, "complex() argument 'imag' must be a real number, not %t", im);
+    }
+    if (kind(un(w)) != K_COMPLEX and not both) {
+        return vcomplex(p, g_cre);
+    }
+    return vcomplex(p - g_cim, q + g_cre);
+}
+
+# Check the number of positional arguments of a type.
+@overflowWrapping
+pub func nargs(name: uint64, n: uint64, lo: uint64, hi: uint64): uint64 {
+    if (n >= lo and n <= hi) {
+        return 1;
+    }
+    let o = builder();
+    puts(o, name);
+    if (lo == hi and lo == 1) {
+        putl(o, "() takes exactly one argument (");
+        putu(o, n);
+        putl(o, " given)");
+        return err_str(T_TYPEERR, built(o));
+    }
+    let c = if (n < lo) {
+        lo
+    } else {
+        hi
+    };
+    putl(o, " expected ");
+    if (lo != hi) {
+        putl(o, if (n < lo) {
+            "at least "
+        } else {
+            "at most "
+        });
+    }
+    putu(o, c);
+    putl(o, " argument");
+    puts(o, plural(c));
+    putl(o, ", got ");
+    putu(o, n);
+    return err_str(T_TYPEERR, built(o));
+}
+
+@overflowWrapping
+pub func takes_keywords(k: uint64): bool {
+    return k == T_DICT or k == T_FROZENDICT or k == T_INT or k == T_STR or k == T_COMPLEX or k == T_PROPERTY or k == T_ENUMT or k == T_ZIPT or k == T_BYTES or k == T_BYTEARRAY or k == T_TYPE;
+}
+
+# Call the builtin type k.
+@overflowWrapping
+pub func construct(k: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
+    let name = c_name(cls(k));
+    let x = if (n > 0) {
+        bufGetU64(a, 0)
+    } else {
+        (0 as uint64)
+    };
+    if (kw != 0 and seq_n(kw) > 0 and not takes_keywords(k)) {
+        return err(T_TYPEERR, "%s() takes no keyword arguments", name);
+    }
+    if (k == T_OBJECT) {
+        return if (n > 0) {
+            err(T_TYPEERR, "object() takes no arguments")
+        } else {
+            vinst(cls(T_OBJECT), 0)
+        };
+    }
+    if (k == T_TYPE) {
+        if (n == 1) {
+            return type_of(x);
+        }
+        if (n != 3) {
+            return err(T_TYPEERR, "type() takes 1 or 3 arguments");
+        }
+        return type_call(cls(T_TYPE), a, a + 24, kw);
+    }
+    if (k == T_BOOL) {
+        let t39 = nargs(name, n, 0, 1);
+        if (t39 == 0) {
+            return 0;
+        }
+        if (n == 0) {
+            return FALSE;
+        }
+        let t = truth(x);
+        if (t > 1) {
+            return 0;
+        }
+        return vb(t == 1);
+    }
+    if (k == T_INT) {
+        let t40 = nargs(name, n, 0, 2);
+        if (t40 == 0) {
+            return 0;
+        }
+        let base = argk(a, n, kw, 1, S_base);
+        if (n == 0) {
+            return if (base != 0) {
+                err(T_TYPEERR, "int() missing string argument")
+            } else {
+                TAG
+            };
+        }
+        if (base == 0) {
+            return to_int(x);
+        }
+        if (as_int(un(base)) == 0 and not has_dunders(base)) {
+            return err(T_TYPEERR, "'%t' object cannot be interpreted as an integer", base);
+        }
+        var b: uint64 = 99;
+        if (as_i64(un(base))) {
+            b = g_i;
+        } else if (as_int(un(base)) == 0) {
+            let i = index(base);
+            if (g_exc != 0) {
+                return 0;
+            }
+            b = i;
+        }
+        if (b == 1 or b > 36) {
+            return err(T_VALUEERR, "int() base must be >= 2 and <= 36, or 0");
+        }
+        let s = text_of(x);
+        if (s == 0) {
+            return err(T_TYPEERR, "int() can't convert non-string with explicit base");
+        }
+        let r = parse_int(sp(s), sn(s), b);
+        return if (r == 0) {
+            bad_int(un(x), b)
+        } else {
+            r
+        };
+    }
+    if (k == T_FLOAT) {
+        let t41 = nargs(name, n, 0, 1);
+        if (t41 == 0) {
+            return 0;
+        }
+        return if (n == 0) {
+            vf(0.0)
+        } else {
+            to_float(x)
+        };
+    }
+    if (k == T_COMPLEX) {
+        let t42 = nargs(name, n, 0, 2);
+        if (t42 == 0) {
+            return 0;
+        }
+        return to_complex(a, n, kw);
+    }
+    if (k == T_STR) {
+        let v = argk(a, n, kw, 0, S_object);
+        if (v == 0) {
+            return S__empty;
+        }
+        if (n > 1) {
+            let t43 = sarg(bufGetU64(a, 1), "str() argument 'encoding'");
+            if (t43 == 0) {
+                return 0;
+            }
+        }
+        if (n > 1 or kwget(a, n, kw, S_encoding) != 0 or kwget(a, n, kw, S_errors) != 0) {
+            return if (is_str(un(v))) {
+                err(T_TYPEERR, "decoding str is not supported")
+            } else {
+                decode(a, n, kw)
+            };
+        }
+        return to_str(v);
+    }
+    if (k == T_BYTES) {
+        return to_bytes(a, n, kw, 0);
+    }
+    if (k == T_BYTEARRAY) {
+        return to_bytes(a, n, kw, 1);
+    }
+    if (k == T_LIST) {
+        let t44 = nargs(name, n, 0, 1);
+        if (t44 == 0) {
+            return 0;
+        }
+        return if (n == 0) {
+            vlist(0)
+        } else {
+            to_list(x)
+        };
+    }
+    if (k == T_TUPLE) {
+        let t45 = nargs(name, n, 0, 1);
+        if (t45 == 0) {
+            return 0;
+        }
+        return if (n == 0) {
+            vtuple(0)
+        } else {
+            to_tuple(x)
+        };
+    }
+    if (k == T_SET) {
+        let t46 = nargs(name, n, 0, 1);
+        if (t46 == 0) {
+            return 0;
+        }
+        return to_set(x, 0);
+    }
+    if (k == T_FROZENSET) {
+        let t47 = nargs(name, n, 0, 1);
+        if (t47 == 0) {
+            return 0;
+        }
+        if (kind(x) == K_SET and flags(x) != 0) {
+            return x;
+        }
+        return to_set(x, 1);
+    }
+    if (k == T_DICT) {
+        let t48 = nargs(name, n, 0, 1);
+        if (t48 == 0) {
+            return 0;
+        }
+        let d = vdict(0);
+        let t49 = dict_update(d + 8, a, n, kw);
+        if (t49 > 1) {
+            return 0;
+        }
+        return d;
+    }
+    if (k == T_FROZENDICT) {
+        let t50 = nargs(name, n, 0, 1);
+        if (t50 == 0) {
+            return 0;
+        }
+        let d = vdict(1);
+        let t51 = dict_update(d + 8, a, n, kw);
+        if (t51 > 1) {
+            return 0;
+        }
+        return d;
+    }
+    if (k == T_RANGE) {
+        let t52 = nargs(name, n, 1, 3);
+        if (t52 == 0) {
+            return 0;
+        }
+        let p = index(x);
+        if (g_exc != 0) {
+            return 0;
+        }
+        if (n == 1) {
+            return cell3(K_RANGE, 0, p, 1);
+        }
+        let q = index(bufGetU64(a, 1));
+        if (g_exc != 0) {
+            return 0;
+        }
+        if (n == 2) {
+            return cell3(K_RANGE, p, q, 1);
+        }
+        let s = index(bufGetU64(a, 2));
+        if (g_exc != 0) {
+            return 0;
+        }
+        return if (s == 0) {
+            err(T_VALUEERR, "range() arg 3 must not be zero")
+        } else {
+            cell3(K_RANGE, p, q, s)
+        };
+    }
+    if (k == T_SLICE) {
+        let t53 = nargs(name, n, 1, 3);
+        if (t53 == 0) {
+            return 0;
+        }
+        return if (n == 1) {
+            cell3(K_SLICE, NONE, x, NONE)
+        } else {
+            cell3(K_SLICE, x, bufGetU64(a, 1), argor(a, n, 2, NONE))
+        };
+    }
+    if (k == T_PROPERTY) {
+        return cell4(K_PROPERTY, or_else(argk(a, n, kw, 0, S_fget), NONE), or_else(argk(a, n, kw, 1, S_fset), NONE), or_else(argk(a, n, kw, 2, S_fdel), NONE), or_else(argk(a, n, kw, 3, S_doc), NONE));
+    }
+    if (k == T_STATICMETHOD) {
+        let t54 = nargs(name, n, 1, 1);
+        if (t54 == 0) {
+            return 0;
+        }
+        return cell1(K_STATICM, x);
+    }
+    if (k == T_CLASSMETHOD) {
+        let t55 = nargs(name, n, 1, 1);
+        if (t55 == 0) {
+            return 0;
+        }
+        return cell1(K_CLASSM, x);
+    }
+    if (k == T_SUPER) {
+        let t56 = nargs(name, n, 2, 2);
+        if (t56 == 0) {
+            return 0;
+        }
+        return super_new(x, bufGetU64(a, 1));
+    }
+    if (k == T_MAPT) {
+        if (n < 2) {
+            return err(T_TYPEERR, "map() must have at least two arguments.");
+        }
+        let l = iters(a + 8, n - 1);
+        if (l == 0) {
+            return 0;
+        }
+        return viter(I_MAP, x, l, 0, 0);
+    }
+    if (k == T_FILTERT) {
+        let t57 = nargs(name, n, 2, 2);
+        if (t57 == 0) {
+            return 0;
+        }
+        let it = iter(bufGetU64(a, 1));
+        if (it == 0) {
+            return 0;
+        }
+        return viter(I_FILTER, x, it, 0, 0);
+    }
+    if (k == T_ZIPT) {
+        let st = kwget(a, n, kw, S_strict);
+        var s: uint64 = 0;
+        if (st != 0) {
+            let t = truth(st);
+            if (t > 1) {
+                return 0;
+            }
+            s = t;
+        }
+        let l = iters(a, n);
+        if (l == 0) {
+            return 0;
+        }
+        return viter(I_ZIP, l, 0, s, 0);
+    }
+    if (k == T_ENUMT) {
+        let v = argk(a, n, kw, 0, S_iterable);
+        if (v == 0) {
+            return err(T_TYPEERR, "enumerate() missing required argument 'iterable'");
+        }
+        let st = argk(a, n, kw, 1, S_start);
+        let i = if (st == 0) {
+            TAG
+        } else {
+            as_int(un(st))
+        };
+        if (i == 0) {
+            return err(T_TYPEERR, "'%t' object cannot be interpreted as an integer", st);
+        }
+        let it = iter(v);
+        if (it == 0) {
+            return 0;
+        }
+        return viter(I_ENUM, it, i, 0, 0);
+    }
+    if (k == T_REVT) {
+        let t58 = nargs(name, n, 1, 1);
+        if (t58 == 0) {
+            return 0;
+        }
+        return reversed(x);
+    }
+    if (k == T_NONETYPE) {
+        return NONE;
+    }
+    if (k == T_METHOD) {
+        let t59 = nargs(name, n, 2, 2);
+        if (t59 == 0) {
+            return 0;
+        }
+        return cell2(K_BOUND, x, bufGetU64(a, 1));
+    }
+    if (k == T_MODULE) {
+        let t60 = nargs(name, n, 1, 2);
+        if (t60 == 0) {
+            return 0;
+        }
+        return vmodule(x, NONE, vdict(0), 0, 2, 0);
+    }
+    return err(T_TYPEERR, "cannot create '%s' instances", name);
+}
+
+# type.__new__(meta, name, bases, ns, **keywords); the first of the three at a, the values of the keywords at kv.
+@overflowWrapping
+pub func type_call(meta: uint64, a: uint64, kv: uint64, kw: uint64): uint64 {
+    let name = un(bufGetU64(a, 0));
+    let bases = un(bufGetU64(a, 1));
+    let ns = un(bufGetU64(a, 2));
+    if (not is_str(name)) {
+        return err(T_TYPEERR, "type.__new__() argument 1 must be str, not %t", bufGetU64(a, 0));
+    }
+    if (kind(bases) != K_TUPLE and kind(bases) != K_LIST) {
+        return err(T_TYPEERR, "type.__new__() argument 2 must be tuple, not %t", bufGetU64(a, 1));
+    }
+    if (not is_dict(ns)) {
+        return err(T_TYPEERR, "type.__new__() argument 3 must be dict, not %t", bufGetU64(a, 2));
+    }
+    return new_type(meta, name, bases, ns + 8, kv, kw);
+}
+
+@overflowWrapping
+pub func iters(a: uint64, n: uint64): uint64 {
+    let l = vlist(n);
+    for (var i: uint64 = 0; i < n; i = i + 1) {
+        let it = iter(bufGetU64(a, i));
+        if (it == 0) {
+            return 0;
+        }
+        push(l, it);
+    }
+    return l;
+}
+
+@overflowWrapping
+pub func to_set(x: uint64, frozen: uint64): uint64 {
+    let s = vset(frozen);
+    if (x != 0) {
+        let u = un(x);
+        if (kind(u) == K_SET and kind(x) == K_SET) {
+            d_copy(s + 8, u + 8);
+            return s;
+        }
+        let l = to_seq(x);
+        if (l == 0) {
+            return 0;
+        }
+        for (var i: uint64 = 0; i < seq_n(l); i = i + 1) {
+            let t61 = set_add(s, seq_at(l, i));
+            if (t61 > 1) {
+                return 0;
+            }
+        }
+    }
+    return s;
+}
+
+@overflowWrapping
+pub func to_bytes(a: uint64, n: uint64, kw: uint64, fl: uint64): uint64 {
+    let x = argk(a, n, kw, 0, S_source);
+    if (x == 0) {
+        return vbytes(0, fl);
+    }
+    if (n > 1) {
+        let t62 = sarg(bufGetU64(a, 1), if (fl == 0) {
+            "bytes() argument 'encoding'"
+        } else {
+            "bytearray() argument 'encoding'"
+        });
+        if (t62 == 0) {
+            return 0;
+        }
+    }
+    if (fl == 0) {
+        let f = has(x, S___bytes__);
+        if (f == 1) {
+            return 0;
+        }
+        if (f != 0) {
+            return dcall0(x, f);
+        }
+    }
+    let u = un(x);
+    var r: uint64 = 0;
+    if (is_str(u)) {
+        if (n < 2 and kwget(a, n, kw, S_encoding) == 0) {
+            return err(T_TYPEERR, "string argument without an encoding");
+        }
+        let e = encode(a, n, kw);
+        if (e == 0) {
+            return 0;
+        }
+        if (fl == 0) {
+            return e;
+        }
+        r = e;
+    } else if (as_i64(u)) {
+        if (si(g_i) < 0) {
+            return err(T_VALUEERR, "negative count");
+        }
+        let m = g_i;
+        if (m > 1000000000) {
+            return err(T_MEMERR, "");
+        }
+        r = vbytes(m, fl);
+        putn(r, 0, m);
+        return r;
+    } else {
+        if (kind(u) != K_BYTES) {
+            let it = iter(x);
+            if (it == 0) {
+                if (exc_is(T_TYPEERR)) {
+                    return err(T_TYPEERR, "cannot convert '%t' object to bytes", x);
+                }
+                return 0;
+            }
+        }
+        let b = bytes_like(x);
+        if (b == 0) {
+            return 0;
+        }
+        r = b;
+    }
+    if (r == u and fl == 0 and flags(u) == 0) {
+        return r;
+    }
+    return bytes_of(by_p(r), by_n(r), fl);
+}
+
+@overflowWrapping
+pub func reversed(v: uint64): uint64 {
+    let f = has(v, S___reversed__);
+    if (f == 1) {
+        return 0;
+    }
+    if (f != 0) {
+        return dcall0(v, f);
+    }
+    let u = un(v);
+    let k = kind(u);
+    if (k == K_DICT) {
+        return viter(I_REVDICT, u, d_n(u + 8) - 1, 0, 0);
+    }
+    if (k == K_VIEW) {
+        return viter(I_REVDICT, w1(u), d_n(w1(u) + 8) - 1, a32(u), 0);
+    }
+    if (not (is_seq(u) or k == K_STR or k == K_BYTES or k == K_RANGE) and user_dunder(v, S___getitem__) == 0) {
+        return err(T_TYPEERR, "'%t' object is not reversible", v);
+    }
+    let m = len(v);
+    if (m == 0) {
+        return 0;
+    }
+    return viter(I_REV, v, m - 2, 0, 0);
+}
+
+# dict.update for table d, which may be the one it reads from.
+@overflowWrapping
+pub func dict_update(d: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
+    if (n > 0) {
+        let x = bufGetU64(a, 0);
+        let u = un(x);
+        if (is_dict(u) and user_dunder(x, S_keys) == 0) {
+            if (u + 8 != d) {
+                let t63 = d_merge(d, u + 8);
+                if (t63 > 1) {
+                    return 2;
+                }
+            }
+        } else {
+            var f: uint64 = 0;
+            if (not is_seq(x)) {
+                let g = getattr_opt(x, S_keys);
+                if (g == 1) {
+                    return 2;
+                }
+                f = g;
+            }
+            if (f != 0) {
+                let ks = cv0(f);
+                if (ks == 0) {
+                    return 2;
+                }
+                let l = to_seq(ks);
+                if (l == 0) {
+                    return 2;
+                }
+                for (var i: uint64 = 0; i < seq_n(l); i = i + 1) {
+                    let v = getitem(x, seq_at(l, i));
+                    if (v == 0) {
+                        return 2;
+                    }
+                    let t64 = d_set(d, seq_at(l, i), v);
+                    if (t64 > 1) {
+                        return 2;
+                    }
+                }
+            } else {
+                let l = to_list(x);
+                if (l == 0) {
+                    return 2;
+                }
+                for (var i: uint64 = 0; i < seq_n(l); i = i + 1) {
+                    let q = to_seq(seq_at(l, i));
+                    if (q == 0) {
+                        return if (exc_is(T_TYPEERR)) {
+                            err2(T_TYPEERR, "object is not iterable")
+                        } else {
+                            (2 as uint64)
+                        };
+                    }
+                    if (seq_n(q) != 2) {
+                        return err2(T_VALUEERR, "dictionary update sequence element #%d has length %d; 2 is required", i, seq_n(q));
+                    }
+                    let s = d_set(d, seq_at(q, 0), seq_at(q, 1));
+                    if (s > 1) {
+                        return 2;
+                    }
+                }
+            }
+        }
+    }
+    if (kw != 0) {
+        for (var i: uint64 = 0; i < seq_n(kw); i = i + 1) {
+            d_put(d, seq_at(kw, i), bufGetU64(a, n + i));
+        }
+    }
+    return 1;
+}
+
+# ---------------------------------------------------------------- isinstance
+@overflowWrapping
+pub func isinstance(v: uint64, c: uint64): uint64 {
+    if (is_class(c)) {
+        if (type_of(v) == c) {
+            return 1;
+        }
+        let f = has(c, S___instancecheck__);
+        if (f == 1) {
+            return 2;
+        }
+        if (f != 0) {
+            let r = dcall1(c, f, v);
+            if (r == 0) {
+                return 2;
+            }
+            return truth(r);
+        }
+        return if (is_sub(type_of(v), c)) {
+            (1 as uint64)
+        } else {
+            (0 as uint64)
+        };
+    }
+    if (kind(c) == K_TUPLE) {
+        for (var i: uint64 = 0; i < seq_n(c); i = i + 1) {
+            let r = isinstance(v, seq_at(c, i));
+            if (r != 0) {
+                return r;
+            }
+        }
+        return 0;
+    }
+    if (is_inst(c)) {
+        if (i_cls(c) == cls(T_UNION)) {
+            return isinstance(v, d_name(c + 8, S___args__));
+        }
+        let f = has(c, S___instancecheck__);
+        if (f == 1) {
+            return 2;
+        }
+        if (f != 0) {
+            let r = dcall1(c, f, v);
+            if (r == 0) {
+                return 2;
+            }
+            return truth(r);
+        }
+    }
+    return err2(T_TYPEERR, "isinstance() arg 2 must be a type, a tuple of types, or a union");
+}
+
+@overflowWrapping
+pub func issubclass(v: uint64, c: uint64): uint64 {
+    if (kind(c) == K_TUPLE and seq_n(c) == 0) {
+        return 0;
+    }
+    if (not is_class(v)) {
+        return err2(T_TYPEERR, "issubclass() arg 1 must be a class");
+    }
+    if (is_class(c)) {
+        let f = has(c, S___subclasscheck__);
+        if (f == 1) {
+            return 2;
+        }
+        if (f != 0) {
+            let r = dcall1(c, f, v);
+            if (r == 0) {
+                return 2;
+            }
+            return truth(r);
+        }
+        return if (is_sub(v, c)) {
+            (1 as uint64)
+        } else {
+            (0 as uint64)
+        };
+    }
+    if (kind(c) == K_TUPLE) {
+        for (var i: uint64 = 0; i < seq_n(c); i = i + 1) {
+            let r = issubclass(v, seq_at(c, i));
+            if (r != 0) {
+                return r;
+            }
+        }
+        return 0;
+    }
+    if (is_inst(c) and i_cls(c) == cls(T_UNION)) {
+        return issubclass(v, d_name(c + 8, S___args__));
+    }
+    return err2(T_TYPEERR, "issubclass() arg 2 must be a class, a tuple of classes, or a union");
+}
+
+# ---------------------------------------------------------------- sorting
+# Is x less than y? How to compare: 0 small integers, 1 numbers, 2 strings, 3 anything.
+@overflowWrapping
+pub func sort_less(x: uint64, y: uint64, how: uint64): uint64 {
+    if (how == 0) {
+        return if (si(int_of(x)) < si(int_of(y))) {
+            (1 as uint64)
+        } else {
+            (0 as uint64)
+        };
+    }
+    if (how == 1) {
+        return if (num_float(x) < num_float(y)) {
+            (1 as uint64)
+        } else {
+            (0 as uint64)
+        };
+    }
+    if (how == 2) {
+        return if (str_cmp(x, y) < 0) {
+            (1 as uint64)
+        } else {
+            (0 as uint64)
+        };
+    }
+    let r = cmp(2, x, y);
+    if (r == 0) {
+        return 2;
+    }
+    return truth(r);
+}
+
+# Sort n pairs (key, value) at p with q as work space, keeping equal ones in order. False for an exception.
+@overflowWrapping
+pub func sort_pairs(p: uint64, q: uint64, n: uint64, how: uint64): bool {
+    var run: uint64 = 8;
+    for (var s: uint64 = 0; s < n; s = s + 8) {
+        let e = if (s + 8 < n) {
+            s + 8
+        } else {
+            n
+        };
+        for (var i = s + 1; i < e; i = i + 1) {
+            let k = bufGetU64(p, i * 2);
+            let v = bufGetU64(p, i * 2 + 1);
+            var j = i;
+            while (j > s) {
+                let c = sort_less(k, bufGetU64(p, j * 2 - 2), how);
+                if (c > 1) {
+                    return false;
+                }
+                if (c == 0) {
+                    break;
+                }
+                bufSetU64(p, j * 2, bufGetU64(p, j * 2 - 2));
+                bufSetU64(p, j * 2 + 1, bufGetU64(p, j * 2 - 1));
+                j = j - 1;
+            }
+            bufSetU64(p, j * 2, k);
+            bufSetU64(p, j * 2 + 1, v);
+        }
+    }
+    while (run < n) {
+        for (var s: uint64 = 0; s + run < n; s = s + run * 2) {
+            let mid = s + run;
+            let e = if (mid + run < n) {
+                mid + run
+            } else {
+                n
+            };
+            let c0 = sort_less(bufGetU64(p, mid * 2), bufGetU64(p, mid * 2 - 2), how);
+            if (c0 > 1) {
+                return false;
+            }
+            if (c0 == 0) {
+                continue;
+            }
+            copyw(q, p + s * 16, run * 2);
+            var i: uint64 = 0;
+            var j = mid;
+            var o = s;
+            while (i < run and j < e) {
+                let c = sort_less(bufGetU64(p, j * 2), bufGetU64(q, i * 2), how);
+                if (c > 1) {
+                    return false;
+                }
+                if (c == 1) {
+                    bufSetU64(p, o * 2, bufGetU64(p, j * 2));
+                    bufSetU64(p, o * 2 + 1, bufGetU64(p, j * 2 + 1));
+                    j = j + 1;
+                } else {
+                    bufSetU64(p, o * 2, bufGetU64(q, i * 2));
+                    bufSetU64(p, o * 2 + 1, bufGetU64(q, i * 2 + 1));
+                    i = i + 1;
+                }
+                o = o + 1;
+            }
+            copyw(p + o * 16, q + i * 16, (run - i) * 2);
+        }
+        run = run * 2;
+    }
+    return true;
+}
+
+@overflowWrapping
+pub func reverse_pairs(p: uint64, n: uint64): void {
+    var i: uint64 = 0;
+    var j = n;
+    while (i + 1 < j) {
+        j = j - 1;
+        let k = bufGetU64(p, i * 2);
+        let v = bufGetU64(p, i * 2 + 1);
+        bufSetU64(p, i * 2, bufGetU64(p, j * 2));
+        bufSetU64(p, i * 2 + 1, bufGetU64(p, j * 2 + 1));
+        bufSetU64(p, j * 2, k);
+        bufSetU64(p, j * 2 + 1, v);
+        i = i + 1;
+    }
+}
+
+# Sort a list nobody else can see meanwhile. False for an exception.
+@overflowWrapping
+pub func sort_list(l: uint64, key: uint64, rev: bool): bool {
+    let n = seq_n(l);
+    let size = n * 16 + 16;
+    let p = malloc(size);
+    let q = malloc(size);
+    var ok = true;
+    var ints = true;
+    var nums = true;
+    var strs = true;
+    g_nogc = g_nogc + 1;
+    for (var i: uint64 = 0; i < n; i = i + 1) {
+        let v = seq_at(l, i);
+        let k = if (key == NONE) {
+            v
+        } else {
+            cv1(key, v)
+        };
+        if (k == 0) {
+            ok = false;
+            break;
+        }
+        if (not is_i(k)) {
+            ints = false;
+            if (not is_f(k) or k == VNAN) {
+                nums = false;
+            }
+        }
+        if (not is_str(k)) {
+            strs = false;
+        }
+        bufSetU64(p, i * 2, k);
+        bufSetU64(p, i * 2 + 1, v);
+    }
+    if (ok) {
+        if (rev) {
+            reverse_pairs(p, n);
+        }
+        ok = sort_pairs(p, q, n, if (ints) {
+            (0 as uint64)
+        } else if (nums) {
+            (1 as uint64)
+        } else if (strs) {
+            (2 as uint64)
+        } else {
+            (3 as uint64)
+        });
+        if (ok) {
+            if (rev) {
+                reverse_pairs(p, n);
+            }
+            for (var i: uint64 = 0; i < n; i = i + 1) {
+                bufSetU64(seq_p(l), i, bufGetU64(p, i * 2 + 1));
+            }
+        }
+    }
+    g_nogc = g_nogc - 1;
+    mfree(p, size);
+    mfree(q, size);
+    return ok;
+}
+
+# ---------------------------------------------------------------- exception groups
+# Split an exception or group by type into (matching, rest), None for an empty half.
+@overflowWrapping
+pub func eg_split(e: uint64, t: uint64): uint64 {
+    var hit: uint64 = 0;
+    if (is_class(t) or is_seq(t)) {
+        let r = isinstance(e, t);
+        if (r > 1) {
+            return 0;
+        }
+        hit = r;
+    } else {
+        let x = cv1(t, e);
+        if (x == 0) {
+            return 0;
+        }
+        let r = truth(x);
+        if (r > 1) {
+            return 0;
+        }
+        hit = r;
+    }
+    if (hit == 1) {
+        return tuple2(e, NONE);
+    }
+    if (not is_a(e, T_BASEEXCGROUP)) {
+        return tuple2(NONE, e);
+    }
+    let m = vlist(0);
+    let r = vlist(0);
+    let xs = d_name(i_d(e), S_exceptions);
+    for (var i: uint64 = 0; i < seq_n(xs); i = i + 1) {
+        let q = eg_split(seq_at(xs, i), t);
+        if (q == 0) {
+            return 0;
+        }
+        if (seq_at(q, 0) != NONE) {
+            push(m, seq_at(q, 0));
+        }
+        if (seq_at(q, 1) != NONE) {
+            push(r, seq_at(q, 1));
+        }
+    }
+    let x = eg_part(e, m);
+    if (x == 0) {
+        return 0;
+    }
+    let y = eg_part(e, r);
+    if (y == 0) {
+        return 0;
+    }
+    return tuple2(x, y);
+}
+
+@overflowWrapping
+pub func eg_part(e: uint64, l: uint64): uint64 {
+    if (seq_n(l) == 0) {
+        return NONE;
+    }
+    let g = call_method(e, S_derive, l);
+    if (g == 0) {
+        return 0;
+    }
+    if (is_exc(g) and is_exc(e)) {
+        eg_keep(e, g, S___traceback__);
+        eg_keep(e, g, S__0tb);
+        eg_keep(e, g, S___cause__);
+        eg_keep(e, g, S___context__);
+        eg_keep(e, g, S___notes__);
+    }
+    return g;
+}
+
+@overflowWrapping
+pub func eg_keep(e: uint64, g: uint64, name: uint64): void {
+    let v = d_name(i_d(e), name);
+    if (v != 0 and d_name(i_d(g), name) == 0) {
+        d_put(i_d(g), name, v);
+    }
+}
+
+@overflowWrapping
+pub func dir_add(o: uint64, d: uint64): void {
+    for (var i: uint64 = 0; i < d_n(d); i = i + 1) {
+        let k = d_key(d, i);
+        if (k != 0 and is_str(k) and not hidden(k)) {
+            d_put(o, k, NONE);
+        }
+    }
+}
+
+@overflowWrapping
+pub func dir(v: uint64): uint64 {
+    let s = vset(0);
+    let k = kind(v);
+    if (k == K_MODULE) {
+        dir_add(s + 8, mod_dict(v) + 8);
+    } else {
+        if (k == K_INST) {
+            dir_add(s + 8, i_d(v));
+        }
+        let m = c_mro(if (k == K_CLASS) {
+            v
+        } else {
+            type_of(v)
+        });
+        for (var i: uint64 = 0; i < seq_n(m); i = i + 1) {
+            dir_add(s + 8, seq_at(m, i) + 8);
+        }
+    }
+    let l = d_keys(s + 8);
+    return if (sort_list(l, NONE, false)) {
+        l
+    } else {
+        (0 as uint64)
+    };
+}
