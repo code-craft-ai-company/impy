@@ -310,7 +310,7 @@ index e371869..362042e 100644
  		
      dx = abs(thing->x - bombspot->x);
 diff --git a/doomgeneric/p_mobj.c b/doomgeneric/p_mobj.c
-index a3b9c43..ce2df00 100644
+index a3b9c43..2b400c4 100644
 --- a/doomgeneric/p_mobj.c
 +++ b/doomgeneric/p_mobj.c
 @@ -32,6 +32,7 @@
@@ -363,7 +363,18 @@ index a3b9c43..ce2df00 100644
  	I_Error ("P_SpawnMapThing: Unknown type %i at (%i, %i)",
  		 mthing->type,
  		 mthing->x, mthing->y);
-@@ -956,6 +961,7 @@ P_SpawnMissile
+@@ -912,8 +917,10 @@ void P_CheckMissileSpawn (mobj_t* th)
+     
+     // move a little forward so an angle can
+     // be computed if it immediately explodes
++    P_UnsetThingPosition (th);	// a script may fire things that are in the block lists
+     th->x += (th->momx>>1);
+     th->y += (th->momy>>1);
++    P_SetThingPosition (th);
+     th->z += (th->momz>>1);
+ 
+     if (!P_TryMove (th, th->x, th->y))
+@@ -956,6 +963,7 @@ P_SpawnMissile
      angle_t	an;
      int		dist;
  
@@ -385,6 +396,19 @@ index 90ed764..a9c3a30 100644
      mobjinfo_t*		info;	// &mobjinfo[mobj->type]
      
      int			tics;	// state tic counter
+diff --git a/doomgeneric/p_pspr.c b/doomgeneric/p_pspr.c
+index e4774c7..cb7e541 100644
+--- a/doomgeneric/p_pspr.c
++++ b/doomgeneric/p_pspr.c
+@@ -544,6 +544,8 @@ static void DecreaseAmmo(player_t *player, int ammonum, int amount)
+     if (ammonum < NUMAMMO)
+     {
+         player->ammo[ammonum] -= amount;
++        if (player->ammo[ammonum] < 0)	// a script took some while the BFG charged
++            player->ammo[ammonum] = 0;
+     }
+     else
+     {
 diff --git a/doomgeneric/p_saveg.c b/doomgeneric/p_saveg.c
 index 5cb8196..ae5314c 100644
 --- a/doomgeneric/p_saveg.c

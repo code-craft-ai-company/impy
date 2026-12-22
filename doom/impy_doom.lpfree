@@ -1,0 +1,1705 @@
+@mode(freestanding)
+
+# Impy scripting bridge for doomgeneric.
+# Copyright (C) 2026. Licensed under the GNU GPL version 2 or later, like Doom itself.
+#
+# The script runs in its own process, inside Loup's Wasm sandbox. Engine and script talk over two
+# FIFOs in strict lockstep: whoever is not speaking is waiting. A message from the engine is text packed
+# seven bytes to a decimal word (Loup hands integers to a guest much faster than bytes); a message
+# from the script is plain text, one command per line, whose last line is either ". value" (end of turn)
+# or "? query" (the engine answers and the turn goes on). Carrying out a command may raise a new event
+# that needs an answer at once, so conversations nest, on both sides, like function calls.
+#
+# impy_engine.c holds what touches Doom's own structures (the `eng_*` functions). An address of the engine's is a uint64 here.
+# Every function is @overflowWrapping: a trap would end the game.
+
+@symbol("malloc") extern native "c" func c_malloc(n: uint64): uint64;
+@symbol("realloc") extern native "c" func c_realloc(p: uint64, n: uint64): uint64;
+@symbol("free") extern native "c" func c_free(p: uint64): void;
+@symbol("open") extern native "c" func c_open(path: uint64, flags: int32): int32;
+@symbol("read") extern native "c" func c_read(fd: int32, p: uint64, n: uint64): int64;
+@symbol("write") extern native "c" func c_write(fd: int32, p: uint64, n: uint64): int64;
+@symbol("close") extern native "c" func c_close(fd: int32): int32;
+@symbol("fcntl") extern native "c" func c_fcntl(fd: int32, what: int32, arg: int64): int32;
+@symbol("poll") extern native "c" func c_poll(p: uint64, n: uint64, ms: int32): int32;
+@symbol("usleep") extern native "c" func c_usleep(us: uint32): int32;
+@symbol("clock_gettime") extern native "c" func c_clock_gettime(which: int32, p: uint64): int32;
+@symbol("unlink") extern native "c" func c_unlink(path: uint64): int32;
+@symbol("rmdir") extern native "c" func c_rmdir(path: uint64): int32;
+@symbol("mkdtemp") extern native "c" func c_mkdtemp(path: uint64): uint64;
+@symbol("mkfifo") extern native "c" func c_mkfifo(path: uint64, mode: uint32): int32;
+@symbol("fork") extern native "c" func c_fork(): int32;
+@symbol("setpgid") extern native "c" func c_setpgid(pid: int32, group: int32): int32;
+@symbol("prctl") extern native "c" func c_prctl(what: int32, arg: uint64): int32;
+@symbol("execvp") extern native "c" func c_execvp(path: uint64, args: uint64): int32;
+@symbol("waitpid") extern native "c" func c_waitpid(pid: int32, status: uint64, options: int32): int32;
+@symbol("kill") extern native "c" func c_kill(pid: int32, sig: int32): int32;
+@symbol("signal") extern native "c" func c_signal(sig: int32, handler: uint64): uint64;
+@symbol("_exit") extern native "c" func c_exit(status: int32): void;
+@symbol("getenv") extern native "c" func c_getenv(name: uint64): uint64;
+@symbol("setenv") extern native "c" func c_setenv(name: uint64, value: uint64, replace: int32): int32;
+@symbol("strerror") extern native "c" func c_strerror(e: int32): uint64;
+@symbol("__errno_location") extern native "c" func c_errno_location(): uint64;
+
+extern native "c" func eng_info(): uint64;
+extern native "c" func eng_base(): uint64;
+extern native "c" func eng_gamemode(): int;
+extern native "c" func eng_script(): uint64;
+extern native "c" func eng_fatal(text: uint64): void;
+extern native "c" func eng_print(text: uint64): void;
+extern native "c" func eng_flush(): void;
+extern native "c" func eng_at_exit(): void;
+extern native "c" func eng_message(text: uint64): void;
+extern native "c" func eng_find_sound(name: uint64): int;
+extern native "c" func eng_find_sprite(name: uint64): int;
+extern native "c" func eng_has_frame(sprite: int, frame: int): int;
+extern native "c" func eng_state_drawn(s: int): int;
+extern native "c" func eng_id(m: uint64): int;
+extern native "c" func eng_set_id(m: uint64, id: int): void;
+extern native "c" func eng_removed(m: uint64): int;
+extern native "c" func eng_target(m: uint64): uint64;
+extern native "c" func eng_thing(m: uint64, out_at: uint64): void;
+extern native "c" func eng_next(m: uint64): uint64;
+extern native "c" func eng_set(m: uint64, what: int, v: int): void;
+extern native "c" func eng_no_pickup(m: uint64): void;
+extern native "c" func eng_sprite(m: uint64, sprite: int, frame: int, tics: int): void;
+extern native "c" func eng_state(m: uint64, s: int): void;
+extern native "c" func eng_move(m: uint64, x: int, y: int, z: int): void;
+extern native "c" func eng_remove(m: uint64): void;
+extern native "c" func eng_damage(m: uint64, inflictor: uint64, source: uint64, n: int): void;
+extern native "c" func eng_blast(m: uint64, source: uint64, n: int): void;
+extern native "c" func eng_noise(m: uint64): void;
+extern native "c" func eng_sound(m: uint64, s: int): void;
+extern native "c" func eng_spawn(kind: int, x: int, y: int, z: int, angle: int): uint64;
+extern native "c" func eng_missile(m: uint64, t: uint64, kind: int): uint64;
+extern native "c" func eng_aim(m: uint64, angle: int, range: int): uint64;
+extern native "c" func eng_shoot(m: uint64, angle: int, range: int, damage: int): uint64;
+extern native "c" func eng_sight(m: uint64, t: uint64): int;
+extern native "c" func eng_step(m: uint64, x: int, y: int): int;
+extern native "c" func eng_fits(m: uint64, x: int, y: int): int;
+extern native "c" func eng_distance(a: uint64, b: uint64): int;
+extern native "c" func eng_console_player(): int;
+extern native "c" func eng_player(n: int, out_at: uint64): int;
+extern native "c" func eng_player_set(n: int, what: int, v: int): void;
+extern native "c" func eng_give(n: int, kind: int): int;
+extern native "c" func eng_random(): int;
+extern native "c" func eng_hold(): uint64;
+extern native "c" func eng_release(kept: uint64): void;
+extern native "c" func eng_sectors(): int;
+extern native "c" func eng_sector_at(x: int, y: int): int;
+extern native "c" func eng_level(out_at: uint64): void;
+extern native "c" func eng_sector(s: int, out_at: uint64): void;
+extern native "c" func eng_sector_set(s: int, what: int, v: int): void;
+extern native "c" func eng_plane(s: int, ceiling: int, to: int, speed: int): void;
+extern native "c" func eng_door(tag: int, kind: int): void;
+extern native "c" func eng_exit(secret: int): void;
+extern native "c" func eng_line(line: uint64, out_at: uint64): void;
+extern native "c" func eng_key(ev: uint64): int;
+
+# Repeated from the engine's headers; impy_engine.c checks them when it is compiled.
+const TYPES: int = 137;
+const MAX_TYPES: int = 649;
+const PLAYERS: int = 4;
+const INFO_WORDS: int = 23;
+const INFO_FLAGS: int = 21;
+const FLAG_SPECIAL: int = 1;
+const FLAG_COUNTKILL: int = 0x400000;
+const WANT_TICK: int = 1;
+const WANT_DAMAGE: int = 2;
+const WANT_TOUCH: int = 4;
+const WANT_EVENTS: int = 8;
+const SLOTS: int = 16384;
+# Linux's numbers, the same on every machine it runs on
+const O_READ_NOW: int32 = 0x80800;
+const O_WRITE_NOW: int32 = 0x80801;
+const EINTR: int = 4;
+const EAGAIN: int = 11;
+const SIGKILL: int32 = 9;
+const SIGPIPE: int32 = 13;
+
+# Numbers that can be negative are not kept in a module-level `buffer[int32, n]`: Loup 1.36.1 reads its elements without their
+# sign (docs/loup-issues-runtime.md, LR7).
+var replaces: buffer[int, 649];
+var missile: buffer[int, 649];
+var wants: buffer[int32, 649];
+var sub_damage: int = 0;
+var sub_line: buffer[int32, 4];
+var sub_key: buffer[uint8, 256];
+
+# ---------------------------------------------------------------- text buffers
+
+# Text buffers live on the C heap as three words: address, length, capacity.
+@overflowWrapping
+func text_new(): uint64 {
+    let b = c_malloc(24);
+    bufSetU64(b, 0, 0);
+    bufSetU64(b, 1, 0);
+    bufSetU64(b, 2, 0);
+    return b;
+}
+
+@overflowWrapping
+func text_at(b: uint64): uint64 {
+    return bufGetU64(b, 0);
+}
+
+@overflowWrapping
+func text_len(b: uint64): int {
+    return bufGetU64(b, 1) as int;
+}
+
+@overflowWrapping
+func text_clear(b: uint64): void {
+    bufSetU64(b, 1, 0);
+}
+
+@overflowWrapping
+func text_free(b: uint64): void {
+    c_free(text_at(b));
+    c_free(b);
+}
+
+# Room for `n` more bytes and the closing zero.
+@overflowWrapping
+func reserve(b: uint64, n: int): void {
+    let need = text_len(b) + n + 1;
+    if (need > (bufGetU64(b, 2) as int)) {
+        let p = c_realloc(text_at(b), (need * 2) as uint64);
+        if (p == 0) {
+            eng_fatal(lit("impy: out of memory"));
+        }
+        bufSetU64(b, 0, p);
+        bufSetU64(b, 2, (need * 2) as uint64);
+    }
+}
+
+@overflowWrapping
+func put_c(b: uint64, c: int): void {
+    reserve(b, 1);
+    let n = text_len(b);
+    bufSetU8(text_at(b), n, c as uint64);
+    bufSetU8(text_at(b), n + 1, 0);
+    bufSetU64(b, 1, (n + 1) as uint64);
+}
+
+@overflowWrapping
+func put_bytes(b: uint64, p: uint64, count: int): void {
+    reserve(b, count);
+    let at = text_at(b);
+    let n = text_len(b);
+    var i = 0;
+    while (i < count) {
+        bufSetU8(at, n + i, bufGetU8(p, i));
+        i = i + 1;
+    }
+    bufSetU8(at, n + count, 0);
+    bufSetU64(b, 1, (n + count) as uint64);
+}
+
+@overflowWrapping
+func cstr_len(p: uint64): int {
+    var n = 0;
+    while (bufGetU8(p, n) != 0) {
+        n = n + 1;
+    }
+    return n;
+}
+
+@overflowWrapping
+func put_cstr(b: uint64, p: uint64): void {
+    put_bytes(b, p, cstr_len(p));
+}
+
+@overflowWrapping
+func put_s(b: uint64, s: string): void {
+    let n = s.len();
+    var i = 0;
+    while (i < n) {
+        put_c(b, s.byteAt(i) as int);
+        i = i + 1;
+    }
+}
+
+var digits: buffer[uint8, 24];
+
+# A number from 0 to 2^63 - 1.
+@overflowWrapping
+func put_digits(b: uint64, v: uint64): void {
+    var k = 24;
+    var x = v;
+    while (k == 24 or x != 0) {
+        k = k - 1;
+        digits[k] = (48 + x % 10) as uint8;
+        x = x / 10;
+    }
+    put_bytes(b, addressOf(digits) + (k as uint64), 24 - k);
+}
+
+@overflowWrapping
+func put_i(b: uint64, v: int): void {
+    if (v < 0) {
+        put_c(b, 45);
+        put_digits(b, (0 - v) as uint64);
+    } else {
+        put_digits(b, v as uint64);
+    }
+}
+
+# " " and the number
+@overflowWrapping
+func put_n(b: uint64, v: int): void {
+    put_c(b, 32);
+    put_i(b, v);
+}
+
+var lit_text: buffer[uint8, 256];
+
+# A short literal as a C string, good until the next call.
+@overflowWrapping
+func lit(s: string): uint64 {
+    let n = s.len();
+    var i = 0;
+    while (i < n and i < 255) {
+        lit_text[i] = s.byteAt(i) as uint8;
+        i = i + 1;
+    }
+    lit_text[i] = 0;
+    return addressOf(lit_text);
+}
+
+# One line on the terminal: "impy: " a [text] b
+@overflowWrapping
+func complain(a: string, text: uint64, b: string): void {
+    let t = text_new();
+    put_s(t, "impy: ");
+    put_s(t, a);
+    if (text != 0) {
+        put_cstr(t, text);
+    }
+    put_s(t, b);
+    put_c(t, 10);
+    c_write(2, text_at(t), text_len(t) as uint64);
+    text_free(t);
+}
+
+@overflowWrapping
+func fatal(a: string, text: uint64, b: string): void {
+    let t = text_new();
+    put_s(t, "impy: ");
+    put_s(t, a);
+    if (text != 0) {
+        put_cstr(t, text);
+    }
+    put_s(t, b);
+    eng_fatal(text_at(t));
+}
+
+# The 32-bit number in the low half, with its sign.
+@overflowWrapping
+func i32(v: uint64): int {
+    return ((v & 0xFFFFFFFF) ^ 0x80000000) as int - 0x80000000;
+}
+
+@overflowWrapping
+func geti(p: uint64, i: int): int {
+    return i32(bufGetU32(p, i));
+}
+
+# ---------------------------------------------------------------- reading a line
+
+var arg: buffer[int, 8];
+var word: buffer[uint8, 64];
+
+@overflowWrapping
+func is_space(c: uint64): bool {
+    return c == 32 or (c >= 9 and c <= 13);
+}
+
+@overflowWrapping
+func skip_space(p: uint64): uint64 {
+    var q = p;
+    while (is_space(bufGetU8(q, 0))) {
+        q = q + 1;
+    }
+    return q;
+}
+
+# Copies the next word (at most `limit` - 1 bytes) into `word`; returns the address after it, 0 when there is none.
+@overflowWrapping
+func read_word(p: uint64, limit: int): uint64 {
+    var q = skip_space(p);
+    var n = 0;
+    while (n < limit - 1 and bufGetU8(q, 0) != 0 and not is_space(bufGetU8(q, 0))) {
+        word[n] = bufGetU8(q, 0) as uint8;
+        n = n + 1;
+        q = q + 1;
+    }
+    word[n] = 0;
+    if (n == 0) {
+        return 0;
+    }
+    return q;
+}
+
+# Reads up to `most` numbers into `arg`, zero for those that are missing; returns how many there were.
+var after_numbers: uint64 = 0;
+
+@overflowWrapping
+func read_numbers(p: uint64, most: int): int {
+    var i = 0;
+    while (i < 8) {
+        arg[i] = 0;
+        i = i + 1;
+    }
+    var q = p;
+    var n = 0;
+    after_numbers = p;
+    while (n < most) {
+        q = skip_space(q);
+        var negative = false;
+        if (bufGetU8(q, 0) == 45 or bufGetU8(q, 0) == 43) {
+            negative = bufGetU8(q, 0) == 45;
+            q = q + 1;
+        }
+        if (bufGetU8(q, 0) < 48 or bufGetU8(q, 0) > 57) {
+            return n;
+        }
+        var v: uint64 = 0;
+        while (bufGetU8(q, 0) >= 48 and bufGetU8(q, 0) <= 57) {
+            v = v * 10 + bufGetU8(q, 0) - 48;
+            q = q + 1;
+        }
+        if (negative) {
+            v = 0 - v;
+        }
+        arg[n] = i32(v);
+        n = n + 1;
+        after_numbers = q;
+    }
+    return n;
+}
+
+@overflowWrapping
+func number(p: uint64): int {
+    read_numbers(p, 1);
+    return arg[0];
+}
+
+@overflowWrapping
+func word_is(s: string): bool {
+    let n = s.len();
+    var i = 0;
+    while (i < n) {
+        if ((word[i] as int) != (s.byteAt(i) as int)) {
+            return false;
+        }
+        i = i + 1;
+    }
+    return word[n] == 0;
+}
+
+# Ends the line at `p` with a zero; returns the start of the next one.
+@overflowWrapping
+func cut_line(p: uint64): uint64 {
+    var q = p;
+    while (bufGetU8(q, 0) != 10) {
+        if (bufGetU8(q, 0) == 0) {
+            return q;
+        }
+        q = q + 1;
+    }
+    bufSetU8(q, 0, 0);
+    return q + 1;
+}
+
+# ---------------------------------------------------------------- the script process
+
+var child: int = 0;
+var alive: bool = false;
+var depth: int = 0;
+# the engine is between tics, not walking its lists
+var own_turn: bool = false;
+var events: uint64 = 0;
+var deferred: uint64 = 0;
+var dir: uint64 = 0;
+var to_script: uint64 = 0;
+var to_engine: uint64 = 0;
+var status_word: buffer[int32, 2];
+var time_words: buffer[int, 2];
+var poll_words: buffer[int32, 2];
+var chunk: buffer[uint8, 4096];
+
+@overflowWrapping
+func errno(): int {
+    return geti(c_errno_location(), 0);
+}
+
+@overflowWrapping
+func pid(v: int): int32 {
+    return v as int32;
+}
+
+@cexport
+@overflowWrapping
+pub func Impy_Stop(): void {
+    alive = false;
+    if (child > 0) {
+        c_kill(pid(0 - child), SIGKILL);
+        c_waitpid(pid(child), 0, 0);
+        child = 0;
+    }
+    if (dir != 0) {
+        c_unlink(text_at(to_script));
+        c_unlink(text_at(to_engine));
+        c_rmdir(text_at(dir));
+        dir = 0;
+    }
+}
+
+var stopped_text: buffer[uint8, 64];
+
+@overflowWrapping
+func stop(why: string): void {
+    complain(why, 0, "; the game goes on without the script");
+    let s = "script stopped, see the terminal";
+    var i = 0;
+    while (i < s.len()) {
+        stopped_text[i] = s.byteAt(i) as uint8;
+        i = i + 1;
+    }
+    stopped_text[i] = 0;
+    eng_message(addressOf(stopped_text));
+    Impy_Stop();
+}
+
+@overflowWrapping
+func gone(): bool {
+    if (child > 0 and (c_waitpid(pid(child), addressOf(status_word), 1) as int) == child) {
+        c_kill(pid(0 - child), SIGKILL);
+        child = 0;
+        return true;
+    }
+    return child <= 0;
+}
+
+# Milliseconds on a clock that only goes forward.
+@overflowWrapping
+func now(): int {
+    c_clock_gettime(1, addressOf(time_words));
+    return time_words[0] * 1000 + time_words[1] / 1000000;
+}
+
+# The message as decimal words of seven bytes, after its length.
+@overflowWrapping
+func pack(m: uint64, n: int): uint64 {
+    let w = text_new();
+    put_i(w, n);
+    var i = 0;
+    while (i < n) {
+        var v: uint64 = 0;
+        var k = 0;
+        while (k < 7 and i + k < n) {
+            v = v | (bufGetU8(m, i + k) << ((8 * k) as uint64));
+            k = k + 1;
+        }
+        put_c(w, 32);
+        put_digits(w, v);
+        i = i + 7;
+    }
+    return w;
+}
+
+# Opens the script's FIFO once the script reads it; -1 when it died or `end` passed.
+@overflowWrapping
+func open_script(end: int): int32 {
+    var spin = 0;
+    while (true) {
+        let fd = c_open(text_at(to_script), O_WRITE_NOW);
+        if (fd >= 0) {
+            c_fcntl(fd, 4, 0);
+            return fd;
+        }
+        if (spin > 200) {
+            if (gone() or now() > end) {
+                return -1;
+            }
+            c_usleep(100);
+        }
+        spin = spin + 1;
+    }
+    return -1;
+}
+
+@overflowWrapping
+func send(fd: int32, w: uint64): bool {
+    var i = 0;
+    while (i < text_len(w)) {
+        let k = c_write(fd, text_at(w) + (i as uint64), (text_len(w) - i) as uint64) as int;
+        if (k < 0) {
+            if (errno() != EINTR) {
+                return false;
+            }
+        } else {
+            i = i + k;
+        }
+    }
+    return true;
+}
+
+@overflowWrapping
+func receive(fd: int32, w: uint64, end: int): bool {
+    while (true) {
+        poll_words[0] = fd;
+        poll_words[1] = 1;
+        if (c_poll(addressOf(poll_words), 1, 100) > 0) {
+            let k = c_read(fd, addressOf(chunk), 4096) as int;
+            if (k > 0) {
+                put_bytes(w, addressOf(chunk), k);
+            } else {
+                if (k == 0 and text_len(w) > 0) {
+                    return true;
+                }
+                if (k < 0 and errno() != EAGAIN and errno() != EINTR) {
+                    return false;
+                }
+                if (k == 0 and (gone() or now() > end)) {
+                    return false;
+                }
+            }
+        } else {
+            if (gone() or now() > end) {
+                return false;
+            }
+        }
+    }
+    return false;
+}
+
+# Say `m`, then wait for the answer. 0 when the script died or hung.
+@overflowWrapping
+func say(m: uint64, patience: int): uint64 {
+    let w = pack(text_at(m), text_len(m));
+    let from_script = c_open(text_at(to_engine), O_READ_NOW);
+    let end = now() + patience;
+    let to = open_script(end);
+    var good = to >= 0;
+    if (good) {
+        good = send(to, w);
+        c_close(to);
+    }
+    text_free(w);
+    let answer = text_new();
+    if (good) {
+        good = receive(from_script, answer, end);
+    }
+    if (from_script >= 0) {
+        c_close(from_script);
+    }
+    if (good) {
+        return answer;
+    }
+    text_free(answer);
+    if (child > 0) {
+        stop("the script does not answer");
+    } else {
+        stop("the script ended");
+    }
+    return 0;
+}
+
+# ---------------------------------------------------------------- things have ids
+
+var slot_thing: buffer[uint64, 16384];
+var slot_gen: buffer[int32, 16384];
+var free_slot: buffer[int32, 16384];
+var free_count: int = 0;
+
+@overflowWrapping
+func next_gen(s: int): void {
+    slot_gen[s] = (((slot_gen[s] as int) + 1) & 0xFFFF) as int32;
+}
+
+@overflowWrapping
+func reset_ids(): void {
+    free_count = 0;
+    var i = SLOTS - 1;
+    while (i > 0) {
+        if (slot_thing[i] != 0) {
+            next_gen(i);
+        }
+        slot_thing[i] = 0;
+        free_slot[free_count] = i as int32;
+        free_count = free_count + 1;
+        i = i - 1;
+    }
+}
+
+@overflowWrapping
+func id_of(m: uint64): int {
+    if (m == 0) {
+        return 0;
+    }
+    if (eng_removed(m) != 0) {
+        return 0;
+    }
+    if (eng_id(m) == 0 and free_count > 0) {
+        free_count = free_count - 1;
+        let s = free_slot[free_count] as int;
+        slot_thing[s] = m;
+        eng_set_id(m, s | ((slot_gen[s] as int) << 14));
+    }
+    return eng_id(m);
+}
+
+@overflowWrapping
+func thing(id: int): uint64 {
+    if (id <= 0) {
+        return 0;
+    }
+    let m = slot_thing[id & (SLOTS - 1)];
+    if (m == 0) {
+        return 0;
+    }
+    if (eng_id(m) != id) {
+        return 0;
+    }
+    return m;
+}
+
+# What eng_thing fills in: type x y z angle momx momy momz health flags tics radius height is_player base quiet
+var seen: buffer[int32, 16];
+
+@overflowWrapping
+func seen_at(i: int): int {
+    return geti(addressOf(seen), i);
+}
+
+@overflowWrapping
+func look(m: uint64): void {
+    eng_thing(m, addressOf(seen));
+}
+
+@overflowWrapping
+func snapshot(b: uint64, m: uint64): void {
+    put_s(b, "A ");
+    put_i(b, id_of(m));
+    let target = id_of(eng_target(m));
+    look(m);
+    var i = 0;
+    while (i < 13) {
+        if (i == 10) {
+            put_n(b, target);
+        }
+        put_n(b, seen_at(i));
+        i = i + 1;
+    }
+    put_c(b, 10);
+}
+
+# What the other eng_* functions fill in.
+var numbers: buffer[int32, 32];
+
+@overflowWrapping
+func number_at(i: int): int {
+    return geti(addressOf(numbers), i);
+}
+
+@overflowWrapping
+func player_snapshot(b: uint64, n: int): void {
+    let m = eng_player(n, addressOf(numbers));
+    if (m == -1) {
+        return;
+    }
+    put_s(b, "P ");
+    put_i(b, n);
+    put_n(b, id_of(m as uint64));
+    var i = 0;
+    while (i < 25) {
+        put_n(b, number_at(i));
+        i = i + 1;
+    }
+    put_c(b, 10);
+    if (m != 0) {
+        snapshot(b, m as uint64);
+    }
+}
+
+# ---------------------------------------------------------------- commands and queries
+
+@overflowWrapping
+func info(kind: int): uint64 {
+    return eng_info() + ((kind * INFO_WORDS * 4) as uint64);
+}
+
+@overflowWrapping
+func good_type(t: int): bool {
+    if (t < 0 or t >= MAX_TYPES) {
+        return false;
+    }
+    return t < TYPES or wants[t] != 0;
+}
+
+# Doom I has no art for Doom II's things, and the renderer aborts on a missing sprite.
+@overflowWrapping
+func drawn(kind: int, field: int): bool {
+    let s = geti(info(kind), field);
+    return s == 0 or eng_state_drawn(s) != 0;
+}
+
+@overflowWrapping
+func has_art(t: int): bool {
+    return drawn(t, 1) and drawn(t, 3) and drawn(t, 10) and drawn(t, 11) and drawn(t, 7) and drawn(t, 12);
+}
+
+# The word of mobjinfo_t that holds the state a script calls 0 to 7: spawn see melee missile pain death xdeath raise.
+@overflowWrapping
+func state_field(k: int): int {
+    return match k {
+        0 => 1,
+        1 => 3,
+        2 => 10,
+        3 => 11,
+        4 => 7,
+        5 => 12,
+        6 => 13,
+        _ => 22,
+    };
+}
+
+var messages: buffer[uint8, 640];
+var message_turn: int = 0;
+
+@overflowWrapping
+func show_message(text: uint64): void {
+    message_turn = (message_turn + 1) & 3;
+    let to = addressOf(messages) + ((message_turn * 160) as uint64);
+    var i = 0;
+    while (i < 159 and bufGetU8(text, i) != 0) {
+        bufSetU8(to, i, bufGetU8(text, i));
+        i = i + 1;
+    }
+    bufSetU8(to, i, 0);
+    eng_message(to);
+}
+
+@overflowWrapping
+func sprite_command(rest: uint64): void {
+    let id = number(rest);
+    let next = read_word(after_numbers, 64);
+    if (next == 0) {
+        return;
+    }
+    if (read_numbers(next, 2) != 2) {
+        return;
+    }
+    let frame = arg[0];
+    let tics = arg[1];
+    let m = thing(id);
+    if (m == 0) {
+        return;
+    }
+    let s = eng_find_sprite(addressOf(word));
+    if (s < 0) {
+        complain("no sprite '", addressOf(word), "'");
+        return;
+    }
+    if (eng_has_frame(s, frame) != 0) {
+        eng_sprite(m, s, frame, tics);
+    }
+}
+
+# Whether Doom is walking none of its lists. Otherwise what would pull something from under it waits in `deferred`.
+@overflowWrapping
+func between_tics(): bool {
+    return own_turn and depth <= 1;
+}
+
+@overflowWrapping
+func command(l: uint64): void {
+    let after = read_word(l, 16);
+    if (after == 0) {
+        return;
+    }
+    var rest = after;
+    if (bufGetU8(rest, 0) == 32) {
+        rest = rest + 1;
+    }
+    if (not between_tics() and (word_is("rm") or word_is("pos"))) {
+        let going = word_is("rm");
+        let m = thing(number(rest));
+        if (m != 0 and going) {
+            # as good as gone: no second pickup
+            eng_no_pickup(m);
+        }
+        put_cstr(deferred, l);
+        put_c(deferred, 10);
+        return;
+    }
+    if (word_is("msg")) {
+        show_message(rest);
+        return;
+    }
+    if (word_is("snd")) {
+        if (read_numbers(rest, 1) == 1) {
+            let id = arg[0];
+            if (read_word(after_numbers, 64) != 0) {
+                let s = eng_find_sound(addressOf(word));
+                if (s != 0) {
+                    eng_sound(thing(id), s);
+                } else {
+                    complain("no sound '", addressOf(word), "'");
+                }
+            }
+        }
+        return;
+    }
+    if (word_is("spr")) {
+        sprite_command(rest);
+        return;
+    }
+    if (read_numbers(rest, 5) < 1) {
+        return;
+    }
+    let a = arg[0];
+    let b = arg[1];
+    let c = arg[2];
+    let d = arg[3];
+    let m = thing(a);
+    if (m != 0 and thing_command(m, b, c, d)) {
+        return;
+    }
+    if (word_is("pset")) {
+        if (a >= 0 and a < PLAYERS) {
+            eng_player_set(a, b, c);
+        }
+    } else if (word_is("sec")) {
+        if (a >= 0 and a < eng_sectors()) {
+            eng_sector_set(a, b, c);
+        }
+    } else if (word_is("plane")) {
+        if (a >= 0 and a < eng_sectors()) {
+            eng_plane(a, b, c, d);
+        }
+    } else if (word_is("door")) {
+        eng_door(a, b);
+    } else if (word_is("exit")) {
+        eng_exit(a);
+    }
+}
+
+# The commands about one thing; false when the word is none of them.
+@overflowWrapping
+func thing_command(m: uint64, b: int, c: int, d: int): bool {
+    if (word_is("set")) {
+        if (b == 6) {
+            let target = thing(c);
+            if (target == 0 and not between_tics()) {
+                # it may be on its way to that target right now
+                put_s(deferred, "set ");
+                put_i(deferred, id_of(m));
+                put_s(deferred, " 6 0");
+                put_c(deferred, 10);
+            } else {
+                eng_set(m, 6, target as int);
+            }
+        } else {
+            eng_set(m, b, c);
+        }
+        return true;
+    }
+    if (word_is("pos")) {
+        eng_move(m, b, c, d);
+        return true;
+    }
+    if (word_is("rm")) {
+        look(m);
+        if (seen_at(13) == 0) {
+            eng_remove(m);
+        }
+        return true;
+    }
+    if (word_is("dmg")) {
+        eng_damage(m, thing(b), thing(c), d);
+        return true;
+    }
+    if (word_is("state")) {
+        look(m);
+        if (b >= 0 and b < 8 and not (seen_at(13) != 0 and b >= 5)) {
+            let s = geti(info(seen_at(0)), state_field(b));
+            if (s > 0) {
+                eng_state(m, s);
+            }
+        }
+        return true;
+    }
+    if (word_is("blast")) {
+        var source = thing(b);
+        if (source == 0) {
+            source = m;
+        }
+        eng_blast(m, source, c);
+        return true;
+    }
+    if (word_is("noise")) {
+        eng_noise(m);
+        return true;
+    }
+    return false;
+}
+
+@overflowWrapping
+func answer_things(r: uint64, a: int, b: int, c: int): void {
+    var m = eng_next(0);
+    while (m != 0) {
+        look(m);
+        if ((a < 0 or seen_at(0) == a or seen_at(14) == a) and (b == 0 or (seen_at(9) & b) != 0) and (c == 0 or seen_at(8) > 0)) {
+            snapshot(r, m);
+        }
+        m = eng_next(m);
+    }
+}
+
+@overflowWrapping
+func answer_near(r: uint64, m: uint64, range: int, flags: int): void {
+    var o = eng_next(0);
+    while (o != 0) {
+        if (o != m) {
+            look(o);
+            if ((flags == 0 or (seen_at(9) & flags) != 0) and eng_distance(o, m) <= range) {
+                snapshot(r, o);
+            }
+        }
+        o = eng_next(o);
+    }
+}
+
+@overflowWrapping
+func put_numbers(r: uint64, count: int): void {
+    var i = 0;
+    while (i < count) {
+        if (i > 0) {
+            put_c(r, 32);
+        }
+        put_i(r, number_at(i));
+        i = i + 1;
+    }
+}
+
+# Queries that make or hit something.
+@overflowWrapping
+func act_query(r: uint64, a: int, b: int, c: int, d: int, e: int): bool {
+    let m = thing(a);
+    if (word_is("spawn")) {
+        if (good_type(a)) {
+            if (not has_art(a)) {
+                put_c(r, 45);
+            } else {
+                let made = eng_spawn(a, b, c, d, e);
+                if (made != 0) {
+                    snapshot(r, made);
+                }
+            }
+        }
+        return true;
+    }
+    if (word_is("missile")) {
+        let t = thing(b);
+        if (m != 0 and t != 0 and good_type(c)) {
+            if (not has_art(c)) {
+                put_c(r, 45);
+            } else {
+                let made = eng_missile(m, t, c);
+                if (made != 0) {
+                    snapshot(r, made);
+                }
+            }
+        }
+        return true;
+    }
+    if (word_is("aim")) {
+        if (m != 0) {
+            let t = eng_aim(m, b, c);
+            if (t != 0) {
+                snapshot(r, t);
+            }
+        }
+        return true;
+    }
+    if (word_is("shoot")) {
+        if (m != 0) {
+            let t = eng_shoot(m, b, c, d);
+            if (id_of(t) != 0) {
+                snapshot(r, t);
+            }
+        }
+        return true;
+    }
+    if (word_is("give")) {
+        let p = a & (PLAYERS - 1);
+        var took = 0;
+        if (good_type(b)) {
+            if (has_art(b) and (geti(info(b), INFO_FLAGS) & FLAG_SPECIAL) != 0) {
+                took = eng_give(p, b);
+            }
+        }
+        put_i(r, took);
+        return true;
+    }
+    return false;
+}
+
+@overflowWrapping
+func truth(v: int): int {
+    return if (v != 0) { 1 } else { 0 };
+}
+
+@overflowWrapping
+func query(l: uint64, r: uint64): void {
+    put_s(r, "R ");
+    let after = read_word(l, 16);
+    if (after == 0) {
+        return;
+    }
+    read_numbers(after, 5);
+    let a = arg[0];
+    let b = arg[1];
+    let c = arg[2];
+    let d = arg[3];
+    let e = arg[4];
+    if (act_query(r, a, b, c, d, e)) {
+        return;
+    }
+    let m = thing(a);
+    if (word_is("get")) {
+        if (m != 0) {
+            snapshot(r, m);
+        }
+    } else if (word_is("player")) {
+        if (a >= 0 and a < PLAYERS) {
+            player_snapshot(r, a);
+        }
+    } else if (word_is("sight")) {
+        let t = thing(b);
+        var yes = 0;
+        if (m != 0 and t != 0) {
+            yes = truth(eng_sight(m, t));
+        }
+        put_i(r, yes);
+    } else if (word_is("step")) {
+        var yes = 0;
+        if (m != 0) {
+            yes = truth(eng_step(m, b, c));
+        }
+        put_i(r, yes);
+    } else if (word_is("fits")) {
+        var yes = 0;
+        if (m != 0) {
+            yes = truth(eng_fits(m, b, c));
+        }
+        put_i(r, yes);
+    } else if (word_is("find")) {
+        answer_things(r, a, b, c);
+    } else if (word_is("near")) {
+        if (m != 0) {
+            answer_near(r, m, b, c);
+        }
+    } else if (word_is("tag")) {
+        var i = 0;
+        let n = eng_sectors();
+        while (i < n) {
+            eng_sector(i, addressOf(numbers));
+            if (number_at(4) == a) {
+                put_i(r, i);
+                put_c(r, 32);
+            }
+            i = i + 1;
+        }
+    } else if (word_is("secat")) {
+        put_i(r, eng_sector_at(a, b));
+    } else if (word_is("sec")) {
+        if (a >= 0 and a < eng_sectors()) {
+            eng_sector(a, addressOf(numbers));
+            put_numbers(r, 6);
+        }
+    } else if (word_is("level")) {
+        eng_level(addressOf(numbers));
+        put_numbers(r, 9);
+    } else if (word_is("random")) {
+        put_i(r, eng_random());
+    }
+}
+
+# Hold one conversation; returns the value of the closing ". value" line. Frees `m`.
+@overflowWrapping
+func converse(m: uint64, fallback: int, patience: int, handshake: bool): int {
+    if (not alive) {
+        text_free(m);
+        return fallback;
+    }
+    var value = fallback;
+    var talking = true;
+    var kept: uint64 = 0;
+    if (depth > 0 or not own_turn) {
+        # Doom is in the middle of a move or a shot
+        kept = eng_hold();
+    }
+    depth = depth + 1;
+    while (alive and talking) {
+        let answer = say(m, patience);
+        if (answer == 0) {
+            break;
+        }
+        text_clear(m);
+        var l = text_at(answer);
+        while (alive and bufGetU8(l, 0) != 0) {
+            let next = cut_line(l);
+            let first = bufGetU8(l, 0);
+            if (first == 46) {
+                if (bufGetU8(l, 1) == 32) {
+                    value = number(l + 2);
+                }
+                talking = false;
+            } else if (first == 63) {
+                if (bufGetU8(l, 1) != 0) {
+                    query(l + 2, m);
+                }
+            } else if (handshake) {
+                define(l);
+            } else {
+                command(l);
+            }
+            l = next;
+        }
+        text_free(answer);
+    }
+    depth = depth - 1;
+    text_free(m);
+    if (kept != 0) {
+        eng_release(kept);
+    }
+    return if (alive) { value } else { fallback };
+}
+
+# ---------------------------------------------------------------- registration
+
+@overflowWrapping
+func define_type(l: uint64): void {
+    let given = read_numbers(l + 3, 5);
+    let a = arg[0];
+    let b = arg[1];
+    let c = arg[2];
+    let d = arg[3];
+    let e = arg[4];
+    if (given != 5 or a < TYPES or a >= MAX_TYPES or not good_type(b)) {
+        fatal("bad type definition: ", l, "");
+        return;
+    }
+    var i = 0;
+    while (i < INFO_WORDS) {
+        bufSetU32(info(a), i, bufGetU32(info(b), i));
+        i = i + 1;
+    }
+    bufSetU32(eng_base(), a, bufGetU32(eng_base(), b));
+    bufSetU32(info(a), 0, if (d > 0) { d as uint64 } else { 0xFFFFFFFF });
+    wants[a] = (e | WANT_EVENTS) as int32;
+    missile[a] = missile[b];
+    if (c >= 0 and c < MAX_TYPES) {
+        if (has_art(a)) {
+            replaces[c] = a;
+        } else {
+            let t = text_new();
+            put_i(t, c);
+            complain("this game has no pictures for the thing that should replace type ", text_at(t), "; left alone");
+            text_free(t);
+        }
+    }
+}
+
+# The word of mobjinfo_t behind a property's name; 100 more for a sound; -1 for none.
+@overflowWrapping
+func property_field(): int {
+    if (word_is("health")) {
+        return 2;
+    }
+    if (word_is("speed")) {
+        return 15;
+    }
+    if (word_is("radius")) {
+        return 16;
+    }
+    if (word_is("height")) {
+        return 17;
+    }
+    if (word_is("mass")) {
+        return 18;
+    }
+    if (word_is("damage")) {
+        return 19;
+    }
+    if (word_is("pain_chance")) {
+        return 8;
+    }
+    if (word_is("reaction_time")) {
+        return 5;
+    }
+    if (word_is("flags")) {
+        return 21;
+    }
+    if (word_is("see_sound")) {
+        return 104;
+    }
+    if (word_is("attack_sound")) {
+        return 106;
+    }
+    if (word_is("pain_sound")) {
+        return 109;
+    }
+    if (word_is("death_sound")) {
+        return 114;
+    }
+    if (word_is("active_sound")) {
+        return 120;
+    }
+    return -1;
+}
+
+@overflowWrapping
+func define_property(l: uint64): void {
+    let kind = number(l + 4);
+    let after = read_word(after_numbers, 32);
+    if (after == 0 or not good_type(kind)) {
+        return;
+    }
+    if (bufGetU8(skip_space(after), 0) == 0) {
+        return;
+    }
+    let v = number(after);
+    let i = info(kind);
+    if (word_is("missile")) {
+        if (good_type(v)) {
+            if (has_art(v)) {
+                missile[kind] = v;
+            }
+        }
+        return;
+    }
+    let flags = bufGetU32(i, INFO_FLAGS);
+    if (word_is("set_flags")) {
+        bufSetU32(i, INFO_FLAGS, flags | ((v as uint64) & 0xFFFFFFFF));
+        return;
+    }
+    if (word_is("clear_flags")) {
+        bufSetU32(i, INFO_FLAGS, flags & ((v as uint64) ^ 0xFFFFFFFF) & 0xFFFFFFFF);
+        return;
+    }
+    let field = property_field();
+    if (field < 0) {
+        complain("unknown property '", addressOf(word), "'");
+        return;
+    }
+    if (field < 100) {
+        bufSetU32(i, field, (v as uint64) & 0xFFFFFFFF);
+        return;
+    }
+    read_word(after, 64);
+    let s = eng_find_sound(addressOf(word));
+    if (s == 0) {
+        complain("no sound '", addressOf(word), "'");
+        return;
+    }
+    bufSetU32(i, field - 100, s as uint64);
+}
+
+@overflowWrapping
+func define(l: uint64): void {
+    let after = read_word(l, 32);
+    if (after == 0) {
+        return;
+    }
+    if (word_is("def")) {
+        define_type(l);
+    } else if (word_is("prop")) {
+        define_property(l);
+    } else if (word_is("sub")) {
+        let rest = read_word(after, 32);
+        if (rest == 0) {
+            return;
+        }
+        if (word_is("damage")) {
+            sub_damage = 1;
+        } else if (word_is("use")) {
+            sub_line[0] = 1;
+        } else if (word_is("cross")) {
+            sub_line[1] = 1;
+        } else if (word_is("shoot")) {
+            sub_line[2] = 1;
+        } else if (word_is("key")) {
+            sub_key[number(rest) & 255] = 1;
+        }
+    } else {
+        command(l);
+    }
+}
+
+@overflowWrapping
+func reason(): uint64 {
+    return c_strerror(errno() as int32);
+}
+
+# In the new process: become the script.
+@overflowWrapping
+func run_script(exe: uint64, script: uint64): void {
+    c_setpgid(0, 0);
+    c_signal(SIGPIPE, 0);
+    # die with the game, however it ends (PR_SET_PDEATHSIG)
+    c_prctl(1, 9);
+    c_setenv(lit("IMPY_DOOM"), text_at(dir), 1);
+    let args = c_malloc(32);
+    let run = text_new();
+    put_s(run, "run");
+    bufSetU64(args, 0, exe);
+    bufSetU64(args, 1, text_at(run));
+    bufSetU64(args, 2, script);
+    bufSetU64(args, 3, 0);
+    c_execvp(exe, args);
+    let why = text_new();
+    put_cstr(why, exe);
+    put_s(why, ": ");
+    put_cstr(why, reason());
+    complain("cannot run ", text_at(why), "");
+    c_exit(127);
+}
+
+@overflowWrapping
+func make_fifos(): void {
+    let tmp = c_getenv(lit("TMPDIR"));
+    let d = text_new();
+    var usable = false;
+    if (tmp != 0) {
+        usable = cstr_len(tmp) < 40;
+    }
+    if (usable) {
+        put_cstr(d, tmp);
+    } else {
+        put_s(d, "/tmp");
+    }
+    put_s(d, "/impy-doom-XXXXXX");
+    if (c_mkdtemp(text_at(d)) == 0) {
+        fatal("cannot make a directory for the script: ", reason(), "");
+    }
+    to_script = text_new();
+    put_cstr(to_script, text_at(d));
+    put_s(to_script, "/s");
+    to_engine = text_new();
+    put_cstr(to_engine, text_at(d));
+    put_s(to_engine, "/e");
+    dir = d;
+    if (c_mkfifo(text_at(to_script), 384) != 0 or c_mkfifo(text_at(to_engine), 384) != 0) {
+        fatal("mkfifo: ", reason(), "");
+    }
+}
+
+# start the script named by -impy and register its types
+@cexport
+@overflowWrapping
+pub func Impy_Init(): void {
+    var i = 0;
+    while (i < MAX_TYPES) {
+        replaces[i] = -1;
+        missile[i] = -1;
+        if (i < TYPES) {
+            bufSetU32(eng_base(), i, i as uint64);
+        } else {
+            bufSetU32(info(i), 0, 0xFFFFFFFF);
+        }
+        i = i + 1;
+    }
+    events = text_new();
+    deferred = text_new();
+    reset_ids();
+    let script = eng_script();
+    if (script == 0) {
+        return;
+    }
+    let name = text_new();
+    let given = c_getenv(lit("IMPY"));
+    if (given != 0) {
+        put_cstr(name, given);
+    } else {
+        put_s(name, "impy");
+    }
+    make_fifos();
+    c_signal(SIGPIPE, 1);
+    eng_flush();
+    child = c_fork() as int;
+    if (child == 0) {
+        run_script(text_at(name), script);
+    }
+    if (child < 0) {
+        fatal("fork: ", reason(), "");
+    }
+    c_setpgid(pid(child), pid(child));
+    eng_at_exit();
+    alive = true;
+    let m = text_new();
+    put_s(m, "H");
+    put_n(m, TYPES);
+    put_n(m, MAX_TYPES);
+    put_n(m, eng_gamemode());
+    converse(m, 0, 60000, true);
+    if (not alive) {
+        fatal("", script, " did not start (does it end with run()?)");
+    }
+    let t = text_new();
+    put_s(t, "impy: running ");
+    put_cstr(t, script);
+    eng_print(text_at(t));
+    text_free(t);
+}
+
+# ---------------------------------------------------------------- hooks
+
+const PATIENCE: int = 5000;
+
+# the type that really spawns
+@cexport
+@overflowWrapping
+pub func Impy_Replace(kind: int32): int32 {
+    if (kind >= 0 and (kind as int) < TYPES) {
+        if (replaces[kind as int] >= 0) {
+            return replaces[kind as int] as int32;
+        }
+    }
+    return kind;
+}
+
+@cexport
+@overflowWrapping
+pub func Impy_Missile(source: uint64, kind: int32): int32 {
+    if (source != 0) {
+        look(source);
+        if (missile[seen_at(0)] >= 0) {
+            return missile[seen_at(0)] as int32;
+        }
+    }
+    return kind;
+}
+
+@cexport
+@overflowWrapping
+pub func Impy_Spawned(m: uint64): void {
+    if (not alive) {
+        return;
+    }
+    look(m);
+    let kind = seen_at(0);
+    if (wants[kind] != 0) {
+        put_s(events, "S");
+        put_n(events, id_of(m));
+        put_n(events, kind);
+        put_c(events, 10);
+    }
+}
+
+@cexport
+@overflowWrapping
+pub func Impy_Removed(m: uint64): void {
+    let id = eng_id(m);
+    if (id == 0) {
+        return;
+    }
+    let s = id & (SLOTS - 1);
+    if (slot_thing[s] != m) {
+        return;
+    }
+    if (alive) {
+        put_s(events, "R");
+        put_n(events, id);
+        put_c(events, 10);
+    }
+    slot_thing[s] = 0;
+    next_gen(s);
+    free_slot[free_count] = s as int32;
+    free_count = free_count + 1;
+    eng_set_id(m, 0);
+}
+
+@cexport
+@overflowWrapping
+pub func Impy_Killed(source: uint64, target: uint64): void {
+    if (not alive) {
+        return;
+    }
+    look(target);
+    if (wants[seen_at(0)] != 0 or seen_at(13) != 0 or (seen_at(9) & FLAG_COUNTKILL) != 0) {
+        put_s(events, "K");
+        put_n(events, id_of(target));
+        put_n(events, id_of(source));
+        put_c(events, 10);
+    }
+}
+
+# new damage, < 0: ignore the hit
+@cexport
+@overflowWrapping
+pub func Impy_Damage(target: uint64, inflictor: uint64, source: uint64, damage: int32): int32 {
+    if (not alive or depth > 8) {
+        return damage;
+    }
+    look(target);
+    if (sub_damage == 0 and ((wants[seen_at(0)] as int) & WANT_DAMAGE) == 0) {
+        return damage;
+    }
+    let m = text_new();
+    put_s(m, "D");
+    put_n(m, id_of(target));
+    put_n(m, id_of(inflictor));
+    put_n(m, id_of(source));
+    put_n(m, damage as int);
+    put_c(m, 10);
+    snapshot(m, target);
+    let v = converse(m, damage as int, PATIENCE, false);
+    if (eng_removed(target) != 0) {
+        return -1;
+    }
+    look(target);
+    if (seen_at(8) <= 0) {
+        return -1;
+    }
+    return v as int32;
+}
+
+# nonzero: the script handled the pickup
+@cexport
+@overflowWrapping
+pub func Impy_Touch(special: uint64, toucher: uint64): int32 {
+    if (not alive) {
+        return 0;
+    }
+    look(special);
+    if (seen_at(15) != 0 or ((wants[seen_at(0)] as int) & WANT_TOUCH) == 0) {
+        return 0;
+    }
+    let m = text_new();
+    put_s(m, "O");
+    put_n(m, id_of(special));
+    put_n(m, id_of(toucher));
+    put_c(m, 10);
+    snapshot(m, special);
+    return converse(m, 0, PATIENCE, false) as int32;
+}
+
+# how: 0 use, 1 cross, 2 shoot; nonzero: handled
+@cexport
+@overflowWrapping
+pub func Impy_Line(how: int32, line: uint64, m: uint64, side: int32): int32 {
+    if (not alive or m == 0) {
+        return 0;
+    }
+    if (sub_line[how as int] == 0) {
+        return 0;
+    }
+    eng_line(line, addressOf(numbers));
+    let t = text_new();
+    put_s(t, "N");
+    put_n(t, how as int);
+    put_n(t, number_at(0));
+    put_n(t, number_at(1));
+    put_n(t, number_at(2));
+    put_n(t, id_of(m));
+    put_n(t, side as int);
+    put_c(t, 10);
+    snapshot(t, m);
+    return converse(t, 0, PATIENCE, false) as int32;
+}
+
+@cexport
+@overflowWrapping
+pub func Impy_Key(ev: uint64): int32 {
+    if (not alive) {
+        return 0;
+    }
+    let key = eng_key(ev);
+    if (key < 0) {
+        return 0;
+    }
+    if (sub_key[key] == 0) {
+        return 0;
+    }
+    put_s(events, "Y");
+    put_n(events, key);
+    put_c(events, 10);
+    return 1;
+}
+
+# loaded: from a saved game
+@cexport
+@overflowWrapping
+pub func Impy_LevelStart(episode: int32, map: int32, skill: int32, loaded: int32): void {
+    reset_ids();
+    text_clear(events);
+    text_clear(deferred);
+    if (alive) {
+        put_s(events, "L");
+        put_n(events, episode as int);
+        put_n(events, map as int);
+        put_n(events, skill as int);
+        put_n(events, loaded as int);
+        put_c(events, 10);
+    }
+}
+
+@cexport
+@overflowWrapping
+pub func Impy_LevelEnd(secret: int32): void {
+    if (not alive) {
+        return;
+    }
+    let m = text_new();
+    put_s(m, "E");
+    put_n(m, secret as int);
+    put_c(m, 10);
+    converse(m, 0, PATIENCE, false);
+}
+
+# one conversation per game tic
+@cexport
+@overflowWrapping
+pub func Impy_Tic(): void {
+    if (not alive) {
+        return;
+    }
+    own_turn = true;
+    if (text_len(deferred) > 0) {
+        let d = deferred;
+        deferred = text_new();
+        # as deep as in a conversation, so that one these commands lead to counts as nested
+        depth = 1;
+        var l = text_at(d);
+        while (bufGetU8(l, 0) != 0) {
+            let next = cut_line(l);
+            command(l);
+            l = next;
+        }
+        depth = 0;
+        text_free(d);
+    }
+    eng_level(addressOf(numbers));
+    let m = text_new();
+    put_s(m, "T");
+    put_n(m, number_at(4));
+    put_c(m, 10);
+    player_snapshot(m, eng_console_player());
+    var o = eng_next(0);
+    while (o != 0) {
+        look(o);
+        if (((wants[seen_at(0)] as int) & WANT_TICK) != 0 and seen_at(13) == 0) {
+            snapshot(m, o);
+        }
+        o = eng_next(o);
+    }
+    put_bytes(m, text_at(events), text_len(events));
+    text_clear(events);
+    converse(m, 0, PATIENCE, false);
+    own_turn = false;
+}

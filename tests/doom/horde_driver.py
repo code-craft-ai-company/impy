@@ -1,3 +1,4 @@
+random.seed(4) # places and waves are random; a barred view now and then would hide the volley
 @on.level_start
 def drive():
     global score

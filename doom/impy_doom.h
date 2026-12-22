@@ -6,8 +6,7 @@
 #include "p_mobj.h"
 #include "r_defs.h"
 
-
-
+// Written in Loup, in impy_doom.lpfree.
 void Impy_Init(void);                       // start the script named by -impy and register its types
 void Impy_LevelStart(int episode, int map, int skill, int loaded); // loaded: from a saved game
 void Impy_LevelEnd(int secret);
