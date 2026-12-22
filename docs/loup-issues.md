@@ -1,6 +1,7 @@
 # Problems found in the Loup toolchain
 
-Found with 1.36.1 on Linux x86-64. `L` numbers are ours.
+Found with 1.36.1 on Linux x86-64. `L` numbers are ours. Those found while porting the compiler (`LC1` to `LC3`) are in
+[loup-issues-compiler.md](loup-issues-compiler.md); **LC3 corrupts memory silently**.
 
 ## L1: a freestanding `wasm32` module gets an ELF-only trap table
 
