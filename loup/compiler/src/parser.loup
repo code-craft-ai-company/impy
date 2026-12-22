@@ -121,6 +121,60 @@ pub class Parser {
     this.barry = false;
     this.in_template = false;
   }
+  ## Upper bound of the nesting of any expression. For each open bracket: the operators since the last comma, the deepest
+  ## bracket closed since then, and the maximum of their sum.
+  pub func nesting(): int {
+    let n: list[int] = [0];
+    let sub: list[int] = [0];
+    let best: list[int] = [0];
+    var top = 0;
+    for (i in 0..this.k.len()) {
+      let k = this.k[i];
+      let d = n.len() - 1;
+      if (k == IDENTIFIER or k == NUMBER) {
+        continue;
+      }
+      if (k == LPAR or k == LSQB or k == LBRACE or k == FSTART) {
+        n.push(1);
+        sub.push(0);
+        best.push(0);
+        continue;
+      }
+      let stop = k == RPAR or k == RSQB or k == RBRACE or k == FEND;
+      if (stop or k == COMMA or k == NEWLINE) {
+        var m = n[d] + sub[d];
+        if (best[d] > m) {
+          m = best[d];
+        }
+        if (m > top) {
+          top = m;
+        }
+        if (stop and d > 0) {
+          n.pop();
+          sub.pop();
+          best.pop();
+          if (m > sub[d - 1]) {
+            sub[d - 1] = m;
+          }
+          n[d - 1] = n[d - 1] + 1;
+        } else {
+          best[d] = if (k == NEWLINE) {
+            0
+          } else {
+            m
+          };
+          n[d] = 0;
+          sub[d] = 0;
+        }
+      } else if (k >= BIN and k < CMP + 6 or k == T_STARSTAR or k == TILDE or k == K_NOT or k == K_IF or k == K_AWAIT or k == DOT) {
+        n[d] = n[d] + 1;
+      } else if (k == K_LAMBDA) {
+        n[d] = n[d] + 2;
+        best[d] = best[d] + 2;
+      } # commas between its parameters end nothing
+    }
+    return top;
+  }
   func cur(): int {
     return this.k[this.i];
   }
@@ -154,6 +208,10 @@ pub class Parser {
     return false;
   }
   func bad(msg: string): void {
+    if (this.cur() == EOF and this.lx.unclosed >= 0) {
+      let u = this.lx.unclosed;
+      fail(u, 1, i"'{$this.src.slice(u, u + 1).decode()$}' was never closed");
+    }
     let k = this.cur();
     let a = this.here();
     let m = if (msg != "") {

@@ -565,14 +565,28 @@ class Builder {
     }
     return s;
   }
+  ## Small, because it recurses with the nesting of the program.
   safe modifier func visit(n: int): void {
+    if (if (kind(n) < S_EXPR) {
+      this.expression(n)
+    } else {
+      this.other(n)
+    }) {
+      return;
+    }
+    for (c in kids(n)) {
+      this.visit(c);
+    }
+  }
+  ## Names, and what else is special about some expressions. Returns true if the children are done.
+  safe modifier func expression(n: int): bool {
     let k = kind(n);
     let er = this.t.errors;
     if (k == NAME) {
       let c = f1(n);
       if (c == 1) {
         this.bind(f0(n));
-        return;
+        return true;
       }
       this.use_(f0(n));
       if (c == 2) {
@@ -581,54 +595,59 @@ class Builder {
       } else if (f0(n) == Y_SUPER) {
         this.sc.uses[Y_CLASS] = true;
       }
-      return;
+      return true;
     }
-    if (k < S_EXPR) {
-      if (k == WALRUS) {
-        let m = this.m(f0(f0(n)));
-        let h = this.target_host();
-        if (h != this.cur) {
-          let hs = this.t.s[h];
-          if (hs.kind == CLASS) {
-            er.node(n, "assignment expression within a comprehension cannot be used in a class body");
-          }
-          hs.bind(m);
-          hs.walrus[m] = true;
-          this.sc.uses[m] = true;
-          if (hs.globals.containsKey(m)) {
-            this.sc.globals[m] = n;
-          }
-        } else {
-          this.sc.bind(m);
-          this.sc.walrus[m] = true;
-        }
-        this.visit(f1(n));
-        return;
-      }
-      if (k == LAMBDA) {
-        this.defaults(f0(n));
-        let old = this.enter(n * 8, FUNC, this.sc.private, T.sym("<lambda>"));
-        this.params(f0(n));
-        this.visit(f1(n));
-        this.leave(old);
-        return;
-      }
-      if (k >= LISTCOMP and k <= GENEXP) {
-        this.comp(n);
-        return;
-      }
-      if (k == TSTRING) {
-        this.t.needs["string.templatelib"] = true;
-      }
-      if (k == YIELD or k == YIELDFROM) {
-        var h = this.cur;
-        while (this.t.s[h].kind == TPARAMS) {
-          h = this.t.s[h].parent;
-        }
+    if (k == WALRUS) {
+      let m = this.m(f0(f0(n)));
+      let h = this.target_host();
+      if (h != this.cur) {
         let hs = this.t.s[h];
-        hs.is_gen = true;
+        if (hs.kind == CLASS) {
+          er.node(n, "assignment expression within a comprehension cannot be used in a class body");
+        }
+        hs.bind(m);
+        hs.walrus[m] = true;
+        this.sc.uses[m] = true;
+        if (hs.globals.containsKey(m)) {
+          this.sc.globals[m] = n;
+        }
+      } else {
+        this.sc.bind(m);
+        this.sc.walrus[m] = true;
       }
-    } else if (k == S_DEF) {
+      this.visit(f1(n));
+      return true;
+    }
+    if (k == LAMBDA) {
+      this.defaults(f0(n));
+      let old = this.enter(n * 8, FUNC, this.sc.private, T.sym("<lambda>"));
+      this.params(f0(n));
+      this.visit(f1(n));
+      this.leave(old);
+      return true;
+    }
+    if (k >= LISTCOMP and k <= GENEXP) {
+      this.comp(n);
+      return true;
+    }
+    if (k == TSTRING) {
+      this.t.needs["string.templatelib"] = true;
+    }
+    if (k == YIELD or k == YIELDFROM) {
+      var h = this.cur;
+      while (this.t.s[h].kind == TPARAMS) {
+        h = this.t.s[h].parent;
+      }
+      let hs = this.t.s[h];
+      hs.is_gen = true;
+    }
+    return false;
+  }
+  ## The same for statements, handlers and patterns.
+  safe modifier func other(n: int): bool {
+    let k = kind(n);
+    let er = this.t.errors;
+    if (k == S_DEF) {
       this.stmts(f3(n));
       this.defaults(f1(n));
       this.bind(f0(n));
@@ -652,7 +671,7 @@ class Builder {
       if (o >= 0) {
         this.leave(o);
       }
-      return;
+      return true;
     } else if (k == S_CLASS) {
       this.stmts(f3(n));
       this.bind(f0(n));
@@ -674,7 +693,7 @@ class Builder {
       if (o >= 0) {
         this.leave(o);
       }
-      return;
+      return true;
     } else if (k == S_TYPE) {
       this.t.needs["_typing"] = true;
       this.visit(f0(n));
@@ -683,7 +702,7 @@ class Builder {
       if (o >= 0) {
         this.leave(o);
       }
-      return;
+      return true;
     } else if (k == S_GLOBAL) {
       for (i in 0..ll(f0(n))) {
         let a = li(f0(n), i);
@@ -698,7 +717,7 @@ class Builder {
         }
         this.sc.globals[m] = a;
       }
-      return;
+      return true;
     } else if (k == S_NONLOCAL) {
       for (i in 0..ll(f0(n))) {
         let a = li(f0(n), i);
@@ -719,7 +738,7 @@ class Builder {
         }
         this.sc.nonlocals[m] = a;
       }
-      return;
+      return true;
     } else if (k == S_IMPORT) {
       for (i in 0..ll(f0(n))) {
         let a = li(f0(n), i);
@@ -734,7 +753,7 @@ class Builder {
           this.t.lazy[y] = true;
         }
       }
-      return;
+      return true;
     } else if (k == S_FROM) {
       var l = [f2(n), f3(n)];
       for (i in 0..ll(f0(n))) {
@@ -755,7 +774,7 @@ class Builder {
         }
       }
       this.t.imports.push(l);
-      return;
+      return true;
     } else if (k == S_ANN) {
       if (f3(n) == 1) {
         let m = this.m(f0(f0(n)));
@@ -770,7 +789,7 @@ class Builder {
       if (f2(n) > 0) {
         this.visit(f2(n));
       }
-      return;
+      return true;
     } else if (k == S_AUG) {
       if (kind(f0(n)) == NAME) {
         this.use_(f0(f0(n)));
@@ -796,8 +815,6 @@ class Builder {
         }
       }
     }
-    for (c in kids(n)) {
-      this.visit(c);
-    }
+    return false;
   }
 }

@@ -28,21 +28,45 @@ func launcher(): string {
   exit(127);
   return "";
 }
+## Start again with a large stack, once, for very deep expressions. Nothing may be read from standard input or printed before.
+pub func more_stack(): void {
+  if (env("IMPY_STACK").is_some()) {
+    return;
+  }
+  var c = "ulimit -S -s 4000000 2>/dev/null || ulimit -S -s unlimited 2>/dev/null || ulimit -S -s $(ulimit -H -s); IMPY_STACK=1 exec " + quote(executablePath());
+  for (a in runtime.args()) {
+    c = c + " " + quote(a);
+  }
+  try {
+    execReplace(c);
+  } catch (IoError as e) {
+    return;
+  }
+}
 func quote(s: string): string {
   return "'" + s.replace("'", "'\\''") + "'";
 }
 ## The module arrives on standard input, so the program's own input moves to descriptor 3.
 pub func run(wasm: bytes): void {
-  let l = quote(launcher());
+  let l0 = launcher();
+  if (not exists(l0)) {
+    printErr("impy: cannot start loup-launcher: No such file or directory (os error 2)");
+    exit(127);
+  }
+  let l = quote(l0);
   dup2(0 as int32, 3 as int32);
   let fd = memfd_create("impy", 0 as int32) as int;
   var file = "";
-  var before = "";
+  var before = if (env("IMPY_STACK").is_some()) {
+    "unset IMPY_STACK; ulimit -S -s 8192;"
+  } else {
+    ""
+  };
   if (fd >= 0) {
     file = i"/proc/self/fd/{$fd$}";
   } else {
     file = (env("TMPDIR") ?? "/tmp") + i"/impy-{$getpid() as int$}.wasm";
-    before = i"rm -f {$quote(file)$};";
+    before = before + i"rm -f {$quote(file)$};";
   }
   try {
     writeBytes(file, wasm);

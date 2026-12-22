@@ -24,6 +24,12 @@ interface exactly, so each can be tested with the other half still in Rust.
 | C2 scopes, code generation | `scope.rs`, `ir.rs`, `gen.rs`, `wasm-encoder` | for every test case the emitted Wasm is byte-identical to the Rust compiler's |
 | C3 linker, command line | `link.rs`, `main.rs`, `wasmparser` | same, for whole linked modules; `run`, `build` and `check` behave the same |
 
+Status: C1, C2 and C3 are done on x86-64 Linux; `loup/compiler/build.sh RUNTIME.wasm` builds the program. Known differences from the Rust compiler,
+each of them the behaviour of CPython 3.15: `t"{ (x) }"` keeps the spaces and brackets in `Interpolation.expression`; comments are left out
+of `{x = }` texts; `case +0`, and `_=` as a keyword in a class pattern, are accepted; a byte order mark with a `coding:` other than `utf-8`
+is refused. The wording of some syntax errors differs too. `impy` turns into `loup-launcher` instead of waiting for it, so it needs no code
+against orphaned processes. Before J3, `cli/src/builtins.txt` has to move (`build.sh` and `tests/builtins.py` read it).
+
 **Runtime**: `loup/runtime`, `@mode(freestanding)`, `loup-llvm … wasm32 library` → `clang` → `wasm-ld`.
 
 | Step | Replaces | Done when |

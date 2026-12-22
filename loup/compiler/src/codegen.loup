@@ -355,12 +355,12 @@ pub class Gen {
     this.at_pos(start(n));
   }
   safe modifier func at_pos(o: int): void {
-    let l = this.m.lines;
+    let m = this.m;
     var lo = 0;
-    var hi = l.len();
+    var hi = m.lines.len();
     while (lo < hi) {
       let x = (lo + hi) / 2;
-      if (l[x] <= o) {
+      if (m.lines[x] <= o) {
         lo = x + 1;
       } else {
         hi = x;

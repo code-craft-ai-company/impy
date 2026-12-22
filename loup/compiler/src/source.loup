@@ -3,7 +3,9 @@
 from tree import (SynErr, T);
 from parser import (Parser);
 from check import (Checker, Errors);
+from run import (more_stack);
 from scope import (Scopes, analyze);
+const DEEP: int = 500; # nesting that is safe with a stack of 8 MB
 ## Thrown when compilation stops; the message is ready to print.
 pub class Failure : Exception {
   new(msg: string) {
@@ -146,6 +148,9 @@ pub func load(name: string, file: string, text: bytes, pkg: bool): Source {
   try {
     safe {
       let p = Parser(src);
+      if (p.nesting() > DEEP) {
+        more_stack();
+      }
       let body = p.module();
       let c = Checker(src);
       c.module(body);
@@ -164,6 +169,9 @@ pub func parse(file: string, text: bytes): int {
   try {
     safe {
       let p = Parser(src);
+      if (p.nesting() > DEEP) {
+        more_stack();
+      }
       return p.module();
     }
   } catch (SynErr as e) {

@@ -59,6 +59,8 @@ pub class Lexer {
   pub let s: list[int];
   pub let e: list[int];
   pub let v: list[int];
+  let opens: list[int]; # positions of the open brackets
+  pub var unclosed: int; # the innermost bracket still open at the end of the file, or -1
   let parens: list[int]; # open brackets, as the character that closes them
   var fdepth: int;
   new(src: bytes) {
@@ -70,6 +72,8 @@ pub class Lexer {
     this.e = [];
     this.v = [];
     this.parens = [];
+    this.opens = [];
+    this.unclosed = 0 - 1;
     this.fdepth = 0;
     this.size = if (src.len() > 0 and (src[src.len() - 1] as int) != 10) {
       src.len() + 1
@@ -182,7 +186,7 @@ pub class Lexer {
         }
         if (c < 0) {
           if (this.parens.len() > 0) {
-            fail(this.len, 0, "unexpected EOF while parsing");
+            this.unclosed = this.opens[this.opens.len() - 1];
           }
           break;
         }
@@ -233,11 +237,13 @@ pub class Lexer {
       fail(at, 1, "too many nested parentheses");
     }
     this.parens.push(close);
+    this.opens.push(at);
   }
   func close(at: int, c: int): void {
     if (this.parens.len() == 0) {
       fail(at, 1, i"unmatched '{$char.of(c).unwrap().to_string()$}'");
     }
+    this.opens.pop();
     if (this.parens.pop() != c) {
       fail(at, 1, i"closing parenthesis '{$char.of(c).unwrap().to_string()$}' does not match opening parenthesis");
     }
