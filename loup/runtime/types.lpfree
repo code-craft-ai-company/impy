@@ -247,7 +247,8 @@ pub func vmodule(name: uint64, file: uint64, slots: uint64, base: uint64, state:
 
 @overflowWrapping
 pub func vnative(id: uint64, name: uint64, lo: uint64, hi: uint64, fl: uint64): uint64 {
-    let n = obj(K_NATIVE, 24);
+    let n = obj(K_NATIVE, 32);
+    bufSetU32(n, 6, 0);
     set_flags(n, fl);
     bufSetU32(n, 1, id);
     bufSetU64(n, 1, name);

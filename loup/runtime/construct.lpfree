@@ -319,7 +319,7 @@ pub func to_complex(a: uint64, n: uint64, kw: uint64): uint64 {
             v = r;
         }
         if (not to_c(v)) {
-            return err(T_TYPEERR, "complex() argument must be a string or a number, not '%t'", re);
+            return err(T_TYPEERR, "complex() argument must be a string or a number, not %t", re);
         }
         p = g_cre;
         q = g_cim;
@@ -443,16 +443,25 @@ pub func construct(k: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
         if (base == 0) {
             return to_int(x);
         }
-        let s = text_of(x);
-        if (s == 0) {
-            return err(T_TYPEERR, "int() can't convert non-string with explicit base");
+        if (as_int(un(base)) == 0 and not has_dunders(base)) {
+            return err(T_TYPEERR, "'%t' object cannot be interpreted as an integer", base);
         }
-        let b = index(base);
-        if (g_exc != 0) {
-            return 0;
+        var b: uint64 = 99;
+        if (as_i64(un(base))) {
+            b = g_i;
+        } else if (as_int(un(base)) == 0) {
+            let i = index(base);
+            if (g_exc != 0) {
+                return 0;
+            }
+            b = i;
         }
         if (b == 1 or b > 36) {
             return err(T_VALUEERR, "int() base must be >= 2 and <= 36, or 0");
+        }
+        let s = text_of(x);
+        if (s == 0) {
+            return err(T_TYPEERR, "int() can't convert non-string with explicit base");
         }
         let r = parse_int(sp(s), sn(s), b);
         return if (r == 0) {
@@ -776,6 +785,16 @@ pub func to_bytes(a: uint64, n: uint64, kw: uint64, fl: uint64): uint64 {
     if (x == 0) {
         return vbytes(0, fl);
     }
+    if (n > 1) {
+        let t62 = sarg(bufGetU64(a, 1), if (fl == 0) {
+            "bytes() argument 'encoding'"
+        } else {
+            "bytearray() argument 'encoding'"
+        });
+        if (t62 == 0) {
+            return 0;
+        }
+    }
     if (fl == 0) {
         let f = has(x, S___bytes__);
         if (f == 1) {
@@ -867,8 +886,8 @@ pub func dict_update(d: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
         let u = un(x);
         if (is_dict(u) and user_dunder(x, S_keys) == 0) {
             if (u + 8 != d) {
-                let t62 = d_merge(d, u + 8);
-                if (t62 > 1) {
+                let t63 = d_merge(d, u + 8);
+                if (t63 > 1) {
                     return 2;
                 }
             }
@@ -895,8 +914,8 @@ pub func dict_update(d: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
                     if (v == 0) {
                         return 2;
                     }
-                    let t63 = d_set(d, seq_at(l, i), v);
-                    if (t63 > 1) {
+                    let t64 = d_set(d, seq_at(l, i), v);
+                    if (t64 > 1) {
                         return 2;
                     }
                 }
@@ -987,6 +1006,9 @@ pub func isinstance(v: uint64, c: uint64): uint64 {
 
 @overflowWrapping
 pub func issubclass(v: uint64, c: uint64): uint64 {
+    if (kind(c) == K_TUPLE and seq_n(c) == 0) {
+        return 0;
+    }
     if (not is_class(v)) {
         return err2(T_TYPEERR, "issubclass() arg 1 must be a class");
     }

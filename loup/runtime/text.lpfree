@@ -2053,8 +2053,14 @@ pub func fmt_int_digits(v: uint64, w: uint64, p: uint64): uint64 {
         putb(b, C_0);
         putb(b, t);
     }
-    if (by_n(m) < p) {
-        putn(b, C_0, p - by_n(m));
+    let room = swidth(w);
+    let all = if (sfill(w) == C_0 and room > by_n(b) + p) {
+        room - by_n(b)
+    } else {
+        p
+    };
+    if (by_n(m) < all) {
+        putn(b, C_0, all - by_n(m));
     }
     put(b, by_p(m), by_n(m));
     drop_builder(m);
@@ -2380,7 +2386,7 @@ pub func percent(fs: uint64, arg: uint64): uint64 {
                     return percent_bad(key, tup, used, t, "an integer or a unicode character", v);
                 }
                 if (not as_i64(u) or g_i > 0x10FFFF) {
-                    return err(T_OVERFLOW, "%%c arg not in range(0x110000)");
+                    return err(T_OVERFLOW, "format argument %d: %%c argument not in range(0x110000)", used);
                 }
                 x = str_char(g_i);
             }

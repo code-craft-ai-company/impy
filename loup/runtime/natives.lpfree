@@ -7,8 +7,8 @@
 
 from mem import (bits, g_box, si, ui, unbits, zerow);
 from hooks import (h_format_exc);
-from names import (C_0, C_CARET, C_DOT, C_GT, C_LT, C_MINUS, C_PLUS, C_p, C_x, S__0typelike, S___abs__, S___abstractmethods__, S___aiter__, S___anext__, S___call__, S___ceil__, S___dict__, S___dir__, S___divmod__, S___float__, S___floor__, S___index__, S___init__, S___new__, S___notes__, S___pow__, S___rdivmod__, S___round__, S___stdout__, S___trunc__, S__empty, S_args, S_base, S_byteorder, S_bytes_per_sep, S_capitalize, S_center, S_code, S_count, S_default, S_delete, S_end, S_endswith, S_errno, S_exceptions, S_exp, S_expandtabs, S_file, S_filename, S_find, S_flush, S_index, S_isalnum, S_isalpha, S_isascii, S_isdigit, S_islower, S_isspace, S_istitle, S_isupper, S_keepends, S_key, S_length, S_ljust, S_lower, S_lstrip, S_message, S_mod, S_name, S_name_from, S_ndigits, S_number, S_obj, S_partition, S_path, S_removeprefix, S_removesuffix, S_replace, S_reverse, S_rfind, S_rindex, S_rjust, S_rpartition, S_rsplit, S_rstrip, S_sep, S_signed, S_split, S_start, S_startswith, S_stdout, S_strerror, S_strip, S_swapcase, S_sys, S_title, S_upper, S_value, S_write, S_zfill);
-from value import (FALSE, I_ASTEP, I_CALL, I_CORO, K_BOUND, K_BYTES, K_CLASS, K_COMPLEX, K_FUNC, K_INST, K_LIST, K_MODULE, K_NATIVE, K_PROPERTY, K_SET, K_STATICM, NOLIMIT, NONE, NOTIMPL, TAG, TRUE, T_ALIAS, T_ASYNCGEN, T_ATTRERR, T_BASEEXC, T_BASEEXCGROUP, T_BUILTINFN, T_BYTEARRAY, T_BYTES, T_CLASSMETHOD, T_COMPLEX, T_COROUTINE, T_COROWRAP, T_DICT, T_DITEMS, T_DKEYS, T_ENUMT, T_EOFERR, T_EXCGROUP, T_FILTERT, T_FLOAT, T_FNFERR, T_FROZENDICT, T_FROZENSET, T_FUNCTION, T_GENERATOR, T_GENEXIT, T_IMPORTERR, T_INDEXERR, T_INT, T_ISDIRERR, T_ITERATOR, T_KEYERR, T_LIST, T_MAPT, T_METHOD, T_NAMEERR, T_NOTIMPLERR, T_OBJECT, T_OSERR, T_OVERFLOW, T_PERMERR, T_PROPERTY, T_RANGE, T_REVT, T_SET, T_SLICE, T_STATICMETHOD, T_STOPITER, T_STR, T_SYSEXIT, T_TUPLE, T_TYPE, T_TYPEERR, T_VALUEERR, T_ZERODIV, T_ZIPT, ascii_str, builder, built, by_free, by_n, by_p, by_remove, by_room, by_splice, bytes_of, cell2, cell4, char_at, cls, drop_builder, ends, flags, flt, g_argv, g_exc, g_handled, g_nogc, g_sp, g_stopval, int_of, intern, intern_lit, is_ascii, is_f, is_i, is_lit, is_seq, is_str, kind, known, list_add, list_clear, list_insert, list_of, list_remove, list_take, lit, push, put, putb, puti, putl, puts, putx, reverse, schars, seq_at, seq_n, seq_p, sn, sp, str_char, str_of, tuple1, tuple2, tuple3, tuple_of, vb, vbytes, vcomplex, vf, viter, vlist, vtuple, vview, w1, w2, w3, w4);
+from names import (C_0, C_CARET, C_DOT, C_GT, C_LT, C_MINUS, C_PLUS, C_p, C_x, S__0typelike, S___abs__, S___abstractmethods__, S___aiter__, S___anext__, S___call__, S___ceil__, S___dict__, S___dir__, S___divmod__, S___float__, S___floor__, S___index__, S___init__, S___new__, S___notes__, S___pow__, S___rdivmod__, S___round__, S___stdout__, S___trunc__, S__empty, S_args, S_base, S_byteorder, S_bytes_per_sep, S_capitalize, S_center, S_code, S_count, S_default, S_delete, S_end, S_endswith, S_errno, S_exceptions, S_exp, S_expandtabs, S_file, S_filename, S_find, S_flush, S_index, S_isalnum, S_isalpha, S_isascii, S_isdigit, S_islower, S_isspace, S_istitle, S_isupper, S_keepends, S_key, S_length, S_ljust, S_lower, S_lstrip, S_message, S_mod, S_name, S_name_from, S_ndigits, S_number, S_obj, S_partition, S_path, S_removeprefix, S_removesuffix, S_replace, S_reverse, S_rfind, S_rindex, S_rjust, S_rpartition, S_rsplit, S_rstrip, S_send, S_sep, S_signed, S_split, S_start, S_startswith, S_stdout, S_strerror, S_strip, S_swapcase, S_sys, S_title, S_upper, S_value, S_write, S_zfill);
+from value import (FALSE, I_ASTEP, I_CALL, I_CORO, K_BOUND, K_BYTES, K_CLASS, K_COMPLEX, K_FUNC, K_INST, K_LIST, K_MODULE, K_NATIVE, K_PROPERTY, K_SET, K_STATICM, NOLIMIT, NONE, NOTIMPL, TAG, TRUE, T_ALIAS, T_ASYNCGEN, T_ATTRERR, T_BASEEXC, T_BASEEXCGROUP, T_BUILTINFN, T_BYTEARRAY, T_BYTES, T_CLASSMETHOD, T_COMPLEX, T_COROUTINE, T_COROWRAP, T_DICT, T_DITEMS, T_DKEYS, T_ENUMT, T_EOFERR, T_EXCGROUP, T_FILTERT, T_FLOAT, T_FNFERR, T_FROZENDICT, T_FROZENSET, T_FUNCTION, T_GENERATOR, T_GENEXIT, T_IMPORTERR, T_INDEXERR, T_INT, T_ISDIRERR, T_ITERATOR, T_KEYERR, T_LIST, T_MAPT, T_METHOD, T_NAMEERR, T_NOTIMPLERR, T_OBJECT, T_OSERR, T_OVERFLOW, T_PERMERR, T_PROPERTY, T_RANGE, T_REVT, T_SET, T_SLICE, T_STATICMETHOD, T_STOPITER, T_STR, T_SYSEXIT, T_TUPLE, T_TYPE, T_TYPEERR, T_VALUEERR, T_ZERODIV, T_ZIPT, a32, ascii_str, builder, built, by_free, by_n, by_p, by_remove, by_room, by_splice, bytes_of, cell2, cell4, char_at, cls, drop_builder, ends, flags, flt, g_argv, g_exc, g_handled, g_nogc, g_sp, g_stopval, int_of, intern, intern_lit, is_ascii, is_f, is_i, is_lit, is_seq, is_str, kind, known, list_add, list_clear, list_insert, list_of, list_remove, list_take, lit, push, put, putb, puti, putl, puts, putx, reverse, schars, seq_at, seq_n, seq_p, sn, sp, str_char, str_of, tuple1, tuple2, tuple3, tuple_of, vb, vbytes, vcomplex, vf, viter, vlist, vtuple, vview, w1, w2, w3, w4);
 from dict import (MISSING, d_del, d_del_at, d_free, d_get, d_key, d_keys, d_n, d_name, d_put, d_set, d_take, dict_copy, set_copy, vdict);
 from types import (c_builtin, c_kind, c_meta, c_mro, classes_changed, code_flags, err, err2, exc_is, f_code, g_builtins, g_modules, i_cls, i_d, i_payload, is_class, is_exc, is_inst, is_sub, key_err, lookup, m_state, make_exc, type_of, un, vnative);
 from big import (as_i64, as_int, bobj, digit_val, g_i, g_ln, g_lp, g_quot, g_rem, int_abs, int_add, int_bits, int_cmp, int_digits, int_divmod, int_float, int_gcd, int_mod, int_modpow, int_mul, int_neg, int_negate, int_odd, int_popcount, int_pow, int_ratio, int_shl, int_shr, int_sqrt, int_sub, load, norm, put_mag, vint, vu64);
@@ -36,7 +36,7 @@ pub func def_native(t: uint64, name: string, lo: uint64, hi: uint64, id: uint64)
         }) + 8, s, vnative(id, s, lo, hi, 0));
         return;
     }
-    d_put(cls(t) + 8, s, vnative(id, s, lo + 1, if (hi == 255) {
+    let f = vnative(id, s, lo + 1, if (hi == 255) {
         (255 as uint64)
     } else {
         hi + 1
@@ -44,7 +44,9 @@ pub func def_native(t: uint64, name: string, lo: uint64, hi: uint64, id: uint64)
         (2 as uint64)
     } else {
         (3 as uint64)
-    }));
+    });
+    bufSetU32(f, 6, t); # what `self` has to be
+    d_put(cls(t) + 8, s, f);
 }
 
 # ---------------------------------------------------------------- object, type
@@ -70,15 +72,15 @@ pub func n_object_repr_(a: uint64, n: uint64, kw: uint64): uint64 {
     let v = bufGetU64(a, 0);
     let o = builder();
     if (is_inst(v) and is_exc(v)) {
-        let t64 = put_exc_repr(o, v);
-        if (t64 == 0) {
+        let t65 = put_exc_repr(o, v);
+        if (t65 == 0) {
             return 0;
         }
     } else if (is_inst(v) and i_payload(v) == 0) {
         put_object_repr(o, v, true);
     } else {
-        let t65 = put_repr(o, un(v));
-        if (t65 == 0) {
+        let t66 = put_repr(o, un(v));
+        if (t66 == 0) {
             return 0;
         }
     }
@@ -193,8 +195,8 @@ pub func n_object_setattr_(a: uint64, n: uint64, kw: uint64): uint64 {
     if (s == 0) {
         return 0;
     }
-    let t66 = object_setattr(bufGetU64(a, 0), intern(s), bufGetU64(a, 2));
-    if (t66 > 1) {
+    let t67 = object_setattr(bufGetU64(a, 0), intern(s), bufGetU64(a, 2));
+    if (t67 > 1) {
         return 0;
     }
     return NONE;
@@ -206,8 +208,8 @@ pub func n_object_delattr_(a: uint64, n: uint64, kw: uint64): uint64 {
     if (s == 0) {
         return 0;
     }
-    let t67 = object_setattr(bufGetU64(a, 0), intern(s), 0);
-    if (t67 > 1) {
+    let t68 = object_setattr(bufGetU64(a, 0), intern(s), 0);
+    if (t68 > 1) {
         return 0;
     }
     return NONE;
@@ -294,8 +296,8 @@ pub func n_object_getitem_(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_object_setitem_(a: uint64, n: uint64, kw: uint64): uint64 {
-    let t68 = setitem(un(bufGetU64(a, 0)), bufGetU64(a, 1), bufGetU64(a, 2));
-    if (t68 > 1) {
+    let t69 = setitem(un(bufGetU64(a, 0)), bufGetU64(a, 1), bufGetU64(a, 2));
+    if (t69 > 1) {
         return 0;
     }
     return NONE;
@@ -303,8 +305,8 @@ pub func n_object_setitem_(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_object_delitem_(a: uint64, n: uint64, kw: uint64): uint64 {
-    let t69 = delitem(un(bufGetU64(a, 0)), bufGetU64(a, 1));
-    if (t69 > 1) {
+    let t70 = delitem(un(bufGetU64(a, 0)), bufGetU64(a, 1));
+    if (t70 > 1) {
         return 0;
     }
     return NONE;
@@ -331,8 +333,8 @@ pub func n_type_setattr_(a: uint64, n: uint64, kw: uint64): uint64 {
     if (s == 0) {
         return 0;
     }
-    let t70 = type_setattr(bufGetU64(a, 0), intern(s), bufGetU64(a, 2));
-    if (t70 > 1) {
+    let t71 = type_setattr(bufGetU64(a, 0), intern(s), bufGetU64(a, 2));
+    if (t71 > 1) {
         return 0;
     }
     return NONE;
@@ -344,8 +346,8 @@ pub func n_type_delattr_(a: uint64, n: uint64, kw: uint64): uint64 {
     if (s == 0) {
         return 0;
     }
-    let t71 = type_setattr(bufGetU64(a, 0), intern(s), 0);
-    if (t71 > 1) {
+    let t72 = type_setattr(bufGetU64(a, 0), intern(s), 0);
+    if (t72 > 1) {
         return 0;
     }
     return NONE;
@@ -485,8 +487,8 @@ pub func n_baseexc_with_traceback(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_baseexc_add_note(a: uint64, n: uint64, kw: uint64): uint64 {
-    let t72 = sarg(bufGetU64(a, 1), "note");
-    if (t72 == 0) {
+    let t73 = sarg(bufGetU64(a, 1), "note");
+    if (t73 == 0) {
         return 0;
     }
     let d = i_d(bufGetU64(a, 0));
@@ -811,8 +813,8 @@ pub func n_dict_setdefault(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_dict_update(a: uint64, n: uint64, kw: uint64): uint64 {
-    let t73 = dict_update(bufGetU64(a, 0) + 8, a + 8, n - 1, kw);
-    if (t73 > 1) {
+    let t74 = dict_update(bufGetU64(a, 0) + 8, a + 8, n - 1, kw);
+    if (t74 > 1) {
         return 0;
     }
     return NONE;
@@ -843,8 +845,8 @@ pub func from_keys(a: uint64, n: uint64, frozen: uint64): uint64 {
         return 0;
     }
     for (var i: uint64 = 0; i < seq_n(l); i = i + 1) {
-        let t74 = dict_set(d, seq_at(l, i), v);
-        if (t74 > 1) {
+        let t75 = dict_set(d, seq_at(l, i), v);
+        if (t75 > 1) {
             return 0;
         }
     }
@@ -866,8 +868,8 @@ pub func n_dict_fromkeys(a: uint64, n: uint64, kw: uint64): uint64 {
         return 0;
     }
     for (var i: uint64 = 0; i < seq_n(l); i = i + 1) {
-        let t75 = setitem(d, seq_at(l, i), argor(a, n, 2, NONE));
-        if (t75 > 1) {
+        let t76 = setitem(d, seq_at(l, i), argor(a, n, 2, NONE));
+        if (t76 > 1) {
             return 0;
         }
     }
@@ -882,8 +884,8 @@ pub func n_frozendict_fromkeys(a: uint64, n: uint64, kw: uint64): uint64 {
 # ---------------------------------------------------------------- set
 @overflowWrapping
 pub func n_set_add(a: uint64, n: uint64, kw: uint64): uint64 {
-    let t76 = set_add(bufGetU64(a, 0), bufGetU64(a, 1));
-    if (t76 > 1) {
+    let t77 = set_add(bufGetU64(a, 0), bufGetU64(a, 1));
+    if (t77 > 1) {
         return 0;
     }
     return NONE;
@@ -905,8 +907,8 @@ pub func set_del(a: uint64): uint64 {
 
 @overflowWrapping
 pub func n_set_discard(a: uint64, n: uint64, kw: uint64): uint64 {
-    let t77 = set_del(a);
-    if (t77 == 1) {
+    let t78 = set_del(a);
+    if (t78 == 1) {
         return 0;
     }
     return NONE;
@@ -961,8 +963,8 @@ pub func set_fill(s: uint64, x: uint64): uint64 {
         return 0;
     }
     for (var i: uint64 = 0; i < seq_n(l); i = i + 1) {
-        let t78 = set_add(s, seq_at(l, i));
-        if (t78 > 1) {
+        let t79 = set_add(s, seq_at(l, i));
+        if (t79 > 1) {
             return 0;
         }
     }
@@ -973,8 +975,8 @@ pub func set_fill(s: uint64, x: uint64): uint64 {
 pub func n_set_init_(a: uint64, n: uint64, kw: uint64): uint64 {
     if (n > 1) {
         d_free(bufGetU64(a, 0) + 8);
-        let t79 = set_fill(bufGetU64(a, 0), bufGetU64(a, 1));
-        if (t79 == 0) {
+        let t80 = set_fill(bufGetU64(a, 0), bufGetU64(a, 1));
+        if (t80 == 0) {
             return 0;
         }
     }
@@ -984,8 +986,8 @@ pub func n_set_init_(a: uint64, n: uint64, kw: uint64): uint64 {
 @overflowWrapping
 pub func n_set_update(a: uint64, n: uint64, kw: uint64): uint64 {
     for (var i: uint64 = 1; i < n; i = i + 1) {
-        let t80 = set_fill(bufGetU64(a, 0), bufGetU64(a, i));
-        if (t80 == 0) {
+        let t81 = set_fill(bufGetU64(a, 0), bufGetU64(a, i));
+        if (t81 == 0) {
             return 0;
         }
     }
@@ -1755,8 +1757,8 @@ pub func n_property_set_(a: uint64, n: uint64, kw: uint64): uint64 {
     if (f == NONE) {
         return err(T_ATTRERR, "property has no setter");
     }
-    let t81 = cv2(f, bufGetU64(a, 1), bufGetU64(a, 2));
-    if (t81 == 0) {
+    let t82 = cv2(f, bufGetU64(a, 1), bufGetU64(a, 2));
+    if (t82 == 0) {
         return 0;
     }
     return NONE;
@@ -1768,8 +1770,8 @@ pub func n_property_delete_(a: uint64, n: uint64, kw: uint64): uint64 {
     if (f == NONE) {
         return err(T_ATTRERR, "property has no deleter");
     }
-    let t82 = cv1(f, bufGetU64(a, 1));
-    if (t82 == 0) {
+    let t83 = cv1(f, bufGetU64(a, 1));
+    if (t83 == 0) {
         return 0;
     }
     return NONE;
@@ -1869,8 +1871,8 @@ pub func n_generator_throw(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_generator_close(a: uint64, n: uint64, kw: uint64): uint64 {
-    let t83 = gen_close(bufGetU64(a, 0));
-    if (t83 == 0) {
+    let t84 = gen_close(bufGetU64(a, 0));
+    if (t84 == 0) {
         return 0;
     }
     return NONE;
@@ -1893,6 +1895,10 @@ pub func n_coroutine_await_(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_iterator_send(a: uint64, n: uint64, kw: uint64): uint64 {
+    let which = a32(bufGetU64(a, 0));
+    if (which != I_CORO and which != I_ASTEP and bufGetU64(a, 1) != NONE) {
+        return no_attr(bufGetU64(a, 0), S_send);
+    }
     return gen_out(send_any(bufGetU64(a, 0), bufGetU64(a, 1)));
 }
 
@@ -2775,8 +2781,8 @@ pub func n_fn_print(a: uint64, n: uint64, kw: uint64): uint64 {
             flush();
         }
     } else {
-        let t84 = call_method(file, S_write, built(o));
-        if (t84 == 0) {
+        let t85 = call_method(file, S_write, built(o));
+        if (t85 == 0) {
             return 0;
         }
     }
@@ -2793,8 +2799,8 @@ pub func n_fn_print(a: uint64, n: uint64, kw: uint64): uint64 {
                 if (f == 0) {
                     return 0;
                 }
-                let t85 = cv0(f);
-                if (t85 == 0) {
+                let t86 = cv0(f);
+                if (t86 == 0) {
                     return 0;
                 }
             }
@@ -3131,8 +3137,8 @@ pub func n_fn_setattr(a: uint64, n: uint64, kw: uint64): uint64 {
     if (s == 0) {
         return 0;
     }
-    let t86 = setattr(bufGetU64(a, 0), intern(s), bufGetU64(a, 2));
-    if (t86 > 1) {
+    let t87 = setattr(bufGetU64(a, 0), intern(s), bufGetU64(a, 2));
+    if (t87 > 1) {
         return 0;
     }
     return NONE;
@@ -3144,8 +3150,8 @@ pub func n_fn_delattr(a: uint64, n: uint64, kw: uint64): uint64 {
     if (s == 0) {
         return 0;
     }
-    let t87 = setattr(bufGetU64(a, 0), intern(s), 0);
-    if (t87 > 1) {
+    let t88 = setattr(bufGetU64(a, 0), intern(s), 0);
+    if (t88 > 1) {
         return 0;
     }
     return NONE;
@@ -3328,7 +3334,9 @@ pub func py_divmod(x: uint64, y: uint64): uint64 {
             return r;
         }
     }
-    if (as_int(un(x)) == 0 and not is_f(un(x)) and not has_dunders(x)) {
+    let nx = as_int(un(x)) != 0 or is_f(un(x));
+    let ny = as_int(un(y)) != 0 or is_f(un(y));
+    if (not (nx or has_dunders(x)) or not (ny or has_dunders(y))) {
         return err(T_TYPEERR, "unsupported operand type(s) for divmod(): '%t' and '%t'", x, y);
     }
     let q = binop(12, x, y);
@@ -3445,6 +3453,9 @@ pub func n_fn_id(a: uint64, n: uint64, kw: uint64): uint64 {
 @overflowWrapping
 pub func n_fn_iter(a: uint64, n: uint64, kw: uint64): uint64 {
     if (n == 2) {
+        if (not callable(bufGetU64(a, 0))) {
+            return err(T_TYPEERR, "iter(v, w): v must be callable");
+        }
         return viter(I_CALL, bufGetU64(a, 0), bufGetU64(a, 1), 0, 0);
     }
     return iter(bufGetU64(a, 0));
@@ -3467,9 +3478,13 @@ pub func n_fn_next(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_fn_callable(a: uint64, n: uint64, kw: uint64): uint64 {
-    let v = bufGetU64(a, 0);
+    return vb(callable(bufGetU64(a, 0)));
+}
+
+@overflowWrapping
+pub func callable(v: uint64): bool {
     let k = kind(v);
-    return vb(k == K_FUNC or k == K_NATIVE or k == K_BOUND or k == K_CLASS or k == K_STATICM or (k == K_INST and (i_cls(v) == cls(T_ALIAS) or lookup(i_cls(v), S___call__) != 0)));
+    return (k == K_FUNC or k == K_NATIVE or k == K_BOUND or k == K_CLASS or k == K_STATICM or (k == K_INST and (i_cls(v) == cls(T_ALIAS) or lookup(i_cls(v), S___call__) != 0)));
 }
 
 @overflowWrapping
@@ -3627,8 +3642,8 @@ pub func real_arg(v: uint64): uint64 {
 
 @overflowWrapping
 pub func math1(v: uint64, f: fn(float): float): uint64 {
-    let t88 = real_arg(v);
-    if (t88 == 0) {
+    let t89 = real_arg(v);
+    if (t89 == 0) {
         return 0;
     }
     let x = g_f;
@@ -3648,8 +3663,8 @@ pub func math1(v: uint64, f: fn(float): float): uint64 {
 
 @overflowWrapping
 pub func unit_arg(v: uint64): uint64 {
-    let t89 = real_arg(v);
-    if (t89 == 0) {
+    let t90 = real_arg(v);
+    if (t90 == 0) {
         return 0;
     }
     if (fabs(g_f) > 1.0) {
@@ -3675,8 +3690,8 @@ pub func n_rt_tan(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_rt_asin(a: uint64, n: uint64, kw: uint64): uint64 {
-    let t90 = unit_arg(bufGetU64(a, 0));
-    if (t90 == 0) {
+    let t91 = unit_arg(bufGetU64(a, 0));
+    if (t91 == 0) {
         return 0;
     }
     return math1(bufGetU64(a, 0), fasin);
@@ -3684,8 +3699,8 @@ pub func n_rt_asin(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_rt_acos(a: uint64, n: uint64, kw: uint64): uint64 {
-    let t91 = unit_arg(bufGetU64(a, 0));
-    if (t91 == 0) {
+    let t92 = unit_arg(bufGetU64(a, 0));
+    if (t92 == 0) {
         return 0;
     }
     return math1(bufGetU64(a, 0), facos);
@@ -3718,8 +3733,8 @@ pub func n_rt_asinh(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_rt_acosh(a: uint64, n: uint64, kw: uint64): uint64 {
-    let t92 = real_arg(bufGetU64(a, 0));
-    if (t92 == 0) {
+    let t93 = real_arg(bufGetU64(a, 0));
+    if (t93 == 0) {
         return 0;
     }
     if (g_f < 1.0) {
@@ -3730,8 +3745,8 @@ pub func n_rt_acosh(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_rt_atanh(a: uint64, n: uint64, kw: uint64): uint64 {
-    let t93 = real_arg(bufGetU64(a, 0));
-    if (t93 == 0) {
+    let t94 = real_arg(bufGetU64(a, 0));
+    if (t94 == 0) {
         return 0;
     }
     if (fabs(g_f) >= 1.0) {
@@ -3752,8 +3767,8 @@ pub func n_rt_expm1(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_rt_log1p(a: uint64, n: uint64, kw: uint64): uint64 {
-    let t94 = real_arg(bufGetU64(a, 0));
-    if (t94 == 0) {
+    let t95 = real_arg(bufGetU64(a, 0));
+    if (t95 == 0) {
         return 0;
     }
     if (g_f <= 0.0 - 1.0) {
@@ -3764,8 +3779,8 @@ pub func n_rt_log1p(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_rt_sqrt(a: uint64, n: uint64, kw: uint64): uint64 {
-    let t95 = real_arg(bufGetU64(a, 0));
-    if (t95 == 0) {
+    let t96 = real_arg(bufGetU64(a, 0));
+    if (t96 == 0) {
         return 0;
     }
     if (g_f < 0.0) {
@@ -3786,13 +3801,13 @@ pub func n_rt_fabs(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func math2(a: uint64, f: fn(float, float): float): uint64 {
-    let t96 = real_arg(bufGetU64(a, 0));
-    if (t96 == 0) {
+    let t97 = real_arg(bufGetU64(a, 0));
+    if (t97 == 0) {
         return 0;
     }
     let x = g_f;
-    let t97 = real_arg(bufGetU64(a, 1));
-    if (t97 == 0) {
+    let t98 = real_arg(bufGetU64(a, 1));
+    if (t98 == 0) {
         return 0;
     }
     return vf(f(x, g_f));
@@ -3810,13 +3825,13 @@ pub func n_rt_copysign(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_rt_fmod(a: uint64, n: uint64, kw: uint64): uint64 {
-    let t98 = real_arg(bufGetU64(a, 0));
-    if (t98 == 0) {
+    let t99 = real_arg(bufGetU64(a, 0));
+    if (t99 == 0) {
         return 0;
     }
     let x = g_f;
-    let t99 = real_arg(bufGetU64(a, 1));
-    if (t99 == 0) {
+    let t100 = real_arg(bufGetU64(a, 1));
+    if (t100 == 0) {
         return 0;
     }
     if (g_f == 0.0 or (is_inf(x) and not is_nan(g_f))) {
@@ -3855,8 +3870,8 @@ pub func logarithm(v: uint64, f: fn(float): float): uint64 {
             return 1;
         }
     }
-    let t100 = real_arg(v);
-    if (t100 == 0) {
+    let t101 = real_arg(v);
+    if (t101 == 0) {
         return 0;
     }
     if (g_f <= 0.0) {
@@ -3868,16 +3883,16 @@ pub func logarithm(v: uint64, f: fn(float): float): uint64 {
 
 @overflowWrapping
 pub func n_rt_log(a: uint64, n: uint64, kw: uint64): uint64 {
-    let t101 = logarithm(bufGetU64(a, 0), flog);
-    if (t101 == 0) {
+    let t102 = logarithm(bufGetU64(a, 0), flog);
+    if (t102 == 0) {
         return 0;
     }
     let x = g_f;
     if (n == 1) {
         return vf(x);
     }
-    let t102 = logarithm(bufGetU64(a, 1), flog);
-    if (t102 == 0) {
+    let t103 = logarithm(bufGetU64(a, 1), flog);
+    if (t103 == 0) {
         return 0;
     }
     if (g_f == 0.0) {
@@ -3888,8 +3903,8 @@ pub func n_rt_log(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_rt_log2(a: uint64, n: uint64, kw: uint64): uint64 {
-    let t103 = logarithm(bufGetU64(a, 0), flog2);
-    if (t103 == 0) {
+    let t104 = logarithm(bufGetU64(a, 0), flog2);
+    if (t104 == 0) {
         return 0;
     }
     return vf(g_f);
@@ -3897,8 +3912,8 @@ pub func n_rt_log2(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_rt_log10(a: uint64, n: uint64, kw: uint64): uint64 {
-    let t104 = logarithm(bufGetU64(a, 0), flog10);
-    if (t104 == 0) {
+    let t105 = logarithm(bufGetU64(a, 0), flog10);
+    if (t105 == 0) {
         return 0;
     }
     return vf(g_f);
@@ -3917,8 +3932,8 @@ pub func whole(v: uint64, name: uint64, f: fn(float): float): uint64 {
     if (i != 0) {
         return i;
     }
-    let t105 = real_arg(v);
-    if (t105 == 0) {
+    let t106 = real_arg(v);
+    if (t106 == 0) {
         return 0;
     }
     return to_int(vf(f(g_f)));
@@ -3941,8 +3956,8 @@ pub func n_rt_trunc(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_rt_isnan(a: uint64, n: uint64, kw: uint64): uint64 {
-    let t106 = real_arg(bufGetU64(a, 0));
-    if (t106 == 0) {
+    let t107 = real_arg(bufGetU64(a, 0));
+    if (t107 == 0) {
         return 0;
     }
     return vb(is_nan(g_f));
@@ -3950,8 +3965,8 @@ pub func n_rt_isnan(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_rt_isinf(a: uint64, n: uint64, kw: uint64): uint64 {
-    let t107 = real_arg(bufGetU64(a, 0));
-    if (t107 == 0) {
+    let t108 = real_arg(bufGetU64(a, 0));
+    if (t108 == 0) {
         return 0;
     }
     return vb(is_inf(g_f));
@@ -3959,8 +3974,8 @@ pub func n_rt_isinf(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_rt_isfinite(a: uint64, n: uint64, kw: uint64): uint64 {
-    let t108 = real_arg(bufGetU64(a, 0));
-    if (t108 == 0) {
+    let t109 = real_arg(bufGetU64(a, 0));
+    if (t109 == 0) {
         return 0;
     }
     return vb(finite(g_f));
@@ -4002,8 +4017,8 @@ pub func index_big(v: uint64): uint64 {
 
 @overflowWrapping
 pub func n_rt_frexp(a: uint64, n: uint64, kw: uint64): uint64 {
-    let t109 = real_arg(bufGetU64(a, 0));
-    if (t109 == 0) {
+    let t110 = real_arg(bufGetU64(a, 0));
+    if (t110 == 0) {
         return 0;
     }
     let x = g_f;
@@ -4040,8 +4055,8 @@ pub func n_rt_gcd2(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_rt_float_bits(a: uint64, n: uint64, kw: uint64): uint64 {
-    let t110 = real_arg(bufGetU64(a, 0));
-    if (t110 == 0) {
+    let t111 = real_arg(bufGetU64(a, 0));
+    if (t111 == 0) {
         return 0;
     }
     return vu64(bits(g_f), 0);
@@ -4347,6 +4362,9 @@ pub func n_rt_type_new(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_rt_class_ns(a: uint64, n: uint64, kw: uint64): uint64 {
+    if (not is_class(bufGetU64(a, 0))) {
+        return err(T_TYPEERR, "not a class");
+    }
     return d_keys(bufGetU64(a, 0) + 8);
 }
 
@@ -4412,6 +4430,9 @@ pub func n_rt_getattr_static(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_rt_set_typelike(a: uint64, n: uint64, kw: uint64): uint64 {
+    if (not is_class(bufGetU64(a, 0))) {
+        return err(T_TYPEERR, "not a class");
+    }
     d_put(bufGetU64(a, 0) + 8, S__0typelike, TRUE);
     classes_changed();
     return NONE;

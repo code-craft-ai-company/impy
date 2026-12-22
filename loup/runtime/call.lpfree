@@ -7,7 +7,7 @@
 from mem import (call_code, copyw, malloc, obj, ui, zerow);
 from hooks import (h_call_native, h_construct, h_sort_list);
 from names import (C_DOT, C_QUOTE, C_s, S__0slots, S___abstractmethods__, S___await__, S___call__, S___cause__, S___class_getitem__, S___classcell__, S___context__, S___dict__, S___eq__, S___hash__, S___init__, S___init_subclass__, S___isabstractmethod__, S___mro_entries__, S___new__, S___orig_bases__, S___origin__, S___qualname__, S___set_name__, S___slots__, S_args, S_close, S_metaclass, S_name, S_replace, S_send, S_sorted, S_throw);
-from value import (I_ASTEP, I_CORO, K_AGVAL, K_BOUND, K_CELL, K_CLASS, K_CLASSM, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_MODULE, K_NATIVE, K_PROPERTY, K_STATICM, K_SUPER, NONE, TRUE, T_ALIAS, T_BASEEXC, T_BOOL, T_BYTEARRAY, T_DICT, T_ELLIPSIST, T_FEXISTS, T_FNFERR, T_FUNCTION, T_GENERATOR, T_GENEXIT, T_IMPORTERR, T_ISDIRERR, T_LIST, T_MODNOTFOUND, T_NONETYPE, T_NOTDIRERR, T_OBJECT, T_OSERR, T_PERMERR, T_RANGE, T_RECERR, T_RUNTIMEERR, T_SET, T_SLICE, T_STOPASYNC, T_STOPITER, T_TIMEOUTERR, T_TYPE, T_TYPEERR, T_VALUEERR, a32, ascii_str, builder, built, cell1, cell3, cls, flags, g_exc, g_handled, g_nogc, g_sent, g_sp, g_stack_end, g_stopval, int_of, intern, intern_at, is_i, is_str, kind, list_add, list_of, list_remove, lit, push, putb, putl, puts, putu, seq_at, seq_n, seq_p, set_flags, sn, sp, str_eq, tuple_of, vlist, vtuple, w1, w2, w3, w4);
+from value import (I_ASTEP, I_CORO, K_AGVAL, K_BOUND, K_CELL, K_CLASS, K_CLASSM, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_MODULE, K_NATIVE, K_PROPERTY, K_STATICM, K_SUPER, NONE, TRUE, T_ALIAS, T_BASEEXC, T_BOOL, T_BYTEARRAY, T_DICT, T_ELLIPSIST, T_FEXISTS, T_FNFERR, T_FUNCTION, T_GENERATOR, T_GENEXIT, T_IMPORTERR, T_ISDIRERR, T_LIST, T_MODNOTFOUND, T_NONETYPE, T_NOTDIRERR, T_OBJECT, T_OSERR, T_PERMERR, T_RANGE, T_RECERR, T_RUNTIMEERR, T_SET, T_SLICE, T_STOPASYNC, T_STOPITER, T_TIMEOUTERR, T_TYPE, T_TYPEERR, T_VALUEERR, a32, ascii_str, builder, built, by_n, cell1, cell3, cls, flags, g_exc, g_handled, g_nogc, g_sent, g_sp, g_stack_end, g_stopval, int_of, intern, intern_at, is_i, is_str, kind, list_add, list_of, list_remove, lit, push, putb, putl, puts, putu, seq_at, seq_n, seq_p, set_flags, sn, sp, str_eq, tuple_of, vlist, vtuple, w1, w2, w3, w4);
 from dict import (MISSING, d_del, d_key, d_len, d_n, d_name, d_put, d_room, d_set, d_val, is_dict, vdict);
 from types import (GEN_DONE, INFO_SIMPLE, c_builtin, c_kind, c_meta, c_mro, c_name, cache_clear, code_at, code_flags, code_npos, code_param, code_slots, err, err_str, exc_is, f_code, f_defaults, f_kwdefaults, f_qualname, g_modules, gen_func, i_cls, i_d, i_payload, is_a, is_class, is_inst, is_native, is_sub, lookup, lookup_user, m_name, m_state, make_exc, plural, seq_has, tname, type_of, un, vclass, vfunc, vinst);
 from ops import (args_room, bind, callk, cv0, cv1, dcall0, dcall2, find, g_returned, getattr, getattr_opt, has, info, info_init, iter, len, next, rfind, setattr, stop_value, to_list, to_seq);
@@ -96,6 +96,13 @@ pub func call(f: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
 pub func call_builtin(f: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
     if (n < bufGetU32(f, 4) or (n > bufGetU32(f, 5) and bufGetU32(f, 5) != 255)) {
         return bad_arity(f, a, n);
+    }
+    let own = bufGetU32(f, 6);
+    if (own != 0) {
+        let c = type_of(bufGetU64(a, 0));
+        if (c != cls(own) and not is_sub(c, cls(own))) {
+            return err(T_TYPEERR, "descriptor '%s' for '%n' objects doesn't apply to a '%t' object", w1(f), cls(own), bufGetU64(a, 0));
+        }
     }
     if ((flags(f) & 1) != 0 and is_inst(bufGetU64(a, 0)) and i_payload(bufGetU64(a, 0)) != 0) {
         # the method of a builtin type works on the builtin value
@@ -345,10 +352,19 @@ pub func bind_args(f: uint64, c: uint64, a: uint64, n: uint64, kw: uint64, p: ui
                 d_put(extra + 8, k, bufGetU64(a, n + j));
                 continue;
             }
+            let both = builder();
             for (var q: uint64 = 0; q < posonly; q = q + 1) {
-                if (param_has(c, q, k)) {
-                    return err(T_TYPEERR, "%s() got some positional-only arguments passed as keyword arguments: '%s'", name, k);
+                for (var z: uint64 = 0; z < seq_n(kw); z = z + 1) {
+                    if (param_has(c, q, seq_at(kw, z))) {
+                        if (by_n(both) > 0) {
+                            putl(both, ", ");
+                        }
+                        puts(both, seq_at(kw, z));
+                    }
                 }
+            }
+            if (by_n(both) > 0) {
+                return err(T_TYPEERR, "%s() got some positional-only arguments passed as keyword arguments: '%s'", name, built(both));
             }
             return err(T_TYPEERR, "%s() got an unexpected keyword argument '%s'", name, k);
         }
@@ -700,6 +716,10 @@ pub func throw_into(it: uint64, e: uint64): uint64 {
         return astep(it, 0);
     }
     g_returned = false;
+    if (k == K_ITER) {
+        g_exc = e;
+        return 0;
+    }
     let f = getattr_opt(it, S_throw);
     if (f == 1) {
         return 0;
