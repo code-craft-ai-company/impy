@@ -100,3 +100,19 @@ func main(): int {
 
 Two things that cost time without being wrong: a native function's stack frame holds the locals of all its branches (one of ours took 21 KB per
 call, so 400 nested operators used up 8 MB until the function was split), and `let b = this.b` copies the whole list, as lists are values.
+
+## LC4: slicing the result of `toBytes` stops the native build with an internal error
+
+```loup
+@mode(host.dual)
+from system.text import (toBytes);
+func main(): void {
+  let b: bytes = toBytes("abc");
+  println(b.slice(0, 2).decode());
+}
+```
+
+`loup build` (native, 1.36.1): `internal compiler error [E_OWN_UNKNOWN_TYPE]: ownership decision 'drop' on register r7 of unknown type in 'main' …
+(r7 is defined by call … __loup_runtime_list_slice_step)`. The type annotation on `b` makes no difference.
+
+- Workaround used here: pass the bytes to a function with a `bytes` parameter and slice there (`split` in `loup/compiler/src/reach.loup`).

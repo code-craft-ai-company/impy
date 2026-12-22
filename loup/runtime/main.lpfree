@@ -687,6 +687,16 @@ pub func format_exc(e: uint64, src: bool): uint64 {
     return built(o);
 }
 
+# The linker leaves out builtins that the program cannot name, and has them come here (compiler/src/reach.loup).
+@cexport
+@overflowWrapping
+pub func rt_left_out(): void {
+    let o = builder();
+    puts(o, lit("impy: this program calls a builtin whose name is not in its text. Please report it; IMPY_WHOLE=1 avoids it.\n"));
+    eprint(built(o));
+    exit_with(70);
+}
+
 # ---------------------------------------------------------------- operators
 # Called at every loop iteration and function entry: the only place that collects garbage.
 @cexport

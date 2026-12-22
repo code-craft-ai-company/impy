@@ -1,6 +1,7 @@
 @mode(host.dual)
 # Combine the prebuilt object runtime with freshly generated functions, on top of Loup's host ABI.
 from tree import (text);
+from reach import (Reach);
 from program import (C_BYTES, C_COMPLEX, C_MODULE, C_TUPLE, Module, Program);
 from ir import (BLOCK, BR, BR_IF, CALL, DROP, END, Frame, GET, GLOBAL_GET, GLOBAL_SET, I32_ADD, I32_EQ, I32_GE, I32_NE, I32_SUB, I64_LOAD, I64_STORE, IF, LOAD8, LOOP, RETURN, SET, STORE8, TEE, T_EMPTY, T_EXTERN, T_I32, T_I64, WRAP, sleb, uleb);
 # Loup host functions used by the shims: module, name, parameters, results; e externref, i i32, l i64.
@@ -51,7 +52,7 @@ func signature(edits o: list[int], a: string, r: string): void {
   }
 }
 # Lists and bytes are copied when bound to a name but not when passed to a function; the runtime module is too large to copy.
-func shift(b: bytes, from_: int, to: int, by: int): list[int] {
+func shift(b: bytes, from_: int, to: int, by: int, edits calls: list[int]): list[int] {
   let o: list[int] = [];
   var i = from_;
   var n = b[i] as int;
@@ -84,6 +85,7 @@ func shift(b: bytes, from_: int, to: int, by: int): list[int] {
           break;
         }
       }
+      calls.push(v);
       uleb(edits: o, v + by);
       continue;
     }
@@ -268,8 +270,79 @@ pub class ObjectRuntime {
     }
   }
   ## A function body with its calls moved past the host imports.
-  func shifted(from_: int, to: int): list[int] {
-    return shift(this.b, from_, to, this.hosts.len());
+  func shifted(i: int, edits calls: list[int]): list[int] {
+    return shift(this.b, this.bodies[2 * i], this.bodies[2 * i + 1], this.hosts.len(), edits: calls);
+  }
+  ## The bodies of the runtime's functions, one after the other with their sizes; those the program cannot reach are empty.
+  safe modifier func runtime_code(p: Program, reach: Reach): list[int] {
+    let n = this.count[10];
+    let ni = this.shims.len();
+    let first = this.hosts.len() + ni;
+    let live: list[bool] = [];
+    let native: list[bool] = [];
+    let queue: list[int] = [];
+    let code: list[list[int]] = [];
+    for (i in 0..n) {
+      live.push(reach.whole);
+      native.push(false);
+      code.push([]);
+      if (reach.whole) {
+        queue.push(i);
+      }
+    }
+    if (not reach.whole) {
+      let need = reach.natives();
+      for (f in this.exports.keys()) {
+        let i = this.exports[f] - first;
+        if (f.startsWith("n_")) {
+          native[i] = not need.containsKey(f);
+        }
+        if (p.used.containsKey(f) or need.containsKey(f) or ["rt_init", "rt_load", "rt_main", "rt_tb", "rt_left_out"].contains(f)) {
+          if (not live[i]) {
+            live[i] = true;
+            queue.push(i);
+          }
+        }
+      }
+      for (v in this.in_table()) {
+        let i = v - ni;
+        if (i >= 0 and not live[i]) {
+          live[i] = true;
+          queue.push(i);
+        }
+      }
+    }
+    let by_number = this.exports["call_native"] - first;
+    var at = 0;
+    while (at < queue.len()) {
+      let i = queue[at];
+      at += 1;
+      let calls: list[int] = [];
+      code[i] = this.shifted(i, edits: calls);
+      for (v in calls) {
+        let j = v - ni;
+        if (j >= 0 and not live[j] and not (i == by_number and native[j])) {
+          live[j] = true;
+          queue.push(j);
+        }
+      }
+    }
+    let o: list[int] = [];
+    let missing: list[int] = [0, CALL];
+    uleb(edits: missing, this.exports["rt_left_out"]);
+    append(edits: missing, [0, END]);
+    for (i in 0..n) {
+      if (live[i]) {
+        uleb(edits: o, code[i].len());
+        append(edits: o, code[i]);
+      } else if (native[i]) {
+        uleb(edits: o, missing.len());
+        append(edits: o, missing);
+      } else {
+        append(edits: o, [3, 0, 0, END]);
+      }
+    }
+    return o;
   }
   func host(n: string): int {
     for (i in 0..this.hosts.len()) {
@@ -280,7 +353,7 @@ pub class ObjectRuntime {
     return 0 - 1;
   }
   ## The finished module. `table` goes behind the slots; `main` and `argv` are constant slots.
-  pub safe modifier func link(p: Program, table: list[int], main: int, argv: int): bytes {
+  pub safe modifier func link(p: Program, table: list[int], main: int, argv: int, reach: Reach): bytes {
     let nh = this.hosts.len();
     let nc = p.codes.len();
     let stream = p.sbase + p.nslots * 8;
@@ -351,11 +424,7 @@ pub class ObjectRuntime {
       uleb(edits: code, f.len());
       append(edits: code, f);
     }
-    for (i in 0..this.count[10]) {
-      let f = this.shifted(this.bodies[2 * i], this.bodies[2 * i + 1]);
-      uleb(edits: code, f.len());
-      append(edits: code, f);
-    }
+    append(edits: code, this.runtime_code(p, reach));
     for (c in p.codes) {
       let f = c.body;
       uleb(edits: code, f.len());
@@ -411,6 +480,22 @@ pub class ObjectRuntime {
     uleb(edits: o, names.len());
     append(edits: o, names);
     return bytesFromInts(o);
+  }
+  ## The functions whose address the runtime takes.
+  safe modifier func in_table(): list[int] {
+    let o: list[int] = [];
+    this.p = this.from_[9];
+    for (i in 0..this.count[9]) {
+      let k = this.u();
+      this.p = this.p + 1;
+      let off = this.u();
+      this.p = this.p + 1;
+      let n = this.u();
+      for (j in 0..n) {
+        o.push(this.u());
+      }
+    }
+    return o;
   }
   safe modifier func elements(): list[int] {
     let o: list[int] = [];

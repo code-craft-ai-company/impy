@@ -12,13 +12,17 @@ mkdir -p build "$(dirname "$out")"
 t="build/rt"
 # `library`: the module has no main function and exports its @cexport functions
 "$llvm" main.lpfree "$t.ll" wasm32 library
+# The linker (compiler/src/reach.loup) leaves out builtins a program cannot name, so each stays a function and is exported.
+sed -i -E '/^define i64 @(n_[a-zA-Z0-9_]+|call_native)\(/s/ noredzone \{$/ noinline noredzone {/' "$t.ll"
+awk -f size.awk hot.txt "$t.ll" >"$t.sized"; mv "$t.sized" "$t.ll"
 flags=(--target=wasm32-unknown-unknown -mbulk-memory -msign-ext -mnontrapping-fptoint)
 # Through assembler text, because Loup's inline assembler lines only make sense to the text assembler, whose own
 # type checker does not know what they do.
 clang "${flags[@]}" -O2 -Wno-override-module -S "$t.ll" -o "$t.s"
 clang "${flags[@]}" -Wa,--no-type-check -c "$t.s" -o "$t.o"
 # Loup marks @cexport functions as used but does not export them on wasm32, so name them (docs/loup-issues-runtime.md)
-exports=$(grep -A3 '^@cexport' main.lpfree | sed -n 's/^pub func \([a-z0-9_]*\)(.*/--export=\1/p')
+exports=$(grep -A3 '^@cexport' main.lpfree | sed -n 's/^pub func \([a-z0-9_]*\)(.*/--export=\1/p'
+  sed -n -E 's/^define i64 @(n_[a-zA-Z0-9_]+|call_native)\(.* noinline .*/--export=\1/p' "$t.ll")
 # --stack-first: running out of machine stack traps instead of overwriting data, and the linker relies on the low
 # addresses being free
 # shellcheck disable=SC2086

@@ -61,6 +61,9 @@ jobs:
         run: |
           python tests/syntax_errors.py "$PWD/build/impy" "$RUNNER_TEMP/cpython/Lib/test"
           python tests/syntax_corpus.py "$PWD/build/impy" "$RUNNER_TEMP/cpython/Lib"
+      - name: Nothing a program needs is left out
+        if: ${{ !cancelled() }}
+        run: python tests/left_out.py "$PWD/build/impy"
       - name: Scripts in Doom
         if: ${{ !cancelled() }}
         run: python tests/doom/run.py "$PWD/build/impy" doom/build/doom-headless "$RUNNER_TEMP/freedoom1.wad"

@@ -94,7 +94,9 @@ pub class Program {
   pub let rt: dict[string, int];
   pub let builtins: dict[int, bool];
   pub let libnames: dict[int, bool];
-  new(sbase: int, tbase: int, rt: dict[string, int], builtins: dict[int, bool], libnames: dict[int, bool]) {
+  pub let used: dict[string, bool]; # the runtime functions that generated code calls
+  pub let left: dict[int, bool]; # library functions whose body is left out (reach.loup)
+  new(sbase: int, tbase: int, rt: dict[string, int], builtins: dict[int, bool], libnames: dict[int, bool], left: dict[int, bool]) {
     this.slots = [];
     this.tags = [];
     this.a = [];
@@ -109,6 +111,8 @@ pub class Program {
     this.rt = rt;
     this.builtins = builtins;
     this.libnames = libnames;
+    this.used = {};
+    this.left = left;
   }
   safe modifier func add(tag: int, a: int, b: int): int {
     let i = this.nslots;

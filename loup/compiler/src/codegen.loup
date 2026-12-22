@@ -244,6 +244,7 @@ pub class Gen {
     this.f.c.push(l);
   }
   func rt(n: string): void {
+    this.p.used[n] = true;
     this.f.op1(W_CALL, this.rts[n]);
   }
   func i32(v: int): void {
@@ -2378,7 +2379,11 @@ pub class Gen {
     }
     this.at_pos(f7(s));
     if (this.fn_open(s * 8, f1(s), f0(s), doc(f2(s)))) {
-      this.stmts(f2(s));
+      if (this.p.left.containsKey(s)) {
+        this.rt("rt_left_out");
+      } else {
+        this.stmts(f2(s));
+      }
     }
     this.fn_close(s * 8, f1(s), ann);
     this.put(v);

@@ -103,7 +103,13 @@ Milliseconds on one 4-core cloud machine, best of five to seven runs:
 | 500k dict updates | 35 | 21 |
 | 200k string operations | 22 | 13 |
 
-So Impy is **slower than CPython** at present, by up to 2 times here (level on the integer loop). Start-up is 0.3 to 1.3 s, nearly all of it Loup compiling the module.
+So Impy is **slower than CPython** at present, by up to 2 times here (level on the integer loop).
+Library code that CPython has in C is further behind: turning floats into text takes 6 times as long, creating and comparing dataclasses 12, `json` 30.
+
+Start-up is about 0.4 s for a short script and 0.9 s for one that imports seven library modules. Nearly all of it is Loup compiling the
+module, so Impy leaves out the builtins and library functions whose names are nowhere in the program. A program that may use names not in
+its text (`getattr` with a computed name, `vars`, `dir`, `__dict__`, …) keeps them all and starts later. `IMPY_WHOLE=1` keeps them always.
+
 In Doom, 100 actors running `on_tick` cost about 2.5 ms of a 28.6 ms tic.
 
 ## Tests
@@ -114,8 +120,10 @@ GitHub runs all of these on every push to `main` and every pull request (`.githu
 python3.15 -I tests/differential.py $IMPY           # same output, exit code and error as CPython
 python3.15 tests/syntax_errors.py $IMPY CPYTHON/Lib/test    # accept or reject like CPython
 python3.15 tests/syntax_corpus.py $IMPY LIB_DIR
+python3.15 tests/left_out.py $IMPY                  # nothing that a program needs is left out
 python3.15 tests/doom/run.py $IMPY doom/build/doom-headless freedoom1.wad
 python3 tests/doom/storm.py doom/build/doom-headless freedoom1.wad      # random messages must not crash the game
+python3 tests/speed/compare.py 5 $IMPY OTHER_IMPY   # start-up and running time, not run by GitHub
 ```
 
 ## Licences

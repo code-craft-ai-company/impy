@@ -1,7 +1,7 @@
 @mode(host.dual)
 # From source files to one Wasm module: find what the program imports, compile every module, link.
 from io.fs import (isDir, isFile, listDir);
-from system.env import (cwd);
+from system.env import (cwd, env);
 from tree import (T, Y_ANNOTATIONS, Y_FUTURE, text);
 from scope import (Scopes);
 from source import (Failure, Source, decode, load);
@@ -9,6 +9,7 @@ from resource import (pack, resource);
 from program import (C_MODULE, C_TEXT, Module, Program);
 from codegen import (Gen, resolve);
 from link import (ObjectRuntime, table);
+from reach import (Reach);
 pub class Options {
   pub let path: list[string];
   pub let preload: list[string];
@@ -201,7 +202,9 @@ pub func compile(main: Source, argv: list[string], opt: Options): bytes {
   safe {
     let rt = ObjectRuntime(resource("rt.wasm"));
     rt.read();
-    let p = Program(rt.pages * 65536, rt.table, rt.exports, builtins, libnames);
+    let reach = Reach(srcs, env("IMPY_WHOLE").is_some());
+    reach.run();
+    let p = Program(rt.pages * 65536, rt.table, rt.exports, builtins, libnames, reach.left);
     let mods: list[Module] = [];
     for (i in 0..srcs.len()) {
       let s = srcs[i];
@@ -242,7 +245,7 @@ pub func compile(main: Source, argv: list[string], opt: Options): bytes {
     let argt = p.tuple(av);
     let mn = p.name(T.sym("__main__"));
     let t = table(p, mods);
-    return rt.link(p, t, mn, argt);
+    return rt.link(p, t, mn, argt, reach);
   }
 }
 func uses_library(s: Scopes, libnames: dict[int, bool]): bool {
