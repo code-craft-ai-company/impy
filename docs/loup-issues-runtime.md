@@ -8,7 +8,7 @@ To build one: `loup-llvm x.lpfree x.ll wasm32 library`, then `clang --target=was
 
 ## LR7: a module-level `buffer[int32, n]` reads negative elements without their sign (wrong result)
 
-Found while porting the Doom bridge. Not reported yet.
+Found while porting the Doom bridge. Reported as loup#3625.
 
 ```
 @mode(freestanding)
