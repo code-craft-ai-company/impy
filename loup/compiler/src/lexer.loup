@@ -1,0 +1,810 @@
+@mode(host.dual)
+# Python source text to tokens, following CPython's tokenizer. f-strings and t-strings are taken apart here.
+from tree import (SynErr, T);
+from unicode import (is_cont, is_start, nfkc);
+pub const EOF: int = 0;
+pub const NEWLINE: int = 1;
+pub const INDENT: int = 2;
+pub const DEDENT: int = 3;
+pub const IDENTIFIER: int = 4; # value: symbol
+pub const NUMBER: int = 5;
+pub const STRING: int = 6; # value: flags
+pub const FSTART: int = 7; # value: flags
+pub const FMIDDLE: int = 8; # value: flags
+pub const FEND: int = 9;
+pub const LPAR: int = 10;
+pub const RPAR: int = 11;
+pub const LSQB: int = 12;
+pub const RSQB: int = 13;
+pub const LBRACE: int = 14;
+pub const RBRACE: int = 15;
+pub const COMMA: int = 16;
+pub const COLON: int = 17;
+pub const DOT: int = 18;
+pub const SEMI: int = 19;
+pub const EQUAL: int = 20;
+pub const ARROW: int = 21;
+pub const COLONEQUAL: int = 22;
+pub const ELLIPSIS_TOKEN: int = 23;
+pub const EXCLAMATION: int = 24;
+pub const TILDE: int = 25;
+pub const BIN: int = 30; # BIN + operator code, see `op_code` in gen
+pub const AUG: int = 50; # AUG + operator code
+pub const CMP: int = 70; # CMP + comparison code: == != < <= > >=
+pub const KW: int = 100; # KW + keyword symbol
+# String flags.
+pub const RAW: int = 1;
+pub const BYTESTR: int = 2;
+pub const TRIPLE: int = 4;
+pub const UNI: int = 8;
+pub const TEMPLATE: int = 16;
+func digit(c: int): bool {
+  return c >= 48 and c <= 57;
+}
+func ident_ascii(c: int): bool {
+  return c >= 97 and c <= 122 or c >= 65 and c <= 90 or c == 95 or c >= 48 and c <= 57;
+}
+func hexdigit(c: int): bool {
+  return c >= 48 and c <= 57 or c >= 97 and c <= 102 or c >= 65 and c <= 70;
+}
+pub func fail(at: int, size: int, msg: string): void {
+  throw SynErr(at, size, msg);
+}
+pub class Lexer {
+  let src: bytes;
+  let len: int;
+  let size: int; # `size` counts the newline added at the end of a file that lacks one
+  var p: int;
+  pub let k: list[int];
+  pub let s: list[int];
+  pub let e: list[int];
+  pub let v: list[int];
+  let parens: list[int]; # open brackets, as the character that closes them
+  var fdepth: int;
+  new(src: bytes) {
+    this.src = src;
+    this.len = src.len();
+    this.p = 0;
+    this.k = [];
+    this.s = [];
+    this.e = [];
+    this.v = [];
+    this.parens = [];
+    this.fdepth = 0;
+    this.size = if (src.len() > 0 and (src[src.len() - 1] as int) != 10) {
+      src.len() + 1
+    } else {
+      src.len()
+    };
+  }
+  pub func at(i: int): int {
+    if (i < this.len) {
+      return this.src[i] as int;
+    }
+    return if (i < this.size) {
+      10
+    } else {
+      0 - 1
+    };
+  }
+  func add(k: int, s: int, e: int, v: int): void {
+    this.k.push(k);
+    this.s.push(s);
+    this.e.push(e);
+    this.v.push(v);
+  }
+  pub safe modifier func run(): void {
+    var ind = [0];
+    var alt = [0];
+    while (true) {
+      # the start of a line: measure the indentation
+      var col = 0;
+      var acol = 0;
+      var cont = 0 - 1;
+      var c = this.at(this.p);
+      while (true) {
+        if (c == 32) {
+          col += 1;
+          acol += 1;
+        } else if (c == 9) {
+          col = (col / 8 + 1) * 8;
+          acol += 1;
+        } else if (c == 12) {
+          col = 0;
+          acol = 0;
+        } else if (c == 92) {
+          if (cont < 0) {
+            cont = col;
+          }
+          this.continuation();
+          this.p = this.p - 1;
+        } else {
+          break;
+        }
+        this.p = this.p + 1;
+        c = this.at(this.p);
+      }
+      if (c == 35) {
+        this.comment();
+        c = this.at(this.p);
+      }
+      if (c == 10) {
+        this.p = this.p + 1;
+        continue;
+      }
+      if (c < 0) {
+        break;
+      }
+      if (cont >= 0) {
+        col = cont;
+        acol = cont;
+      }
+      let top = ind[ind.len() - 1];
+      let atop = alt[alt.len() - 1];
+      if (col == top) {
+        if (acol != atop) {
+          fail(this.p, 0, "inconsistent use of tabs and spaces in indentation");
+        }
+      } else if (col > top) {
+        if (ind.len() >= 100) {
+          fail(this.p, 0, "too many levels of indentation");
+        }
+        if (acol <= atop) {
+          fail(this.p, 0, "inconsistent use of tabs and spaces in indentation");
+        }
+        ind.push(col);
+        alt.push(acol);
+        this.add(INDENT, this.p, this.p, 0);
+      } else {
+        while (ind.len() > 1 and col < ind[ind.len() - 1]) {
+          ind.pop();
+          alt.pop();
+          this.add(DEDENT, this.p, this.p, 0);
+        }
+        if (col != ind[ind.len() - 1]) {
+          fail(this.p, 0, "unindent does not match any outer indentation level");
+        }
+        if (acol != alt[alt.len() - 1]) {
+          fail(this.p, 0, "inconsistent use of tabs and spaces in indentation");
+        }
+      }
+      # the logical line
+      while (true) {
+        this.space();
+        c = this.at(this.p);
+        if (c == 10) {
+          this.p = this.p + 1;
+          if (this.parens.len() > 0) {
+            continue;
+          }
+          this.add(NEWLINE, this.p - 1, this.p, 0);
+          break;
+        }
+        if (c < 0) {
+          if (this.parens.len() > 0) {
+            fail(this.len, 0, "unexpected EOF while parsing");
+          }
+          break;
+        }
+        this.token(c);
+      }
+    }
+    while (ind.len() > 1) {
+      ind.pop();
+      this.add(DEDENT, this.size, this.size, 0);
+    }
+    this.add(EOF, this.size, this.size, 0);
+  }
+  safe modifier func comment(): void {
+    while (true) {
+      let c = this.at(this.p);
+      if (c == 10 or c < 0) {
+        return;
+      }
+      this.p = this.p + 1;
+    }
+  }
+  ## At a backslash that joins lines: step over it and the newline.
+  safe modifier func continuation(): void {
+    if (this.at(this.p + 1) != 10) {
+      fail(this.p, 1, "unexpected character after line continuation character");
+    }
+    if (this.p + 2 >= this.size) {
+      fail(this.p, 1, "unexpected EOF while parsing");
+    }
+    this.p = this.p + 2;
+  }
+  safe modifier func space(): void {
+    while (true) {
+      let c = this.at(this.p);
+      if (c == 32 or c == 9 or c == 12) {
+        this.p = this.p + 1;
+      } else if (c == 35) {
+        this.comment();
+      } else if (c == 92) {
+        this.continuation();
+      } else {
+        return;
+      }
+    }
+  }
+  func open(at: int, close: int): void {
+    if (this.parens.len() >= 200) {
+      fail(at, 1, "too many nested parentheses");
+    }
+    this.parens.push(close);
+  }
+  func close(at: int, c: int): void {
+    if (this.parens.len() == 0) {
+      fail(at, 1, i"unmatched '{$char.of(c).unwrap().to_string()$}'");
+    }
+    if (this.parens.pop() != c) {
+      fail(at, 1, i"closing parenthesis '{$char.of(c).unwrap().to_string()$}' does not match opening parenthesis");
+    }
+  }
+  safe modifier func op(k: int, n: int): void {
+    this.add(k, this.p, this.p + n, 0);
+    this.p = this.p + n;
+  }
+  ## An operator that has an assignment form.
+  safe modifier func opeq(code: int, n: int): void {
+    if (this.at(this.p + n) == 61) {
+      this.op(AUG + code, n + 1);
+    } else {
+      this.op(BIN + code, n);
+    }
+  }
+  safe modifier func token(c: int): void {
+    if (c >= 97 and c <= 122 or c >= 65 and c <= 90 or c == 95 or c >= 128) {
+      this.word(c);
+      return;
+    }
+    if (digit(c) or c == 46 and digit(this.at(this.p + 1))) {
+      this.number(c);
+      return;
+    }
+    let d = this.at(this.p + 1);
+    if (c == 40) {
+      this.open(this.p, 41);
+      this.op(LPAR, 1);
+      return;
+    }
+    if (c == 41) {
+      this.close(this.p, c);
+      this.op(RPAR, 1);
+      return;
+    }
+    if (c == 44) {
+      this.op(COMMA, 1);
+      return;
+    }
+    if (c == 46) {
+      if (d == 46 and this.at(this.p + 2) == 46) {
+        this.op(ELLIPSIS_TOKEN, 3);
+      } else {
+        this.op(DOT, 1);
+      }
+      return;
+    }
+    if (c == 61) {
+      if (d == 61) {
+        this.op(CMP, 2);
+      } else {
+        this.op(EQUAL, 1);
+      }
+      return;
+    }
+    if (c == 58) {
+      if (d == 61) {
+        this.op(COLONEQUAL, 2);
+      } else {
+        this.op(COLON, 1);
+      }
+      return;
+    }
+    if (c == 34 or c == 39) {
+      this.str(this.p, this.p, 0, false);
+      return;
+    }
+    if (c == 91) {
+      this.open(this.p, 93);
+      this.op(LSQB, 1);
+      return;
+    }
+    if (c == 93) {
+      this.close(this.p, c);
+      this.op(RSQB, 1);
+      return;
+    }
+    if (c == 123) {
+      this.open(this.p, 125);
+      this.op(LBRACE, 1);
+      return;
+    }
+    if (c == 125) {
+      this.close(this.p, c);
+      this.op(RBRACE, 1);
+      return;
+    }
+    if (c == 43) {
+      this.opeq(0, 1);
+      return;
+    }
+    if (c == 45) {
+      if (d == 62) {
+        this.op(ARROW, 2);
+      } else {
+        this.opeq(1, 1);
+      }
+      return;
+    }
+    if (c == 42) {
+      if (d == 42) {
+        this.opeq(6, 2);
+      } else {
+        this.opeq(2, 1);
+      }
+      return;
+    }
+    if (c == 64) {
+      this.opeq(3, 1);
+      return;
+    }
+    if (c == 47) {
+      if (d == 47) {
+        this.opeq(12, 2);
+      } else {
+        this.opeq(4, 1);
+      }
+      return;
+    }
+    if (c == 37) {
+      this.opeq(5, 1);
+      return;
+    }
+    if (c == 60) {
+      if (d == 60) {
+        this.opeq(7, 2);
+      } else if (d == 61) {
+        this.op(CMP + 3, 2);
+      } else if (d == 62) {
+        this.op(CMP + 1, 2);
+        this.v[this.v.len() - 1] = 1;
+      } else {
+        this.op(CMP + 2, 1);
+      }
+      return;
+    }
+    if (c == 62) {
+      if (d == 62) {
+        this.opeq(8, 2);
+      } else if (d == 61) {
+        this.op(CMP + 5, 2);
+      } else {
+        this.op(CMP + 4, 1);
+      }
+      return;
+    }
+    if (c == 124) {
+      this.opeq(9, 1);
+      return;
+    }
+    if (c == 94) {
+      this.opeq(10, 1);
+      return;
+    }
+    if (c == 38) {
+      this.opeq(11, 1);
+      return;
+    }
+    if (c == 126) {
+      this.op(TILDE, 1);
+      return;
+    }
+    if (c == 59) {
+      this.op(SEMI, 1);
+      return;
+    }
+    if (c == 33 and d == 61) {
+      this.op(CMP + 1, 2);
+      return;
+    }
+    if (c == 33) {
+      this.op(EXCLAMATION, 1);
+      return;
+    }
+    fail(this.p, 1, if (c < 32) {
+      "invalid non-printable character"
+    } else {
+      "invalid syntax"
+    });
+  }
+  ## A name, a keyword, or a string prefix.
+  safe modifier func word(c0: int): void {
+    let s = this.p;
+    var i = s;
+    var wide = false;
+    var c = c0;
+    var fl = 0;
+    var fstr = false;
+    var pre = true;
+    while (true) {
+      if (pre and (c == 34 or c == 39)) {
+        this.str(s, i, fl, fstr);
+        return;
+      }
+      if (not ident_ascii(c)) {
+        if (c < 128) {
+          break;
+        }
+        wide = true;
+      }
+      if (pre) {
+        # r u b f t, and r together with b, f or t
+        let l = c | 32;
+        let raw = (fl & RAW) != 0;
+        let kind = fstr or (fl & (BYTESTR | UNI)) != 0;
+        if (c >= 128 or c == 95) {
+          pre = false;
+        } else if (l == 114 and not raw and (fl & UNI) == 0) {
+          fl = fl | RAW;
+        } else if (l == 98 and not kind) {
+          fl = fl | BYTESTR;
+        } else if (l == 117 and i == s) {
+          fl = fl | UNI;
+        } else if (l == 102 and not kind) {
+          fstr = true;
+        } else if (l == 116 and not kind) {
+          fstr = true;
+          fl = fl | TEMPLATE;
+        } else {
+          pre = false;
+        }
+      }
+      i = i + 1;
+      c = this.at(i);
+    }
+    this.p = i;
+    let word = this.src.slice(s, i).decode();
+    if (not wide) {
+      let y = T.sym(word);
+      this.add(if (y < 35) {
+        KW + y
+      } else {
+        IDENTIFIER
+      }, s, i, y);
+      return;
+    }
+    var at = s;
+    var first = true;
+    for (ch in word.scalars()) {
+      let cp = ch.toInt();
+      if (not (if (first) {
+        is_start(cp)
+      } else {
+        is_cont(cp)
+      })) {
+        fail(at, 1, i"invalid character '{$ch.to_string()$}'");
+      }
+      first = false;
+      at += ch.to_string().byteLength();
+    }
+    this.add(IDENTIFIER, s, i, T.sym(nfkc(word)));
+  }
+  ## Digits with single underscores between them; returns the position after them.
+  func digits(from_: int, kind: string): int {
+    var i = from_;
+    while (true) {
+      if (not digit(this.at(i))) {
+        fail(i, 1, i"invalid {$kind$} literal");
+      }
+      while (digit(this.at(i))) {
+        i += 1;
+      }
+      if (this.at(i) != 95) {
+        return i;
+      }
+      i += 1;
+    }
+    return i;
+  }
+  func radix(i0: int, kind: int): int {
+    var i = i0;
+    let name = if (kind == 16) {
+      "hexadecimal"
+    } else if (kind == 8) {
+      "octal"
+    } else {
+      "binary"
+    };
+    while (true) {
+      if (this.at(i) == 95) {
+        i += 1;
+      }
+      var n = 0;
+      while (true) {
+        let c = this.at(i);
+        if (kind == 16 and hexdigit(c) or kind == 8 and c >= 48 and c <= 55 or kind == 2 and (c == 48 or c == 49)) {
+          n += 1;
+          i += 1;
+        } else {
+          break;
+        }
+      }
+      if (n == 0 or digit(this.at(i))) {
+        fail(i, 1, i"invalid {$name$} literal");
+      }
+      if (this.at(i) != 95) {
+        this.after_number(i, name);
+        return i;
+      }
+    }
+    return i;
+  }
+  func ahead(i: int, w: string): bool {
+    for (j in 0..w.len()) {
+      if (this.at(i + j) != w.byteAt(j)) {
+        return false;
+      }
+    }
+    return true;
+  }
+  ## Only a few keywords may follow a number directly.
+  func after_number(i: int, kind: string): void {
+    let c = this.at(i);
+    if (not ident_ascii(c)) {
+      return;
+    }
+    for (w in ["and", "else", "for", "if", "in", "is", "or", "not"]) {
+      if (this.ahead(i, w)) {
+        return;
+      }
+    }
+    fail(i, 1, i"invalid {$kind$} literal");
+  }
+  ## The value of a NUMBER token is 0 for an integer, 1 for a float, 2 for an imaginary number; bigger radixes are 16, 8 and 2.
+  safe modifier func number(c: int): void {
+    let s = this.p;
+    var i = s;
+    let d = this.at(s + 1) | 32;
+    var kind = 0;
+    if (c == 48 and (d == 120 or d == 111 or d == 98)) {
+      kind = if (d == 120) {
+        16
+      } else if (d == 111) {
+        8
+      } else {
+        2
+      };
+      i = this.radix(s + 2, kind);
+      this.add(NUMBER, s, i, kind);
+      this.p = i;
+      return;
+    }
+    if (c != 46) {
+      i = this.digits(s, "decimal");
+    }
+    if (this.at(i) == 46) {
+      kind = 1;
+      i += 1;
+      if (digit(this.at(i))) {
+        i = this.digits(i, "decimal");
+      }
+    }
+    if ((this.at(i) | 32) == 101) {
+      let n = this.at(i + 1);
+      if (digit(n)) {
+        kind = 1;
+        i = this.digits(i + 1, "decimal");
+      } else if (n == 43 or n == 45) {
+        kind = 1;
+        i = this.digits(i + 2, "decimal");
+      }
+    }
+    if ((this.at(i) | 32) == 106) {
+      kind = 2;
+      i += 1;
+    }
+    if (kind == 0 and c == 48) {
+      for (j in s..i) {
+        let x = this.at(j);
+        if (x != 48 and x != 95) {
+          fail(s, i - s, "leading zeros in decimal integer literals are not permitted; use an 0o prefix for octal integers");
+        }
+      }
+    }
+    if (kind == 0 and i - s > 4300) {
+      var n = 0;
+      for (j in s..i) {
+        if (this.at(j) != 95) {
+          n += 1;
+        }
+      }
+      if (n > 4300) {
+        fail(s, i - s, "Exceeds the limit (4300 digits) for integer string conversion");
+      }
+    }
+    this.after_number(i, if (kind == 2) {
+      "imaginary"
+    } else {
+      "decimal"
+    });
+    this.add(NUMBER, s, i, kind);
+    this.p = i;
+  }
+  ## A string whose prefix starts at `s` and whose quote is at `q`.
+  safe modifier func str(s: int, q: int, fl0: int, fstr: bool): void {
+    let qc = this.at(q);
+    var fl = fl0;
+    var i = q + 1;
+    if (this.at(q + 1) == qc and this.at(q + 2) == qc) {
+      fl = fl | TRIPLE;
+      i = q + 3;
+    }
+    if (fstr) {
+      if (this.fdepth >= 149) {
+        fail(s, 1, "too many nested f-strings or t-strings");
+      }
+      this.fdepth = this.fdepth + 1;
+      this.add(FSTART, s, i, fl);
+      this.p = i;
+      this.fpart(qc, fl, false, s);
+      this.fdepth = this.fdepth - 1;
+      return;
+    }
+    let triple = (fl & TRIPLE) != 0;
+    let wide = (fl & BYTESTR) == 0;
+    while (true) {
+      let c = this.at(i);
+      if (c < 0 or c == 10 and not triple) {
+        fail(s, 1, if (triple) {
+          "unterminated triple-quoted string literal"
+        } else {
+          "unterminated string literal"
+        });
+      }
+      if (c == 92) {
+        i += 2;
+        continue;
+      }
+      if (c == qc) {
+        if (not triple) {
+          i += 1;
+          break;
+        }
+        if (this.at(i + 1) == qc and this.at(i + 2) == qc) {
+          i += 3;
+          break;
+        }
+      }
+      if (c >= 128 and not wide) {
+        fail(s, i - s, "bytes can only contain ASCII literal characters");
+      }
+      i += 1;
+    }
+    if (i > this.size) {
+      fail(s, 1, "unterminated string literal");
+    }
+    this.add(STRING, s, i, fl);
+    this.p = i;
+  }
+  ## The text of an f-string up to its closing quote, or of a format specification up to its `}`.
+  safe modifier func fpart(qc: int, fl: int, spec: bool, begin: int): void {
+    let triple = (fl & TRIPLE) != 0;
+    let raw = (fl & RAW) != 0;
+    let what = if ((fl & TEMPLATE) != 0) {
+      "t-string"
+    } else {
+      "f-string"
+    };
+    var from_ = this.p;
+    var i = this.p;
+    while (true) {
+      let c = this.at(i);
+      if (c < 0 or c == 10 and not triple) {
+        fail(begin, 1, i"unterminated {$if (triple) { "triple-quoted " } else { "" }$}{$what$} literal");
+      }
+      if (c == qc and (not triple or this.at(i + 1) == qc and this.at(i + 2) == qc)) {
+        if (spec) {
+          fail(i, 1, i"{$what$}: expecting '\}'");
+        }
+        if (i > from_) {
+          this.add(FMIDDLE, from_, i, fl);
+        }
+        let n = if (triple) {
+          3
+        } else {
+          1
+        };
+        this.add(FEND, i, i + n, fl);
+        this.p = i + n;
+        return;
+      }
+      if (c == 92) {
+        let d = this.at(i + 1);
+        if (d == 123 or d == 125) {
+          i += 1;
+          continue;
+        }
+        if (d == 78 and not raw and this.at(i + 2) == 123) {
+          i += 3;
+          while (true) {
+            let x = this.at(i);
+            if (x == 125) {
+              i += 1;
+              break;
+            }
+            if (x < 0 or x == 10 or x == qc) {
+              fail(i, 1, "(unicode error) malformed \\N character escape");
+            }
+            i += 1;
+          }
+          continue;
+        }
+        i += 2;
+        continue;
+      }
+      if (c == 125) {
+        if (spec) {
+          if (i > from_) {
+            this.add(FMIDDLE, from_, i, fl);
+          }
+          this.p = i;
+          return;
+        }
+        if (this.at(i + 1) == 125) {
+          i += 2;
+          continue;
+        }
+        fail(i, 1, i"{$what$}: single '\}' is not allowed");
+      }
+      if (c == 123) {
+        if (not spec and this.at(i + 1) == 123) {
+          i += 2;
+          continue;
+        }
+        if (i > from_) {
+          this.add(FMIDDLE, from_, i, fl);
+        }
+        this.p = i;
+        this.open(i, 125);
+        this.op(LBRACE, 1);
+        this.field(qc, fl, begin);
+        i = this.p;
+        from_ = i;
+        continue;
+      }
+      i += 1;
+    }
+  }
+  ## A replacement field, after its `{`.
+  safe modifier func field(qc: int, fl: int, begin: int): void {
+    let h = this.parens.len();
+    while (true) {
+      this.space();
+      let c = this.at(this.p);
+      if (c < 0) {
+        fail(this.len, 0, "f-string: expecting '}'");
+      }
+      if (c == 10) {
+        this.p = this.p + 1;
+        continue;
+      }
+      if (this.parens.len() == h) {
+        if (c == 125) {
+          this.close(this.p, c);
+          this.op(RBRACE, 1);
+          return;
+        }
+        if (c == 58) {
+          this.op(COLON, 1);
+          this.fpart(qc, fl, true, begin);
+          this.close(this.p, 125);
+          this.op(RBRACE, 1);
+          return;
+        }
+      }
+      this.token(c);
+    }
+  }
+}

@@ -1,0 +1,49 @@
+@mode(host.dual)
+from tree import (SynErr, T);
+from parser import (Parser);
+from dump import (dump);
+from source import (Failure, Source, decode, load);
+func read(f: string): bytes {
+  if (not exists(f)) {
+    printErr(i"impy: can't open file '{$f$}': No such file or directory (os error 2)\n");
+    exit(2);
+  }
+  let b = readBytes(f);
+  try {
+    return decode(b);
+  } catch (Failure as e) {
+    printErr(i"  File \"{$f$}\"\nSyntaxError: {$e.message$}\n");
+    exit(1);
+  }
+  return b;
+}
+func main(): int {
+  let a = runtime.args();
+  let cmd = a[0];
+  if (cmd == "ast") {
+    print(dump(load("__main__", a[1], read(a[1]), false).body));
+    return 0;
+  }
+  if (cmd == "check" and a[1] == "--verdicts") {
+    for (i in 2..a.len()) {
+      try {
+        let s = load("__main__", a[i], decode(readBytes(a[i])), false);
+        print("ok\n");
+      } catch (Failure as e) {
+        let l = e.message.trimEnd().split("\n");
+        print(l[l.len() - 1] + "\n");
+      }
+    }
+    return 0;
+  }
+  var bad = 0;
+  for (i in 1..a.len()) {
+    try {
+      let s = load("__main__", a[i], read(a[i]), false);
+    } catch (Failure as e) {
+      printErr(e.message);
+      bad = 1;
+    }
+  }
+  return bad;
+}

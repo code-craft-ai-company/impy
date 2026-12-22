@@ -1,0 +1,2212 @@
+@mode(host.dual)
+# Recursive-descent parser for the Python 3.15 grammar. It stops at the first error with a SynErr.
+from tree import (ALIAS, ATTR, AWAIT, BINOP, BOOL, BOOLOP, BYTES, CALL, CASE, COMPARE, DICT, DICTCOMP, ELIF, ELLIPSIS, FINTERP, FLIT, FSTRING, GENERATOR, GENEXP, HANDLER, IDENT, IFEXP, KEYWORD, LAMBDA, LIST, LISTCOMP, MAPITEM, NAME, NONE, NUM, PARAM, PARAMS, PARAMSPEC, P_AS, P_CLASS, P_KW, P_MAP, P_OR, P_SEQ, P_SINGLE, P_STAR, P_VALUE, SET, SETCOMP, SLICE, STARRED, STR, SUBSCRIPT, S_ANN, S_ASSERT, S_ASSIGN, S_AUG, S_BREAK, S_CLASS, S_CONTINUE, S_DEF, S_DELETE, S_EXPR, S_FOR, S_FROM, S_GLOBAL, S_IF, S_IMPORT, S_MATCH, S_NONLOCAL, S_PASS, S_RAISE, S_RETURN, S_TRY, S_TYPE, S_WHILE, S_WITH, SynErr, T, TSTRING, TUPLE, TYPEPARAMS, TYPEVAR, TYPEVARTUPLE, UNARY, WALRUS, WITHITEM, YIELD, YIELDFROM, Y_BARRY, Y_CASE, Y_FUTURE, Y_LAZY, Y_MATCH, Y_STAR, Y_TYPE, Y_UNDER, end, f0, f1, kind, li, ll, mk4, mk5, mk8, mklist, setf, start, text);
+from lexer import (ARROW, AUG, BIN, BYTESTR, CMP, COLON, COLONEQUAL, COMMA, DEDENT, DOT, ELLIPSIS_TOKEN, EOF, EQUAL, EXCLAMATION, FEND, FMIDDLE, FSTART, IDENTIFIER, INDENT, KW, LBRACE, LPAR, LSQB, Lexer, NEWLINE, NUMBER, RAW, RBRACE, RPAR, RSQB, SEMI, STRING, TEMPLATE, TILDE, TRIPLE, fail);
+from number import (bits, decimal, parse_float, small);
+from unicode import (by_name);
+const K_FALSE: int = 100;
+const K_NONE: int = 101;
+const K_TRUE: int = 102;
+const K_AND: int = 103;
+const K_AS: int = 104;
+const K_ASSERT: int = 105;
+const K_ASYNC: int = 106;
+const K_AWAIT: int = 107;
+const K_BREAK: int = 108;
+const K_CLASS: int = 109;
+const K_CONTINUE: int = 110;
+const K_DEF: int = 111;
+const K_DEL: int = 112;
+const K_ELIF: int = 113;
+const K_ELSE: int = 114;
+const K_EXCEPT: int = 115;
+const K_FINALLY: int = 116;
+const K_FOR: int = 117;
+const K_FROM: int = 118;
+const K_GLOBAL: int = 119;
+const K_IF: int = 120;
+const K_IMPORT: int = 121;
+const K_IN: int = 122;
+const K_IS: int = 123;
+const K_LAMBDA: int = 124;
+const K_NONLOCAL: int = 125;
+const K_NOT: int = 126;
+const K_OR: int = 127;
+const K_PASS: int = 128;
+const K_RAISE: int = 129;
+const K_RETURN: int = 130;
+const K_TRY: int = 131;
+const K_WHILE: int = 132;
+const K_WITH: int = 133;
+const K_YIELD: int = 134;
+const T_STAR: int = 32;
+const T_STARSTAR: int = 36;
+const T_SLASH: int = 34;
+const T_AT: int = 33;
+const T_VBAR: int = 39;
+const T_PLUS: int = 30;
+const T_MINUS: int = 31;
+## Binding strength of a binary operator token, 0 if it is not one.
+func prec(k: int): int {
+  if (k < 30 or k > 42 or k == T_STARSTAR) {
+    return 0;
+  }
+  if (k <= 31) {
+    return 5;
+  }
+  if (k <= 35 or k == 42) {
+    return 6;
+  }
+  if (k <= 38) {
+    return 4;
+  }
+  return if (k == 39) {
+    1
+  } else if (k == 40) {
+    2
+  } else {
+    3
+  };
+}
+func utf8(edits o: list[int], c: int): void {
+  if (c < 128) {
+    o.push(c);
+  } else if (c < 2048) {
+    o.push(192 + c / 64);
+    o.push(128 + c % 64);
+  } else if (c < 65536) {
+    o.push(224 + c / 4096);
+    o.push(128 + c / 64 % 64);
+    o.push(128 + c % 64);
+  } else {
+    o.push(240 + c / 262144);
+    o.push(128 + c / 4096 % 64);
+    o.push(128 + c / 64 % 64);
+    o.push(128 + c % 64);
+  }
+}
+func hexval(c: int): int {
+  if (c >= 48 and c <= 57) {
+    return c - 48;
+  }
+  let l = c | 32;
+  return if (l >= 97 and l <= 102) {
+    l - 87
+  } else {
+    0 - 1
+  };
+}
+pub class Parser {
+  let src: bytes;
+  let k: list[int];
+  let s: list[int];
+  let e: list[int];
+  let v: list[int];
+  var i: int;
+  var barry: bool;
+  let lx: Lexer;
+  new(src: bytes) {
+    let lx = Lexer(src);
+    safe {
+      lx.run();
+    }
+    this.lx = lx;
+    this.src = src;
+    this.k = lx.k;
+    this.s = lx.s;
+    this.e = lx.e;
+    this.v = lx.v;
+    this.i = 0;
+    this.barry = false;
+  }
+  func cur(): int {
+    return this.k[this.i];
+  }
+  func peek(n: int): int {
+    let j = this.i + n;
+    return if (j < this.k.len()) {
+      this.k[j]
+    } else {
+      EOF
+    };
+  }
+  func here(): int {
+    return this.s[this.i];
+  }
+  ## End of the last token consumed.
+  func pe(): int {
+    return if (this.i > 0) {
+      this.e[this.i - 1]
+    } else {
+      0
+    };
+  }
+  safe modifier func next(): void {
+    this.i = this.i + 1;
+  }
+  safe modifier func eat(k: int): bool {
+    if (this.k[this.i] == k) {
+      this.i = this.i + 1;
+      return true;
+    }
+    return false;
+  }
+  func bad(msg: string): void {
+    let k = this.cur();
+    let a = this.here();
+    let m = if (msg != "") {
+      msg
+    } else if (k == INDENT) {
+      "unexpected indent"
+    } else if (k == DEDENT) {
+      "unexpected unindent"
+    } else if (k == EOF) {
+      "unexpected EOF while parsing"
+    } else {
+      "invalid syntax"
+    };
+    fail(a, this.e[this.i] - a, m);
+  }
+  safe modifier func need(k: int, what: string): void {
+    if (this.k[this.i] != k) {
+      this.bad(i"expected {$what$}");
+    }
+    this.i = this.i + 1;
+  }
+  func badnode(n: int, msg: string): void {
+    fail(start(n), end(n) - start(n), msg);
+  }
+  safe modifier func ident(): int {
+    if (this.k[this.i] != IDENTIFIER) {
+      this.bad("");
+    }
+    this.i = this.i + 1;
+    return this.v[this.i - 1];
+  }
+  # ---- statements
+  pub safe modifier func module(): int {
+    var o: list[int] = [];
+    while (this.cur() != EOF) {
+      this.statement(edits: o);
+    }
+    return mklist(o);
+  }
+  safe modifier func statement(edits o: list[int]): void {
+    let k = this.cur();
+    let s = this.here();
+    if (k < KW) {
+      if (k == T_AT) {
+        o.push(this.decorated());
+        return;
+      }
+      if (k == IDENTIFIER and this.v[this.i] == Y_MATCH and this.is_match()) {
+        o.push(this.match_stmt());
+        return;
+      }
+      this.simple_line(edits: o);
+      return;
+    }
+    if (k == K_IF) {
+      this.next();
+      o.push(this.if_stmt(s));
+      return;
+    }
+    if (k == K_DEF) {
+      o.push(this.def_stmt(s, 0, 0));
+      return;
+    }
+    if (k == K_FOR) {
+      o.push(this.for_stmt(s, 0));
+      return;
+    }
+    if (k == K_WHILE) {
+      this.next();
+      let t = this.named();
+      let b = this.block();
+      let e = this.orelse();
+      o.push(mk4(S_WHILE, s, this.pe(), t, b, e, 0));
+      return;
+    }
+    if (k == K_CLASS) {
+      o.push(this.class_stmt(s, 0));
+      return;
+    }
+    if (k == K_TRY) {
+      o.push(this.try_stmt(s));
+      return;
+    }
+    if (k == K_WITH) {
+      o.push(this.with_stmt(s, 0));
+      return;
+    }
+    if (k == K_ASYNC) {
+      o.push(this.async_stmt(s, 0));
+      return;
+    }
+    this.simple_line(edits: o);
+  }
+  safe modifier func simple_line(edits o: list[int]): void {
+    while (true) {
+      o.push(this.simple());
+      if (this.eat(SEMI)) {
+        if (this.eat(NEWLINE)) {
+          return;
+        }
+        continue;
+      }
+      if (not this.eat(NEWLINE)) {
+        this.bad("");
+      }
+      return;
+    }
+  }
+  safe modifier func block(): int {
+    this.need(COLON, "':'");
+    var o: list[int] = [];
+    if (this.eat(NEWLINE)) {
+      if (not this.eat(INDENT)) {
+        this.bad("expected an indented block");
+      }
+      while (not this.eat(DEDENT)) {
+        this.statement(edits: o);
+      }
+    } else {
+      this.simple_line(edits: o);
+    }
+    return mklist(o);
+  }
+  safe modifier func orelse(): int {
+    return if (this.eat(K_ELSE)) {
+      this.block()
+    } else {
+      0
+    };
+  }
+  safe modifier func if_stmt(s: int): int {
+    let t = this.named();
+    let b = this.block();
+    var c: list[int] = [];
+    while (true) {
+      let a = this.here();
+      if (this.eat(K_ELIF)) {
+        let x = this.named();
+        let y = this.block();
+        c.push(mk4(ELIF, a, this.pe(), x, y, 0, 0));
+        continue;
+      }
+      if (this.eat(K_ELSE)) {
+        let y = this.block();
+        c.push(mk4(ELIF, a, this.pe(), 0, y, 0, 0));
+      }
+      break;
+    }
+    return mk4(S_IF, s, this.pe(), t, b, mklist(c), 0);
+  }
+  safe modifier func async_stmt(s: int, decos: int): int {
+    this.next();
+    let k = this.cur();
+    if (k == K_DEF) {
+      return this.def_stmt(s, decos, 1);
+    }
+    if (decos == 0 and k == K_FOR) {
+      return this.for_stmt(s, 1);
+    }
+    if (decos == 0 and k == K_WITH) {
+      return this.with_stmt(s, 1);
+    }
+    this.bad("");
+    return 0;
+  }
+  safe modifier func decorated(): int {
+    let s = this.here();
+    var d: list[int] = [];
+    while (this.eat(T_AT)) {
+      d.push(this.named());
+      if (not this.eat(NEWLINE)) {
+        this.bad("");
+      }
+    }
+    let l = mklist(d);
+    let k = this.cur();
+    if (k == K_DEF) {
+      return this.def_stmt(s, l, 0);
+    }
+    if (k == K_CLASS) {
+      return this.class_stmt(s, l);
+    }
+    if (k == K_ASYNC) {
+      return this.async_stmt(s, l);
+    }
+    this.bad("expected function or class definition after decorator");
+    return 0;
+  }
+  safe modifier func def_stmt(s: int, decos: int, is_async: int): int {
+    this.next();
+    let at = this.here();
+    let n = this.ident();
+    let tp = this.typeparams();
+    this.need(LPAR, "'('");
+    let ps = this.params(RPAR, true);
+    this.need(RPAR, "')'");
+    let r = if (this.eat(ARROW)) {
+      this.expr()
+    } else {
+      0
+    };
+    let b = this.block();
+    return mk8(S_DEF, s, this.pe(), n, ps, b, decos, r, tp, is_async, at);
+  }
+  safe modifier func class_stmt(s: int, decos: int): int {
+    this.next();
+    let at = this.here();
+    let n = this.ident();
+    let tp = this.typeparams();
+    var a = 0;
+    var kw = 0;
+    var has = 0;
+    if (this.eat(LPAR)) {
+      has = 1;
+      let c = this.args(s, 0, false);
+      a = f1(c);
+      kw = T.n[c + 5];
+    }
+    let b = this.block();
+    return mk8(S_CLASS, s, this.pe(), n, a, b, decos, kw, tp, has, at);
+  }
+  safe modifier func for_stmt(s: int, is_async: int): int {
+    this.next();
+    let t = this.targets();
+    this.need(K_IN, "'in'");
+    let it = this.star_exprs();
+    let b = this.block();
+    let e = this.orelse();
+    return mk5(S_FOR, s, this.pe(), t, it, b, e, is_async);
+  }
+  safe modifier func with_stmt(s: int, is_async: int): int {
+    this.next();
+    var l = 0;
+    if (this.cur() == LPAR) {
+      let at = this.i;
+      try {
+        l = this.with_parens();
+      } catch (SynErr as e) {
+        l = 0;
+      }
+      if (l == 0) {
+        this.i = at;
+      }
+    }
+    if (l == 0) {
+      var o = [this.with_item()];
+      while (this.eat(COMMA)) {
+        o.push(this.with_item());
+      }
+      l = mklist(o);
+    }
+    let b = this.block();
+    return mk4(S_WITH, s, this.pe(), l, b, is_async, 0);
+  }
+  ## `(a as b, c, )` followed by a colon, or 0 if that is not what stands here.
+  safe modifier func with_parens(): int {
+    this.next();
+    var o = [this.with_item()];
+    while (this.eat(COMMA)) {
+      if (this.cur() == RPAR) {
+        break;
+      }
+      o.push(this.with_item());
+    }
+    if (not this.eat(RPAR) or this.cur() != COLON) {
+      return 0;
+    }
+    return mklist(o);
+  }
+  safe modifier func with_item(): int {
+    let s = this.here();
+    let x = this.expr();
+    var t = 0;
+    if (this.eat(K_AS)) {
+      t = this.target();
+      if (kind(t) == STARRED) {
+        this.badnode(t, "starred assignment target must be in a list or tuple");
+      }
+    }
+    return mk4(WITHITEM, s, this.pe(), x, t, 0, 0);
+  }
+  safe modifier func try_stmt(s: int): int {
+    this.next();
+    let b = this.block();
+    var h: list[int] = [];
+    var star = 0;
+    var e = 0;
+    var f = 0;
+    while (this.cur() == K_EXCEPT) {
+      let a = this.here();
+      this.next();
+      let st = if (this.eat(T_STAR)) {
+        1
+      } else {
+        0
+      };
+      if (h.len() > 0 and st != star) {
+        this.bad("cannot have both 'except' and 'except*' on the same 'try'");
+      }
+      star = st;
+      var t = 0;
+      var n = 0 - 1;
+      var at = 0;
+      if (this.cur() != COLON) {
+        let ts = this.here();
+        t = this.expr();
+        if (this.cur() == COMMA) {
+          var l = [t];
+          while (this.eat(COMMA)) {
+            if (this.cur() == COLON) {
+              break;
+            }
+            l.push(this.expr());
+          }
+          t = mk4(TUPLE, ts, this.pe(), mklist(l), 0, 0, 0);
+          if (this.cur() == K_AS) {
+            this.bad("multiple exception types must be parenthesized when using 'as'");
+          }
+        } else if (this.eat(K_AS)) {
+          at = this.here();
+          n = this.ident();
+        }
+      } else if (st == 1) {
+        this.bad("expected one or more exception types");
+      }
+      let hb = this.block();
+      h.push(mk4(HANDLER, a, this.pe(), t, n, hb, at));
+    }
+    if (h.len() > 0) {
+      e = this.orelse();
+    }
+    if (this.eat(K_FINALLY)) {
+      f = this.block();
+    } else if (h.len() == 0) {
+      this.bad("expected 'except' or 'finally' block");
+    }
+    return mk5(S_TRY, s, this.pe(), b, mklist(h), e, f, star);
+  }
+  safe modifier func typeparams(): int {
+    let s = this.here();
+    if (not this.eat(LSQB)) {
+      return 0;
+    }
+    var o: list[int] = [];
+    while (true) {
+      let a = this.here();
+      var k = TYPEVAR;
+      if (this.eat(T_STAR)) {
+        k = TYPEVARTUPLE;
+      } else if (this.eat(T_STARSTAR)) {
+        k = PARAMSPEC;
+      }
+      if (this.cur() == RSQB and o.len() == 0) {
+        this.bad("Type parameter list cannot be empty");
+      }
+      let n = this.ident();
+      var b = 0;
+      var d = 0;
+      if (k == TYPEVAR and this.eat(COLON)) {
+        b = this.expr();
+      }
+      if (this.eat(EQUAL)) {
+        let ds = this.here();
+        d = if (k == TYPEVARTUPLE and this.eat(T_STAR)) {
+          this.starred(ds)
+        } else {
+          this.expr()
+        };
+      }
+      o.push(mk4(k, a, this.pe(), n, b, d, 0));
+      if (this.eat(COMMA)) {
+        if (this.eat(RSQB)) {
+          break;
+        }
+        continue;
+      }
+      this.need(RSQB, "']'");
+      break;
+    }
+    return mk4(TYPEPARAMS, s, this.pe(), mklist(o), 0, 0, 0);
+  }
+  ## A parameter list up to (not including) the token `stop`.
+  safe modifier func params(stop: int, ann: bool): int {
+    let s = this.here();
+    var pos: list[int] = [];
+    var args: list[int] = [];
+    var va = 0;
+    var kwo: list[int] = [];
+    var kw = 0;
+    var star = false;
+    var slash = false;
+    var dflt = false;
+    while (this.cur() != stop) {
+      if (this.eat(T_STAR)) {
+        if (star) {
+          this.bad("* argument may appear only once");
+        }
+        star = true;
+        if (this.eat(COMMA)) {
+          if (this.cur() == stop or this.cur() == T_STARSTAR) {
+            this.bad("named arguments must follow bare *");
+          }
+          continue;
+        }
+        va = this.param(ann, true);
+        if (this.cur() == EQUAL) {
+          this.bad("var-positional argument cannot have default value");
+        }
+      } else if (this.eat(T_STARSTAR)) {
+        kw = this.param(ann, false);
+        if (this.cur() == EQUAL) {
+          this.bad("var-keyword argument cannot have default value");
+        }
+        this.eat(COMMA);
+        if (this.cur() != stop) {
+          this.bad("arguments cannot follow var-keyword argument");
+        }
+        break;
+      } else if (this.cur() == T_SLASH) {
+        if (slash) {
+          this.bad("/ may appear only once");
+        }
+        if (star) {
+          this.bad("/ must be ahead of *");
+        }
+        if (args.len() == 0) {
+          this.bad("at least one argument must precede /");
+        }
+        this.next();
+        slash = true;
+        pos = args;
+        args = [];
+      } else {
+        let p = this.param(ann, false);
+        let at = this.i;
+        if (this.eat(EQUAL)) {
+          setf(p, 2, this.expr());
+          if (not star) {
+            dflt = true;
+          }
+        } else if (dflt and not star) {
+          this.i = at - 1;
+          this.bad("parameter without a default follows parameter with a default");
+        }
+        if (star) {
+          kwo.push(p);
+        } else {
+          args.push(p);
+        }
+      }
+      if (not this.eat(COMMA)) {
+        break;
+      }
+    }
+    if (this.cur() != stop) {
+      this.bad("");
+    }
+    return mk5(PARAMS, s, this.pe(), mklist(pos), mklist(args), va, mklist(kwo), kw);
+  }
+  safe modifier func param(ann: bool, star: bool): int {
+    let s = this.here();
+    let n = this.ident();
+    let e = this.pe();
+    var a = 0;
+    if (ann and this.eat(COLON)) {
+      let t = this.here();
+      a = if (star and this.eat(T_STAR)) {
+        this.starred(t)
+      } else {
+        this.expr()
+      };
+    }
+    return mk4(PARAM, s, e, n, a, 0, 0);
+  }
+  safe modifier func simple(): int {
+    let k = this.cur();
+    let s = this.here();
+    if (k >= KW) {
+      if (k == K_RETURN) {
+        this.next();
+        let v = if (this.ends()) {
+          0
+        } else {
+          this.star_exprs()
+        };
+        return mk4(S_RETURN, s, this.pe(), v, 0, 0, 0);
+      }
+      if (k == K_IMPORT) {
+        return this.import_stmt(s, 0);
+      }
+      if (k == K_FROM) {
+        return this.from_stmt(s, 0);
+      }
+      if (k == K_PASS) {
+        this.next();
+        return mk4(S_PASS, s, this.pe(), 0, 0, 0, 0);
+      }
+      if (k == K_BREAK) {
+        this.next();
+        return mk4(S_BREAK, s, this.pe(), 0, 0, 0, 0);
+      }
+      if (k == K_CONTINUE) {
+        this.next();
+        return mk4(S_CONTINUE, s, this.pe(), 0, 0, 0, 0);
+      }
+      if (k == K_RAISE) {
+        this.next();
+        if (this.ends()) {
+          return mk4(S_RAISE, s, this.pe(), 0, 0, 0, 0);
+        }
+        let x = this.expr();
+        let c = if (this.eat(K_FROM)) {
+          this.expr()
+        } else {
+          0
+        };
+        return mk4(S_RAISE, s, this.pe(), x, c, 0, 0);
+      }
+      if (k == K_ASSERT) {
+        this.next();
+        let x = this.expr();
+        let m = if (this.eat(COMMA)) {
+          this.expr()
+        } else {
+          0
+        };
+        return mk4(S_ASSERT, s, this.pe(), x, m, 0, 0);
+      }
+      if (k == K_DEL) {
+        this.next();
+        var o: list[int] = [];
+        while (true) {
+          let t = this.bin(1);
+          this.store(t, 2);
+          o.push(t);
+          if (not this.eat(COMMA) or this.ends()) {
+            break;
+          }
+        }
+        return mk4(S_DELETE, s, this.pe(), mklist(o), 0, 0, 0);
+      }
+      if (k == K_GLOBAL or k == K_NONLOCAL) {
+        this.next();
+        var o: list[int] = [];
+        while (true) {
+          let a = this.here();
+          let n = this.ident();
+          o.push(mk4(IDENT, a, this.pe(), n, 0, 0, 0));
+          if (not this.eat(COMMA)) {
+            break;
+          }
+        }
+        return mk4(if (k == K_GLOBAL) {
+          S_GLOBAL
+        } else {
+          S_NONLOCAL
+        }, s, this.pe(), mklist(o), 0, 0, 0);
+      }
+    } else if (k == IDENTIFIER) {
+      let y = this.v[this.i];
+      let n = this.peek(1);
+      if (y == Y_LAZY and n == K_IMPORT) {
+        this.next();
+        return this.import_stmt(s, 1);
+      }
+      if (y == Y_LAZY and n == K_FROM) {
+        this.next();
+        return this.from_stmt(s, 1);
+      }
+      if (y == Y_TYPE and n == IDENTIFIER) {
+        this.next();
+        let a = this.here();
+        let v = this.ident();
+        let nm = mk4(NAME, a, this.pe(), v, 1, 0, 0);
+        let tp = this.typeparams();
+        this.need(EQUAL, "'='");
+        let x = this.expr();
+        return mk4(S_TYPE, s, this.pe(), nm, tp, x, 0);
+      }
+    }
+    return this.expr_stmt(s);
+  }
+  func ends(): bool {
+    let k = this.cur();
+    return k == NEWLINE or k == SEMI;
+  }
+  safe modifier func rhs(): int {
+    return if (this.cur() == K_YIELD) {
+      this.yield_expr()
+    } else {
+      this.star_exprs()
+    };
+  }
+  safe modifier func expr_stmt(s: int): int {
+    let paren = this.cur() == LPAR;
+    let x = if (this.cur() == K_YIELD) {
+      this.yield_expr()
+    } else {
+      this.star_list(true)
+    };
+    let k = this.cur();
+    if (k == EQUAL) {
+      var t = [x];
+      var v = 0;
+      while (this.eat(EQUAL)) {
+        v = if (this.cur() == K_YIELD) {
+          this.yield_expr()
+        } else {
+          this.star_list(true)
+        };
+        if (this.cur() == EQUAL) {
+          t.push(v);
+        }
+      }
+      for (y in t) {
+        this.store(y, 1);
+        if (kind(y) == STARRED) {
+          this.badnode(y, "starred assignment target must be in a list or tuple");
+        }
+      }
+      this.nostar(v);
+      return mk4(S_ASSIGN, s, this.pe(), mklist(t), v, 0, 0);
+    }
+    this.nostar(x);
+    if (k >= AUG and k < CMP) {
+      this.single(x, "augmented assignment");
+      this.next();
+      let v = this.rhs();
+      return mk4(S_AUG, s, this.pe(), x, v, k - AUG, 0);
+    }
+    if (k == COLON) {
+      this.single(x, "annotation");
+      this.next();
+      let a = this.expr();
+      let v = if (this.eat(EQUAL)) {
+        this.rhs()
+      } else {
+        0
+      };
+      return mk4(S_ANN, s, this.pe(), x, a, v, if (kind(x) == NAME and not paren) {
+        1
+      } else {
+        0
+      });
+    }
+    return mk4(S_EXPR, s, this.pe(), x, 0, 0, 0);
+  }
+  func nostar(x: int): void {
+    if (kind(x) == STARRED) {
+      this.badnode(x, "can't use starred expression here");
+    }
+  }
+  ## Mark `x` as the one target of an augmented or annotated assignment.
+  func single(x: int, what: string): void {
+    let k = kind(x);
+    if (k != NAME and k != ATTR and k != SUBSCRIPT) {
+      this.badnode(x, i"illegal target for {$what$}");
+    }
+    this.store(x, 1);
+  }
+  ## Turn an expression into an assignment (1) or deletion (2) target.
+  func store(x: int, ctx: int): void {
+    let k = kind(x);
+    if (k == NAME) {
+      setf(x, 1, ctx);
+      return;
+    }
+    if (k == ATTR or k == SUBSCRIPT) {
+      setf(x, 2, ctx);
+      return;
+    }
+    if (k == TUPLE or k == LIST) {
+      setf(x, 1, ctx);
+      let l = f0(x);
+      for (i in 0..ll(l)) {
+        this.store(li(l, i), ctx);
+      }
+      return;
+    }
+    if (k == STARRED and ctx == 1) {
+      setf(x, 1, ctx);
+      if (kind(f0(x)) == STARRED) {
+        this.badnode(x, "invalid syntax");
+      }
+      this.store(f0(x), ctx);
+      return;
+    }
+    this.badnode(x, i"cannot {$if (ctx == 1) { "assign to" } else { "delete" }$} {$describe(x)$}");
+  }
+  ## One target, possibly starred.
+  safe modifier func target(): int {
+    let s = this.here();
+    let x = if (this.eat(T_STAR)) {
+      let v = this.bin(1);
+      mk4(STARRED, s, this.pe(), v, 1, 0, 0)
+    } else {
+      this.bin(1)
+    };
+    this.store(x, 1);
+    return x;
+  }
+  safe modifier func targets(): int {
+    let s = this.here();
+    let x = this.target();
+    if (this.cur() != COMMA) {
+      if (kind(x) == STARRED) {
+        this.badnode(x, "starred assignment target must be in a list or tuple");
+      }
+      return x;
+    }
+    var o = [x];
+    while (this.eat(COMMA)) {
+      if (this.cur() == K_IN) {
+        break;
+      }
+      o.push(this.target());
+    }
+    return mk4(TUPLE, s, this.pe(), mklist(o), 1, 0, 0);
+  }
+  safe modifier func dotted(): int {
+    var p = [text(this.ident())];
+    while (this.eat(DOT)) {
+      p.push(text(this.ident()));
+    }
+    return if (p.len() == 1) {
+      T.sym(p[0])
+    } else {
+      T.sym(p.join("."))
+    };
+  }
+  safe modifier func import_stmt(s: int, lazy: int): int {
+    this.next();
+    var o: list[int] = [];
+    while (true) {
+      let a = this.here();
+      let n = this.dotted();
+      let r = if (this.eat(K_AS)) {
+        this.ident()
+      } else {
+        0 - 1
+      };
+      o.push(mk4(ALIAS, a, this.pe(), n, r, 0, 0));
+      if (not this.eat(COMMA)) {
+        break;
+      }
+    }
+    return mk4(S_IMPORT, s, this.pe(), mklist(o), lazy, 0, 0);
+  }
+  safe modifier func from_stmt(s: int, lazy: int): int {
+    this.next();
+    var level = 0;
+    var m = 0 - 1;
+    var o: list[int] = [];
+    while (true) {
+      if (this.eat(DOT)) {
+        level += 1;
+      } else if (this.eat(ELLIPSIS_TOKEN)) {
+        level += 3;
+      } else {
+        break;
+      }
+    }
+    if (level == 0 or this.cur() != K_IMPORT) {
+      m = this.dotted();
+    }
+    this.need(K_IMPORT, "'import'");
+    let at = this.here();
+    if (this.eat(T_STAR)) {
+      o.push(mk4(ALIAS, at, this.pe(), Y_STAR, 0 - 1, 0, 0));
+    } else {
+      let par = this.eat(LPAR);
+      while (true) {
+        let a = this.here();
+        let n = this.ident();
+        let r = if (this.eat(K_AS)) {
+          this.ident()
+        } else {
+          0 - 1
+        };
+        o.push(mk4(ALIAS, a, this.pe(), n, r, 0, 0));
+        if (m == Y_FUTURE and level == 0 and n == Y_BARRY) {
+          this.barry = true;
+        }
+        if (not this.eat(COMMA)) {
+          break;
+        }
+        if (par and this.cur() == RPAR) {
+          break;
+        }
+        if (not par and this.ends()) {
+          this.bad("trailing comma not allowed without surrounding parentheses");
+        }
+      }
+      if (par) {
+        this.need(RPAR, "')'");
+      }
+    }
+    return mk4(S_FROM, s, this.pe(), mklist(o), lazy, level, m);
+  }
+  # ---- match
+  ## `match` starts a match statement when its line ends with a colon and something stands between.
+  func is_match(): bool {
+    let n = this.peek(1);
+    if (n == NEWLINE or n == COLON or n == EOF) {
+      return false;
+    }
+    var j = this.i + 1;
+    while (this.k[j] != NEWLINE and this.k[j] != EOF) {
+      j += 1;
+    }
+    return this.k[j - 1] == COLON and j > this.i + 2 and this.k[j] == NEWLINE and this.k[j + 1] == INDENT;
+  }
+  safe modifier func match_stmt(): int {
+    let s = this.here();
+    this.next();
+    let a = this.here();
+    var x = this.star_named();
+    if (this.cur() == COMMA) {
+      var l = [x];
+      while (this.eat(COMMA)) {
+        if (this.cur() == COLON) {
+          break;
+        }
+        l.push(this.star_named());
+      }
+      x = mk4(TUPLE, a, this.pe(), mklist(l), 0, 0, 0);
+    }
+    this.nostar(x);
+    this.need(COLON, "':'");
+    this.need(NEWLINE, "a new line");
+    this.need(INDENT, "an indented block");
+    var o: list[int] = [];
+    while (not this.eat(DEDENT)) {
+      let c = this.here();
+      if (this.cur() != IDENTIFIER or this.v[this.i] != Y_CASE) {
+        this.bad("expected 'case'");
+      }
+      this.next();
+      let ps = this.here();
+      var p = this.pattern(true);
+      if (this.cur() == COMMA) {
+        var l = [p];
+        while (this.eat(COMMA)) {
+          if (this.cur() == COLON or this.cur() == K_IF) {
+            break;
+          }
+          l.push(this.pattern(true));
+        }
+        p = mk4(P_SEQ, ps, this.pe(), mklist(l), 0, 0, 0);
+      } else if (kind(p) == P_STAR) {
+        this.badnode(p, "invalid syntax");
+      }
+      let g = if (this.eat(K_IF)) {
+        this.named()
+      } else {
+        0
+      };
+      let b = this.block();
+      o.push(mk4(CASE, c, this.pe(), p, g, b, 0));
+    }
+    return mk4(S_MATCH, s, this.pe(), x, mklist(o), 0, 0);
+  }
+  safe modifier func pattern(star: bool): int {
+    let s = this.here();
+    if (star and this.eat(T_STAR)) {
+      let a = this.here();
+      let n = this.ident();
+      return mk4(P_STAR, s, this.pe(), if (n == Y_UNDER) {
+        0 - 1
+      } else {
+        n
+      }, a, 0, 0);
+    }
+    var p = this.closed();
+    if (this.cur() == T_VBAR) {
+      var l = [p];
+      while (this.eat(T_VBAR)) {
+        l.push(this.closed());
+      }
+      p = mk4(P_OR, s, this.pe(), mklist(l), 0, 0, 0);
+    }
+    if (this.eat(K_AS)) {
+      let a = this.here();
+      let n = this.ident();
+      if (n == Y_UNDER) {
+        fail(a, 1, "cannot use '_' as a target");
+      }
+      p = mk4(P_AS, s, this.pe(), p, n, a, 0);
+    }
+    return p;
+  }
+  safe modifier func pattern_number(): int {
+    let s = this.here();
+    let sign = this.cur();
+    if (sign == T_MINUS or sign == T_PLUS) {
+      this.next();
+    }
+    if (this.cur() != NUMBER) {
+      this.bad("");
+    }
+    let im = this.v[this.i] == 2;
+    var x = this.number();
+    if (sign != NUMBER) {
+      x = mk4(UNARY, s, this.pe(), x, if (sign == T_PLUS) {
+        1
+      } else {
+        0
+      }, 0, 0);
+    }
+    let k = this.cur();
+    if (k == T_PLUS or k == T_MINUS) {
+      if (im) {
+        this.badnode(x, "real number required in complex literal");
+      }
+      this.next();
+      if (this.cur() != NUMBER or this.v[this.i] != 2) {
+        this.bad("imaginary number required in complex literal");
+      }
+      let y = this.number();
+      x = mk4(BINOP, s, this.pe(), x, y, k - BIN, 0);
+    }
+    return x;
+  }
+  safe modifier func closed(): int {
+    let k = this.cur();
+    let s = this.here();
+    if (k == NUMBER or k == T_MINUS or k == T_PLUS) {
+      let x = this.pattern_number();
+      return mk4(P_VALUE, s, this.pe(), x, 0, 0, 0);
+    }
+    if (k == STRING or k == FSTART) {
+      let x = this.strings();
+      if (kind(x) == FSTRING or kind(x) == TSTRING) {
+        this.badnode(x, "patterns may only match literals and attribute lookups");
+      }
+      return mk4(P_VALUE, s, this.pe(), x, 0, 0, 0);
+    }
+    if (k == K_NONE or k == K_TRUE or k == K_FALSE) {
+      let x = this.atom();
+      return mk4(P_SINGLE, s, this.pe(), x, 0, 0, 0);
+    }
+    if (k == LPAR or k == LSQB) {
+      this.next();
+      let close = k + 1;
+      if (this.eat(close)) {
+        return mk4(P_SEQ, s, this.pe(), 0, 0, 0, 0);
+      }
+      let p = this.pattern(true);
+      if (k == LPAR and this.cur() != COMMA) {
+        if (kind(p) == P_STAR) {
+          this.badnode(p, "invalid syntax");
+        }
+        this.need(RPAR, "')'");
+        return p;
+      }
+      var l = [p];
+      while (this.eat(COMMA)) {
+        if (this.cur() == close) {
+          break;
+        }
+        l.push(this.pattern(true));
+      }
+      if (not this.eat(close)) {
+        this.bad("");
+      }
+      return mk4(P_SEQ, s, this.pe(), mklist(l), 0, 0, 0);
+    }
+    if (k == LBRACE) {
+      return this.pattern_map(s);
+    }
+    let y = this.ident();
+    let n = this.cur();
+    if (n != DOT and n != LPAR) {
+      if (n == EQUAL) {
+        this.bad("");
+      }
+      return mk4(P_AS, s, this.pe(), 0, if (y == Y_UNDER) {
+        0 - 1
+      } else {
+        y
+      }, s, 0);
+    }
+    let x = this.path(s, y);
+    if (not this.eat(LPAR)) {
+      return mk4(P_VALUE, s, this.pe(), x, 0, 0, 0);
+    }
+    var l: list[int] = [];
+    var kw = false;
+    while (this.cur() != RPAR) {
+      let a = this.here();
+      if (this.cur() == IDENTIFIER and this.peek(1) == EQUAL) {
+        let nm = this.ident();
+        this.next();
+        let p = this.pattern(false);
+        l.push(mk4(P_KW, a, this.pe(), nm, p, 0, 0));
+        kw = true;
+      } else {
+        if (kw) {
+          this.bad("positional patterns follow keyword patterns");
+        }
+        l.push(this.pattern(false));
+      }
+      if (not this.eat(COMMA)) {
+        break;
+      }
+    }
+    this.need(RPAR, "')'");
+    return mk4(P_CLASS, s, this.pe(), x, mklist(l), 0, 0);
+  }
+  safe modifier func path(s: int, y: int): int {
+    var x = mk4(NAME, s, this.pe(), y, 0, 0, 0);
+    while (this.eat(DOT)) {
+      let a = this.here();
+      let n = this.ident();
+      x = mk4(ATTR, s, this.pe(), x, n, 0, a);
+    }
+    return x;
+  }
+  safe modifier func pattern_map(s: int): int {
+    this.next();
+    var l: list[int] = [];
+    while (this.cur() != RBRACE) {
+      let a = this.here();
+      if (this.eat(T_STARSTAR)) {
+        let na = this.here();
+        let n = this.ident();
+        if (n == Y_UNDER) {
+          fail(na, 1, "invalid syntax");
+        }
+        l.push(mk4(MAPITEM, a, this.pe(), 0, 0, n, na));
+        this.eat(COMMA);
+        if (this.cur() != RBRACE) {
+          this.bad("double star pattern cannot be followed by other patterns");
+        }
+        break;
+      }
+      let k = this.cur();
+      var x = 0;
+      if (k == NUMBER or k == T_MINUS or k == T_PLUS) {
+        x = this.pattern_number();
+      } else if (k == STRING or k == FSTART) {
+        x = this.strings();
+        if (kind(x) == FSTRING or kind(x) == TSTRING) {
+          this.badnode(x, "patterns may only match literals and attribute lookups");
+        }
+      } else if (k == K_NONE or k == K_TRUE or k == K_FALSE) {
+        x = this.atom();
+      } else {
+        let y = this.ident();
+        if (this.cur() != DOT) {
+          this.bad("mapping pattern keys may only match literals and attribute lookups");
+        }
+        x = this.path(a, y);
+      }
+      this.need(COLON, "':'");
+      let p = this.pattern(false);
+      l.push(mk4(MAPITEM, a, this.pe(), x, p, 0 - 1, 0));
+      if (not this.eat(COMMA)) {
+        break;
+      }
+    }
+    this.need(RBRACE, "'\}'");
+    return mk4(P_MAP, s, this.pe(), mklist(l), 0, 0, 0);
+  }
+  # ---- expressions
+  safe modifier func yield_expr(): int {
+    let s = this.here();
+    this.next();
+    if (this.eat(K_FROM)) {
+      let v = this.expr();
+      return mk4(YIELDFROM, s, this.pe(), v, 0, 0, 0);
+    }
+    let k = this.cur();
+    let none = k == NEWLINE or k == SEMI or k == RPAR or k == EQUAL or k == RBRACE or k == COLON or k == EXCLAMATION or k == EOF or k >= AUG and k < CMP;
+    let v = if (none) {
+      0
+    } else {
+      this.star_exprs()
+    };
+    return mk4(YIELD, s, this.pe(), v, 0, 0, 0);
+  }
+  ## `a, *b, c`: one expression, or a tuple.
+  safe modifier func star_exprs(): int {
+    return this.star_list(false);
+  }
+  safe modifier func star_list(lone: bool): int {
+    let s = this.here();
+    let x = this.star_expr();
+    if (this.cur() != COMMA) {
+      if (not lone) {
+        this.nostar(x);
+      }
+      return x;
+    }
+    var l = [x];
+    while (this.eat(COMMA)) {
+      if (this.stops()) {
+        break;
+      }
+      l.push(this.star_expr());
+    }
+    return mk4(TUPLE, s, this.pe(), mklist(l), 0, 0, 0);
+  }
+  ## Whether an expression list ends here after a comma.
+  func stops(): bool {
+    let k = this.cur();
+    return k <= DEDENT or k == EQUAL or k == RPAR or k == RSQB or k == RBRACE or k == COLON or k == SEMI or k == EXCLAMATION or k >= AUG and k < CMP;
+  }
+  safe modifier func star_expr(): int {
+    let s = this.here();
+    return if (this.eat(T_STAR)) {
+      this.starred(s)
+    } else {
+      this.expr()
+    };
+  }
+  ## The rest of `*bitwise_or`.
+  safe modifier func starred(s: int): int {
+    let v = this.bin(1);
+    return mk4(STARRED, s, this.pe(), v, 0, 0, 0);
+  }
+  safe modifier func star_named(): int {
+    let s = this.here();
+    return if (this.eat(T_STAR)) {
+      this.starred(s)
+    } else {
+      this.named()
+    };
+  }
+  safe modifier func named(): int {
+    if (this.cur() == IDENTIFIER and this.peek(1) == COLONEQUAL) {
+      let s = this.here();
+      let y = this.ident();
+      let t = mk4(NAME, s, this.pe(), y, 1, 0, 0);
+      this.next();
+      let v = this.expr();
+      return mk4(WALRUS, s, this.pe(), t, v, 0, 0);
+    }
+    let x = this.expr();
+    if (this.cur() == COLONEQUAL) {
+      this.badnode(x, i"cannot use assignment expressions with {$describe(x)$}");
+    }
+    return x;
+  }
+  safe modifier func expr(): int {
+    let s = this.here();
+    if (this.cur() == K_LAMBDA) {
+      this.next();
+      let p = if (this.cur() == COLON) {
+        0
+      } else {
+        this.params(COLON, false)
+      };
+      this.need(COLON, "':'");
+      let b = this.expr();
+      return mk4(LAMBDA, s, this.pe(), p, b, 0, 0);
+    }
+    let x = this.disj();
+    if (not this.eat(K_IF)) {
+      return x;
+    }
+    let t = this.disj();
+    if (this.cur() != K_ELSE) {
+      this.bad("expected 'else' after 'if' expression");
+    }
+    this.next();
+    let e = this.expr();
+    return mk4(IFEXP, s, this.pe(), t, x, e, 0);
+  }
+  safe modifier func disj(): int {
+    let s = this.here();
+    let x = this.conj();
+    if (this.cur() != K_OR) {
+      return x;
+    }
+    var l = [x];
+    while (this.eat(K_OR)) {
+      l.push(this.conj());
+    }
+    return mk4(BOOLOP, s, this.pe(), mklist(l), 1, 0, 0);
+  }
+  safe modifier func conj(): int {
+    let s = this.here();
+    let x = this.inv();
+    if (this.cur() != K_AND) {
+      return x;
+    }
+    var l = [x];
+    while (this.eat(K_AND)) {
+      l.push(this.inv());
+    }
+    return mk4(BOOLOP, s, this.pe(), mklist(l), 0, 0, 0);
+  }
+  safe modifier func inv(): int {
+    let s = this.here();
+    if (this.eat(K_NOT)) {
+      let v = this.inv();
+      return mk4(UNARY, s, this.pe(), v, 3, 0, 0);
+    }
+    let x = this.bin(1);
+    var c = this.cmpop();
+    if (c < 0) {
+      return x;
+    }
+    var l = [x];
+    var o: list[int] = [];
+    while (c >= 0) {
+      o.push(c);
+      l.push(this.bin(1));
+      c = this.cmpop();
+    }
+    let a = mklist(l);
+    return mk4(COMPARE, s, this.pe(), a, mklist(o), 0, 0);
+  }
+  ## A comparison operator, consumed, or -1: == != < <= > >= is, is not, in, not in.
+  safe modifier func cmpop(): int {
+    let k = this.cur();
+    if (k >= CMP and k < CMP + 6) {
+      if (k == CMP + 1 and (this.v[this.i] == 1) != this.barry) {
+        this.bad(if (this.barry) {
+          "with Barry as BDFL, use '<>' instead of '!='"
+        } else {
+          ""
+        });
+      }
+      this.next();
+      return k - CMP;
+    }
+    if (k == K_IN) {
+      this.next();
+      return 8;
+    }
+    if (k == K_IS) {
+      this.next();
+      return if (this.eat(K_NOT)) {
+        7
+      } else {
+        6
+      };
+    }
+    if (k == K_NOT and this.peek(1) == K_IN) {
+      this.next();
+      this.next();
+      return 9;
+    }
+    return 0 - 1;
+  }
+  safe modifier func bin(min: int): int {
+    let s = this.here();
+    var x = this.factor();
+    while (true) {
+      let k = this.cur();
+      let p = prec(k);
+      if (p == 0 or p < min) {
+        return x;
+      }
+      this.next();
+      let y = this.bin(p + 1);
+      x = mk4(BINOP, s, this.pe(), x, y, k - BIN, 0);
+    }
+    return x;
+  }
+  safe modifier func factor(): int {
+    let k = this.cur();
+    let s = this.here();
+    if (k == T_MINUS or k == T_PLUS or k == TILDE) {
+      this.next();
+      let v = this.factor();
+      return mk4(UNARY, s, this.pe(), v, if (k == T_MINUS) {
+        0
+      } else if (k == T_PLUS) {
+        1
+      } else {
+        2
+      }, 0, 0);
+    }
+    let x = if (this.eat(K_AWAIT)) {
+      let v = this.primary();
+      mk4(AWAIT, s, this.pe(), v, 0, 0, 0)
+    } else {
+      this.primary()
+    };
+    if (this.eat(T_STARSTAR)) {
+      let y = this.factor();
+      return mk4(BINOP, s, this.pe(), x, y, 6, 0);
+    }
+    return x;
+  }
+  safe modifier func primary(): int {
+    let s = this.here();
+    var x = this.atom();
+    while (true) {
+      let k = this.cur();
+      if (k == DOT) {
+        this.next();
+        let a = this.here();
+        let n = this.ident();
+        x = mk4(ATTR, s, this.pe(), x, n, 0, a);
+      } else if (k == LPAR) {
+        this.next();
+        x = this.args(s, x, true);
+      } else if (k == LSQB) {
+        this.next();
+        let i = this.slices();
+        this.need(RSQB, "']'");
+        x = mk4(SUBSCRIPT, s, this.pe(), x, i, 0, 0);
+      } else {
+        return x;
+      }
+    }
+    return x;
+  }
+  safe modifier func slices(): int {
+    let s = this.here();
+    let x = this.slice();
+    if (this.cur() != COMMA and kind(x) != STARRED) {
+      return x;
+    }
+    var l = [x];
+    while (this.eat(COMMA)) {
+      if (this.cur() == RSQB) {
+        break;
+      }
+      l.push(this.slice());
+    }
+    return mk4(TUPLE, s, this.pe(), mklist(l), 0, 0, 0);
+  }
+  safe modifier func slice(): int {
+    let s = this.here();
+    if (this.eat(T_STAR)) {
+      let v = this.expr();
+      return mk4(STARRED, s, this.pe(), v, 0, 0, 0);
+    }
+    let a = if (this.cur() == COLON) {
+      0
+    } else {
+      this.named()
+    };
+    if (this.cur() != COLON) {
+      return a;
+    }
+    if (a > 0) {
+      if (kind(a) == WALRUS and this.k[this.i - 1] != RPAR) {
+        this.bad("");
+      }
+    }
+    this.next();
+    let b = if (this.slice_end()) {
+      0
+    } else {
+      this.expr()
+    };
+    var c = 0;
+    if (this.eat(COLON)) {
+      c = if (this.slice_end()) {
+        0
+      } else {
+        this.expr()
+      };
+    }
+    return mk4(SLICE, s, this.pe(), a, b, c, 0);
+  }
+  func slice_end(): bool {
+    let k = this.cur();
+    return k == COLON or k == COMMA or k == RSQB;
+  }
+  func at_for(): bool {
+    return this.cur() == K_FOR or this.cur() == K_ASYNC and this.peek(1) == K_FOR;
+  }
+  ## Call arguments after `(`, up to and including `)`. `gen` allows a bare generator expression.
+  safe modifier func args(s: int, callee: int, lone: bool): int {
+    var a: list[int] = [];
+    var kw: list[int] = [];
+    var dbl = false;
+    while (this.cur() != RPAR) {
+      let p = this.here();
+      let k = this.cur();
+      if (this.eat(T_STARSTAR)) {
+        let v = this.expr();
+        kw.push(mk4(KEYWORD, p, this.pe(), 0 - 1, v, 0, 0));
+        dbl = true;
+      } else if (k == IDENTIFIER and this.peek(1) == EQUAL) {
+        let n = this.ident();
+        this.next();
+        let v = this.expr();
+        kw.push(mk4(KEYWORD, p, this.pe(), n, v, 0, 0));
+      } else {
+        var x = 0;
+        if (this.eat(T_STAR)) {
+          if (dbl) {
+            this.bad("iterable argument unpacking follows keyword argument unpacking");
+          }
+          let v = this.expr();
+          x = mk4(STARRED, p, this.pe(), v, 0, 0, 0);
+        } else {
+          x = this.named();
+        }
+        if (this.at_for()) {
+          let g = this.fors();
+          x = mk4(GENEXP, p, this.pe(), x, g, 0, 0);
+          if (not lone or a.len() > 0 or kw.len() > 0 or this.cur() != RPAR) {
+            this.badnode(x, "Generator expression must be parenthesized");
+          }
+        } else if (kind(x) != STARRED and kw.len() > 0) {
+          this.badnode(x, if (dbl) {
+            "positional argument follows keyword argument unpacking"
+          } else {
+            "positional argument follows keyword argument"
+          });
+        }
+        a.push(x);
+      }
+      if (not this.eat(COMMA)) {
+        break;
+      }
+    }
+    if (this.cur() == EQUAL) {
+      this.bad("expression cannot contain assignment, perhaps you meant \"==\"?");
+    }
+    this.need(RPAR, "')'");
+    let l = mklist(a);
+    return mk4(CALL, s, this.pe(), callee, l, mklist(kw), 0);
+  }
+  safe modifier func fors(): int {
+    var o: list[int] = [];
+    while (this.at_for()) {
+      let s = this.here();
+      let a = if (this.eat(K_ASYNC)) {
+        1
+      } else {
+        0
+      };
+      this.next();
+      let t = this.targets();
+      this.need(K_IN, "'in'");
+      let it = this.disj();
+      var c: list[int] = [];
+      while (this.eat(K_IF)) {
+        c.push(this.disj());
+      }
+      o.push(mk4(GENERATOR, s, this.pe(), t, it, mklist(c), a));
+    }
+    return mklist(o);
+  }
+  safe modifier func atom(): int {
+    let k = this.cur();
+    let s = this.here();
+    if (k == IDENTIFIER) {
+      this.next();
+      return mk4(NAME, s, this.pe(), this.v[this.i - 1], 0, 0, 0);
+    }
+    if (k == NUMBER) {
+      return this.number();
+    }
+    if (k == STRING or k == FSTART) {
+      return this.strings();
+    }
+    if (k == LPAR) {
+      return this.paren(s);
+    }
+    if (k == LSQB) {
+      this.next();
+      if (this.eat(RSQB)) {
+        return mk4(LIST, s, this.pe(), 0, 0, 0, 0);
+      }
+      let x = this.star_named();
+      if (this.at_for()) {
+        let g = this.fors();
+        this.need(RSQB, "']'");
+        return mk4(LISTCOMP, s, this.pe(), x, g, 0, 0);
+      }
+      var l = [x];
+      while (this.eat(COMMA)) {
+        if (this.cur() == RSQB) {
+          break;
+        }
+        l.push(this.star_named());
+      }
+      if (not this.eat(RSQB)) {
+        this.bad("");
+      }
+      return mk4(LIST, s, this.pe(), mklist(l), 0, 0, 0);
+    }
+    if (k == LBRACE) {
+      return this.brace(s);
+    }
+    if (k == K_NONE) {
+      this.next();
+      return mk4(NONE, s, this.pe(), 0, 0, 0, 0);
+    }
+    if (k == K_TRUE or k == K_FALSE) {
+      this.next();
+      return mk4(BOOL, s, this.pe(), if (k == K_TRUE) {
+        1
+      } else {
+        0
+      }, 0, 0, 0);
+    }
+    if (k == ELLIPSIS_TOKEN) {
+      this.next();
+      return mk4(ELLIPSIS, s, this.pe(), 0, 0, 0, 0);
+    }
+    this.bad("");
+    return 0;
+  }
+  safe modifier func paren(s: int): int {
+    this.next();
+    if (this.eat(RPAR)) {
+      return mk4(TUPLE, s, this.pe(), 0, 0, 1, 0);
+    }
+    if (this.cur() == K_YIELD) {
+      let y = this.yield_expr();
+      this.need(RPAR, "')'");
+      return y;
+    }
+    let at = this.i;
+    let p = this.here();
+    var x = this.star_named();
+    if (kind(x) == STARRED and this.cur() == K_IF) {
+      this.i = at + 1;
+      let v = this.expr();
+      x = mk4(STARRED, p, this.pe(), v, 0, 0, 0);
+      if (not this.at_for()) {
+        this.bad("");
+      }
+    }
+    if (this.at_for()) {
+      let g = this.fors();
+      this.need(RPAR, "')'");
+      return mk4(GENEXP, s, this.pe(), x, g, 0, 0);
+    }
+    if (this.cur() != COMMA) {
+      if (kind(x) == STARRED and this.k[at] == T_STAR) {
+        this.badnode(x, "cannot use starred expression here");
+      }
+      if (not this.eat(RPAR)) {
+        this.bad("");
+      }
+      return x;
+    }
+    var l = [x];
+    while (this.eat(COMMA)) {
+      if (this.cur() == RPAR) {
+        break;
+      }
+      l.push(this.star_named());
+    }
+    if (not this.eat(RPAR)) {
+      this.bad("");
+    }
+    return mk4(TUPLE, s, this.pe(), mklist(l), 0, 1, 0);
+  }
+  safe modifier func brace(s: int): int {
+    this.next();
+    if (this.eat(RBRACE)) {
+      return mk4(DICT, s, this.pe(), 0, 0, 0, 0);
+    }
+    if (this.cur() != T_STARSTAR) {
+      let x = this.star_named();
+      if (this.cur() != COLON or kind(x) == STARRED) {
+        if (this.at_for()) {
+          let g = this.fors();
+          this.need(RBRACE, "'\}'");
+          return mk4(SETCOMP, s, this.pe(), x, g, 0, 0);
+        }
+        var l = [x];
+        while (this.eat(COMMA)) {
+          if (this.cur() == RBRACE) {
+            break;
+          }
+          l.push(this.star_named());
+        }
+        if (not this.eat(RBRACE)) {
+          this.bad("");
+        }
+        return mk4(SET, s, this.pe(), mklist(l), 0, 0, 0);
+      }
+      if (kind(x) == WALRUS and this.k[this.i - 1] != RPAR) {
+        this.bad("");
+      }
+      this.next();
+      let v = this.expr();
+      if (this.at_for()) {
+        let g = this.fors();
+        this.need(RBRACE, "'\}'");
+        return mk4(DICTCOMP, s, this.pe(), x, g, v, 0);
+      }
+      return this.dict(s, [x, v]);
+    }
+    this.next();
+    let v = this.starstar();
+    if (this.at_for()) {
+      let g = this.fors();
+      this.need(RBRACE, "'\}'");
+      return mk4(DICTCOMP, s, this.pe(), 0, g, v, 0);
+    }
+    return this.dict(s, [0, v]);
+  }
+  ## The operand of `**` in a dictionary; a comprehension takes any expression, a display only `bitwise_or`.
+  safe modifier func starstar(): int {
+    let at = this.i;
+    let v = this.bin(1);
+    if (this.cur() == COMMA or this.cur() == RBRACE) {
+      return v;
+    }
+    this.i = at;
+    let x = this.expr();
+    if (not this.at_for()) {
+      this.bad("");
+    }
+    return x;
+  }
+  safe modifier func dict(s: int, first: list[int]): int {
+    var l = first;
+    while (this.eat(COMMA)) {
+      if (this.cur() == RBRACE) {
+        break;
+      }
+      if (this.eat(T_STARSTAR)) {
+        l.push(0);
+        l.push(this.bin(1));
+        continue;
+      }
+      l.push(this.expr());
+      this.need(COLON, "':'");
+      l.push(this.expr());
+    }
+    if (not this.eat(RBRACE)) {
+      this.bad("");
+    }
+    return mk4(DICT, s, this.pe(), mklist(l), 0, 0, 0);
+  }
+  safe modifier func number(): int {
+    let s = this.here();
+    let e = this.e[this.i];
+    let c = this.v[this.i];
+    this.next();
+    var t = this.src.slice(if (c > 2) {
+      s + 2
+    } else {
+      s
+    }, if (c == 2 and e > s) {
+      e - 1
+    } else {
+      e
+    }).decode();
+    if (t.contains("_")) {
+      t = t.replace("_", "");
+    }
+    if (c == 2 and ((this.src[s + 1] as int) | 32) == 98 and e > s + 2) {
+      return this.integer(s, e, this.src.slice(s + 2, e).decode().replace("_", ""), 2);
+    }
+    if (c == 0 or c > 2) {
+      return this.integer(s, e, t, if (c == 0) {
+        10
+      } else {
+        c
+      });
+    }
+    return mk4(NUM, s, e, if (c == 1) {
+      2
+    } else {
+      3
+    }, bits(parse_float(t)), 0, 0);
+  }
+  func integer(s: int, e: int, t: string, radix: int): int {
+    let v = small(t, radix);
+    if (v.is_some()) {
+      return mk4(NUM, s, e, 0, v.unwrap(), 0, 0);
+    }
+    return mk4(NUM, s, e, 1, T.sym(decimal(t, radix)), 0, 0);
+  }
+  # ---- strings
+  safe modifier func strings(): int {
+    let s = this.here();
+    var parts: list[int] = [];
+    var kind = 0; # kind: 1 text, 2 bytes, 3 f-string, 4 t-string
+    var texts: list[string] = [];
+    while (true) {
+      let k = this.cur();
+      let fl = this.v[this.i];
+      let at = this.here();
+      let w = if (k == STRING) {
+        if ((fl & BYTESTR) != 0) {
+          2
+        } else {
+          1
+        }
+      } else if (k == FSTART) {
+        if ((fl & TEMPLATE) != 0) {
+          4
+        } else {
+          3
+        }
+      } else {
+        0
+      };
+      if (w == 0) {
+        break;
+      }
+      if (kind != 0 and w != kind and (kind == 2 or w == 2)) {
+        this.bad("cannot mix bytes and nonbytes literals");
+      }
+      if (kind != 0 and w != kind and (kind == 4 or w == 4)) {
+        this.bad("cannot mix t-string literals with string or bytes literals");
+      }
+      if (w > kind) {
+        kind = w;
+      }
+      if (k == STRING) {
+        var a = at;
+        while ((this.src[a] as int) != 34 and (this.src[a] as int) != 39) {
+          a += 1;
+        }
+        let q = if ((fl & TRIPLE) != 0) {
+          3
+        } else {
+          1
+        };
+        let t = this.unescape(a + q, this.e[this.i] - q, fl, false);
+        this.next();
+        texts.push(t);
+        parts.push(mk4(FLIT, at, this.pe(), T.sym(t), 0, 0, 0));
+      } else {
+        this.next();
+        this.elements(edits: parts);
+        this.need(FEND, "end of string");
+      }
+    }
+    if (kind == 1 or kind == 2) {
+      return mk4(if (kind == 1) {
+        STR
+      } else {
+        BYTES
+      }, s, this.pe(), if (texts.len() == 1) {
+        f0(parts[0])
+      } else {
+        T.sym(texts.join(""))
+      }, 0, 0, 0);
+    }
+    return mk4(if (kind == 3) {
+      FSTRING
+    } else {
+      TSTRING
+    }, s, this.pe(), mklist(parts), 0, 0, 0);
+  }
+  safe modifier func elements(edits o: list[int]): void {
+    while (true) {
+      let k = this.cur();
+      let s = this.here();
+      if (k == FMIDDLE) {
+        let t = this.unescape(s, this.e[this.i], this.v[this.i], true);
+        this.next();
+        o.push(mk4(FLIT, s, this.pe(), T.sym(t), 0, 0, 0));
+        continue;
+      }
+      if (k != LBRACE) {
+        return;
+      }
+      this.next();
+      let c = this.cur();
+      if (c == RBRACE or c == COLON or c == EXCLAMATION or c == EQUAL) {
+        this.bad("f-string: valid expression required");
+      }
+      let x = this.rhs();
+      var debug = 0 - 1;
+      var conv = 0;
+      var spec = 0 - 1;
+      var et = 0;
+      if (this.eat(EQUAL)) {
+        debug = T.sym(uncomment(this.src.slice(s + 1, this.here()).decode()));
+        et = T.sym(this.src.slice(start(x), end(x)).decode());
+      }
+      if (this.eat(EXCLAMATION)) {
+        if (this.cur() != IDENTIFIER or this.here() != this.pe()) {
+          this.bad("f-string: invalid conversion character");
+        }
+        let n = text(this.ident());
+        conv = if (n == "s") {
+          1
+        } else if (n == "r") {
+          2
+        } else if (n == "a") {
+          3
+        } else {
+          0
+        };
+        if (conv == 0) {
+          this.i = this.i - 1;
+          this.bad("f-string: invalid conversion character: expected 's', 'r', or 'a'");
+        }
+      }
+      if (this.eat(COLON)) {
+        var l: list[int] = [];
+        this.elements(edits: l);
+        spec = mklist(l);
+      }
+      if (this.cur() != RBRACE) {
+        this.bad("f-string: expecting '}'");
+      }
+      this.next();
+      o.push(mk5(FINTERP, s, this.pe(), x, conv, debug, spec, et));
+    }
+  }
+  func at(i: int, e: int): int {
+    return if (i < e) {
+      this.src[i] as int
+    } else {
+      0 - 1
+    };
+  }
+  func hexes(edits o: list[int], i: int, n: int, e: int, wide: bool): void {
+    var v = 0;
+    for (j in i..i + n) {
+      let h = hexval(this.at(j, e));
+      if (h < 0) {
+        fail(i - 2, n + 2, if (wide) {
+          "(unicode error) 'unicodeescape' codec can't decode bytes: truncated escape"
+        } else {
+          "(value error) invalid \\x escape"
+        });
+      }
+      v = v * 16 + h;
+    }
+    if (v > 1114111) {
+      fail(i - 2, n + 2, "(unicode error) 'unicodeescape' codec can't decode bytes: illegal Unicode character");
+    }
+    utf8(edits: o, if (v >= 55296 and v < 57344) {
+      65533
+    } else {
+      v
+    });
+  }
+  ## The value of string source text. Bytes are returned as characters 0 to 255.
+  func unescape(s: int, e: int, fl: int, braces: bool): string {
+    let raw = (fl & RAW) != 0;
+    let isb = (fl & BYTESTR) != 0;
+    var i = s;
+    var plain = true;
+    while (i < e) {
+      let c = this.src[i] as int;
+      if (c == 92 and not raw or braces and (c == 123 or c == 125)) {
+        plain = false;
+        break;
+      }
+      i += 1;
+    }
+    if (plain) {
+      return this.src.slice(s, e).decode();
+    }
+    var o: list[int] = [];
+    i = s;
+    while (i < e) {
+      let c = this.src[i] as int;
+      i += 1;
+      if (braces and (c == 123 or c == 125)) {
+        if (this.at(i, e) == c) {
+          i += 1;
+        }
+        o.push(c);
+        continue;
+      }
+      if (c != 92 or raw) {
+        o.push(c);
+        continue;
+      }
+      let d = this.at(i, e);
+      i += 1;
+      if (braces and (d == 123 or d == 125) or d < 0) {
+        o.push(92);
+        i -= 1;
+        continue;
+      }
+      if (d == 10) {
+        continue;
+      }
+      if (d == 92 or d == 39 or d == 34) {
+        o.push(d);
+      } else if (d == 110) {
+        o.push(10);
+      } else if (d == 116) {
+        o.push(9);
+      } else if (d == 114) {
+        o.push(13);
+      } else if (d == 97) {
+        o.push(7);
+      } else if (d == 98) {
+        o.push(8);
+      } else if (d == 102) {
+        o.push(12);
+      } else if (d == 118) {
+        o.push(11);
+      } else if (d >= 48 and d < 56) {
+        var v = d - 48;
+        var n = 1;
+        while (n < 3 and this.at(i, e) >= 48 and this.at(i, e) < 56) {
+          v = v * 8 + this.at(i, e) - 48;
+          i += 1;
+          n += 1;
+        }
+        utf8(edits: o, if (isb) {
+          v & 255
+        } else {
+          v
+        });
+      } else if (d == 120) {
+        this.hexes(edits: o, i, 2, e, not isb);
+        i += 2;
+      } else if (d == 117 and not isb) {
+        this.hexes(edits: o, i, 4, e, true);
+        i += 4;
+      } else if (d == 85 and not isb) {
+        this.hexes(edits: o, i, 8, e, true);
+        i += 8;
+      } else if (d == 78 and not isb) {
+        var j = i + 1;
+        while (j < e and (this.src[j] as int) != 125) {
+          j += 1;
+        }
+        if (this.at(i, e) != 123 or j >= e or j == i + 1) {
+          fail(i - 2, 2, "(unicode error) 'unicodeescape' codec can't decode bytes: malformed \\N character escape");
+        }
+        let v = by_name(this.src.slice(i + 1, j).decode());
+        if (v < 0) {
+          fail(i - 2, j - i + 3, "(unicode error) 'unicodeescape' codec can't decode bytes: unknown Unicode character name");
+        }
+        utf8(edits: o, v);
+        i = j + 1;
+      } else {
+        o.push(92);
+        i -= 1;
+      }
+    }
+    return bytesFromInts(o).decode();
+  }
+}
+## What an expression is called in an error message.
+pub func describe(x: int): string {
+  let k = kind(x);
+  if (k == NAME) {
+    return "name";
+  }
+  if (k == NONE) {
+    return "None";
+  }
+  if (k == BOOL) {
+    return if (f0(x) == 1) {
+      "True"
+    } else {
+      "False"
+    };
+  }
+  if (k == ELLIPSIS) {
+    return "ellipsis";
+  }
+  if (k == NUM or k == STR or k == BYTES) {
+    return "literal";
+  }
+  if (k == CALL) {
+    return "function call";
+  }
+  if (k == FSTRING) {
+    return "f-string expression";
+  }
+  if (k == TSTRING) {
+    return "t-string expression";
+  }
+  if (k == LAMBDA) {
+    return "lambda";
+  }
+  if (k == COMPARE) {
+    return "comparison";
+  }
+  if (k == ATTR) {
+    return "attribute";
+  }
+  if (k == SUBSCRIPT) {
+    return "subscript";
+  }
+  if (k == TUPLE) {
+    return "tuple";
+  }
+  if (k == LIST) {
+    return "list";
+  }
+  if (k == DICT) {
+    return "dict literal";
+  }
+  if (k == SET) {
+    return "set display";
+  }
+  if (k == GENEXP) {
+    return "generator expression";
+  }
+  if (k == LISTCOMP) {
+    return "list comprehension";
+  }
+  if (k == SETCOMP) {
+    return "set comprehension";
+  }
+  if (k == DICTCOMP) {
+    return "dict comprehension";
+  }
+  if (k == YIELD or k == YIELDFROM) {
+    return "yield expression";
+  }
+  if (k == AWAIT) {
+    return "await expression";
+  }
+  if (k == IFEXP) {
+    return "conditional expression";
+  }
+  if (k == WALRUS) {
+    return "named expression";
+  }
+  if (k == STARRED) {
+    return "starred";
+  }
+  return "expression";
+}
+## The text of a `{x = }` field without its comments, as CPython shows it.
+pub func uncomment(s: string): string {
+  if (not s.contains("#")) {
+    return s;
+  }
+  var o: list[int] = [];
+  var i = 0;
+  let n = s.byteLength();
+  var quote = 0;
+  while (i < n) {
+    let c = s.byteAt(i);
+    if (quote == 0 and c == 35) {
+      while (i < n and s.byteAt(i) != 10) {
+        i += 1;
+      }
+      continue;
+    }
+    if (c == 92 and quote != 0) {
+      o.push(c);
+      i += 1;
+      if (i < n) {
+        o.push(s.byteAt(i));
+        i += 1;
+      }
+      continue;
+    }
+    if (c == 34 or c == 39) {
+      if (quote == 0) {
+        quote = c;
+      } else if (quote == c) {
+        quote = 0;
+      }
+    }
+    o.push(c);
+    i += 1;
+  }
+  return bytesFromInts(o).decode();
+}

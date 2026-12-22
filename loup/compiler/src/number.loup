@@ -1,0 +1,104 @@
+@mode(host.dual)
+# Number literals: 64-bit integers, bigger ones as decimal text, and floats as their bits.
+extern native "c" func atof(s: string): float;
+func digit_of(c: int): int {
+  return if (c < 58) {
+    c - 48
+  } else {
+    (c | 32) - 87
+  };
+}
+## Digits (no underscores) in base `radix`: the value, or None if it does not fit 64 bits.
+pub func small(s: string, radix: int): int? {
+  var v = 0;
+  let n = s.len();
+  if (n > 70) {
+    return None;
+  }
+  let lim = (9223372036854775807 - (radix - 1)) / radix;
+  for (i in 0..n) {
+    let d = digit_of(s.byteAt(i));
+    if (v > lim) {
+      if (v > 9223372036854775807 / radix or v * radix > 9223372036854775807 - d) {
+        return None;
+      }
+    }
+    v = v * radix + d;
+  }
+  return Some(v);
+}
+## The same digits as decimal text without leading zeros.
+pub func decimal(s: string, radix: int): string {
+  if (radix == 10) {
+    var i = 0;
+    while (i < s.len() - 1 and s.byteAt(i) == 48) {
+      i += 1;
+    }
+    return s.slice(i);
+  }
+  var limbs = [0];
+  let base = 1000000000;
+  for (i in 0..s.len()) {
+    var carry = digit_of(s.byteAt(i));
+    for (j in 0..limbs.len()) {
+      let x = limbs[j] * radix + carry;
+      limbs[j] = x % base;
+      carry = x / base;
+    }
+    if (carry > 0) {
+      limbs.push(carry);
+    }
+  }
+  var o: list[string] = [limbs[limbs.len() - 1].to_string()];
+  var j = limbs.len() - 2;
+  while (j >= 0) {
+    let t = limbs[j].to_string();
+    o.push("000000000".slice(t.len()) + t);
+    j -= 1;
+  }
+  return o.join("");
+}
+pub func parse_float(s: string): float {
+  return atof(s);
+}
+## The IEEE 754 bits of a non-negative float (Loup has no bit cast in this mode).
+pub func bits(x0: float): int {
+  var x = x0;
+  if (x == 0.0) {
+    return 0;
+  }
+  if (x > 1.7976931348623157e308) {
+    return 9218868437227405312;
+  }
+  var e = 1075; # x = m * 2^(e - 1075) with 2^52 <= m < 2^53
+  var step = 512;
+  var up = 1.3407807929942597e154; # 2^512
+  while (step > 0) {
+    if (x >= 4503599627370496.0 * up) {
+      x = x / up;
+      e += step;
+    }
+    step = step / 2;
+    up = 1.0;
+    for (i in 0..step) {
+      up = up * 2.0;
+    }
+  }
+  while (x >= 9007199254740992.0) {
+    x = x / 2.0;
+    e += 1;
+  }
+  while (x < 4503599627370496.0) {
+    if (e == 1) {
+      return x as int;
+    } # subnormal
+    if (e > 65 and x < 1.0) {
+      x = x * 4503599627370496.0;
+      e -= 52;
+    } else {
+      x = x * 2.0;
+      e -= 1;
+    }
+  }
+  return e * 4503599627370496 + (x as int) - 4503599627370496;
+}

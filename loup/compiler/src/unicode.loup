@@ -1,0 +1,244 @@
+@mode(host.dual)
+# Unicode data for the few things the compiler needs: which characters an identifier may contain, NFKC normalisation of
+# identifiers, and `\N{...}` names. The tables are read from the resource file only when a program needs them.
+from resource import (resource);
+func hex(s: string): int {
+  var v = 0;
+  for (i in 0..s.len()) {
+    let c = s.byteAt(i);
+    v = v * 16 + (if (c < 58) {
+      c - 48
+    } else {
+      c - 55
+    });
+  }
+  return v;
+}
+class Tables {
+  pub let first: list[int];
+  pub let next: list[int]; # start, end, start, end, ...
+  pub let split: dict[int, list[int]];
+  pub let ccc: dict[int, int];
+  pub let join: dict[int, int];
+  new() {
+    this.first = [];
+    this.next = [];
+    this.split = {};
+    this.ccc = {};
+    this.join = {};
+    let t = resource("unicode.txt").decode();
+    for (line in t.split("\n")) {
+      if (line == "") {
+        continue;
+      }
+      let w = line.split(" ");
+      let k = w[0];
+      if (k == "S") {
+        this.first.push(hex(w[1]));
+        this.first.push(hex(w[2]));
+      } else if (k == "C") {
+        this.next.push(hex(w[1]));
+        this.next.push(hex(w[2]));
+      } else if (k == "K") {
+        this.ccc[hex(w[1])] = hex(w[2]);
+      } else if (k == "J") {
+        this.join[hex(w[1]) * 2097152 + hex(w[2])] = hex(w[3]);
+      } else {
+        var l: list[int] = [];
+        for (i in 2..w.len()) {
+          l.push(hex(w[i]));
+        }
+        this.split[hex(w[1])] = l;
+      }
+    }
+  }
+}
+class Lazy {
+  pub let t: list[Tables];
+  new() {
+    this.t = [];
+  }
+}
+let cache: Lazy = Lazy();
+func tables(): Tables {
+  if (cache.t.len() == 0) {
+    cache.t.push(Tables());
+  }
+  return cache.t[0];
+}
+func within(l: list[int], c: int): bool {
+  var lo = 0;
+  var hi = l.len() / 2;
+  while (lo < hi) {
+    let m = (lo + hi) / 2;
+    if (c < l[2 * m]) {
+      hi = m;
+    } else if (c > l[2 * m + 1]) {
+      lo = m + 1;
+    } else {
+      return true;
+    }
+  }
+  return false;
+}
+pub func is_start(c: int): bool {
+  return within(tables().first, c);
+}
+pub func is_cont(c: int): bool {
+  return within(tables().next, c);
+}
+pub func nfkc(s: string): string {
+  let t = tables();
+  var a: list[int] = [];
+  for (ch in s.scalars()) {
+    let c = ch.toInt();
+    if (c >= 44032 and c < 55204) {
+      let i = c - 44032;
+      a.push(4352 + i / 588);
+      a.push(4449 + i % 588 / 28);
+      if (i % 28 > 0) {
+        a.push(4519 + i % 28);
+      }
+      continue;
+    }
+    let d = t.split.get(c);
+    if (d.is_some()) {
+      for (x in d.unwrap()) {
+        a.push(x);
+      }
+    } else {
+      a.push(c);
+    }
+  }
+  # canonical order: a stable sort of each run of combining marks
+  for (i in 1..a.len()) {
+    let x = a[i];
+    let k = t.ccc.get(x) ?? 0;
+    var j = i;
+    if (k > 0) {
+      while (j > 0 and (t.ccc.get(a[j - 1]) ?? 0) > k) {
+        a[j] = a[j - 1];
+        j -= 1;
+      }
+      a[j] = x;
+    }
+  }
+  # composition
+  var o: list[int] = [];
+  var base = 0 - 1;
+  var last = 0;
+  for (c in a) {
+    let k = t.ccc.get(c) ?? 0;
+    if (base >= 0 and (last < k or last == 0 and o.len() == base + 1)) {
+      let b = o[base];
+      var r = 0 - 1;
+      if (b >= 4352 and b < 4371 and c >= 4449 and c < 4470) {
+        r = 44032 + ((b - 4352) * 21 + (c - 4449)) * 28;
+      } else if (b >= 44032 and b < 55204 and (b - 44032) % 28 == 0 and c > 4519 and c < 4547) {
+        r = b + (c - 4519);
+      } else {
+        r = t.join.get(b * 2097152 + c) ?? (0 - 1);
+      }
+      if (r >= 0) {
+        o[base] = r;
+        continue;
+      }
+    }
+    if (k == 0) {
+      base = o.len();
+    }
+    last = k;
+    o.push(c);
+  }
+  var r: list[string] = [];
+  for (c in o) {
+    r.push(char.of(c).unwrap().to_string());
+  }
+  return r.join("");
+}
+func upper(b: bytes): string {
+  return b.decode().toUpperCase();
+}
+## The character a `\N{...}` name stands for, or -1.
+pub func by_name(name: string): int {
+  let n = name.toUpperCase();
+  for (pre in ["CJK UNIFIED IDEOGRAPH-", "TANGUT IDEOGRAPH-", "NUSHU CHARACTER-", "KHITAN SMALL SCRIPT CHARACTER-", "EGYPTIAN HIEROGLYPH-", "CJK COMPATIBILITY IDEOGRAPH-"]) {
+    if (n.startsWith(pre) and n.len() - pre.len() >= 4 and n.len() - pre.len() <= 5) {
+      let t = n.slice(pre.len());
+      for (i in 0..t.len()) {
+        let c = t.byteAt(i);
+        if (not (c >= 48 and c <= 57 or c >= 65 and c <= 70)) {
+          return 0 - 1;
+        }
+      }
+      let c = hex(t);
+      let all = resource("names.txt").decode();
+      let at = all.index_of(i"\n@{$pre$};");
+      if (at < 0) {
+        break;
+      }
+      let line = all.slice(at + 1);
+      let l = line.slice(0, line.index_of("\n")).split(";");
+      for (j in 1..l.len()) {
+        let r = l[j].split("-");
+        if (c >= hex(r[0]) and c <= hex(r[1])) {
+          return c;
+        }
+      }
+      return 0 - 1;
+    }
+  }
+  if (n.startsWith("HANGUL SYLLABLE ")) {
+    let t = n.slice(16);
+    let ls = "G GG N D DD R M B BB S SS  J JJ C K T P H".split(" ");
+    let vs = "A AE YA YAE EO E YEO YE O WA WAE OE YO U WEO WE WI YU EU YI I".split(" ");
+    let ts = " G GG GS N NJ NH D L LG LM LB LS LT LP LH M B BS S SS NG J C K T P H".split(" ");
+    for (i in 0..19) {
+      if (t.startsWith(ls[i])) {
+        let r = t.slice(ls[i].len());
+        for (j in 0..21) {
+          if (r.startsWith(vs[j])) {
+            let x = r.slice(vs[j].len());
+            for (k in 0..28) {
+              if (ts[k] == x) {
+                return 44032 + (i * 21 + j) * 28 + k;
+              }
+            }
+          }
+        }
+      }
+    }
+    return 0 - 1;
+  }
+  if (n.contains(";") or n.contains("\n") or n.contains("@") or n == "") {
+    return 0 - 1;
+  }
+  let all = resource("names.txt");
+  let key = i"\n{$n$};";
+  let kl = key.len();
+  var i = 0;
+  let end = all.len() - kl;
+  let c1 = key.byteAt(1);
+  let c2 = if (kl > 3) {
+    key.byteAt(2)
+  } else {
+    0
+  };
+  while (i < end) {
+    if ((all[i] as int) == 10 and (all[i + 1] as int) == c1) {
+      var j = 1;
+      while (j < kl and (all[i + j] as int) == key.byteAt(j)) {
+        j += 1;
+      }
+      if (j == kl) {
+        var e = i + j;
+        while ((all[e] as int) != 10) {
+          e += 1;
+        }
+        return hex(all.slice(i + j, e).decode());
+      }
+    }
+    i += 1;
+  }
+  return 0 - 1;
+}

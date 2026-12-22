@@ -1,0 +1,6 @@
+.temp/
+.loup-cache/
+*.fp
+/impy
+/impy.loupbuild*
+/build/

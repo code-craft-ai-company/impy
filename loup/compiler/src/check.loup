@@ -1,0 +1,1112 @@
+@mode(host.dual)
+# The errors CPython finds after parsing: statements and expressions in places where they are not allowed.
+from tree import (ATTR, AWAIT, BINOP, BOOL, BYTES, CALL, DICT, DICTCOMP, ELLIPSIS, FINTERP, FSTRING, GENEXP, LAMBDA, LIST, LISTCOMP, NAME, NONE, NUM, P_AS, P_CLASS, P_KW, P_MAP, P_OR, P_SEQ, P_STAR, P_VALUE, SETCOMP, STARRED, STR, S_ANN, S_ASSIGN, S_AUG, S_BREAK, S_CLASS, S_CONTINUE, S_DEF, S_EXPR, S_FOR, S_FROM, S_GLOBAL, S_IMPORT, S_MATCH, S_NONLOCAL, S_RETURN, S_TRY, S_TYPE, S_WHILE, S_WITH, SynErr, T, TSTRING, TUPLE, TYPEPARAMS, TYPEVAR, TYPEVARTUPLE, UNARY, WALRUS, YIELD, YIELDFROM, Y_CLASSDICT, Y_DEBUG, Y_FUTURE, Y_STAR, end, f0, f1, f2, f3, f4, f5, f6, f7, kids, kind, li, ll, param_list, plain_params, start, text);
+from dump import (d);
+pub class Errors {
+  pub let at: list[int];
+  pub let size: list[int];
+  pub let msg: list[string];
+  new() {
+    this.at = [];
+    this.size = [];
+    this.msg = [];
+  }
+  pub func add(at: int, size: int, msg: string): void {
+    this.at.push(at);
+    this.size.push(size);
+    this.msg.push(msg);
+  }
+  pub func node(n: int, msg: string): void {
+    this.add(start(n), end(n) - start(n), msg);
+  }
+  ## Throw the error that comes first in the source.
+  pub func raise(): void {
+    if (this.at.len() == 0) {
+      return;
+    }
+    var b = 0;
+    for (i in 1..this.at.len()) {
+      if (this.at[i] < this.at[b]) {
+        b = i;
+      }
+    }
+    throw SynErr(this.at[b], this.size[b], this.msg[b]);
+  }
+}
+# Kinds of scope.
+const MODULE: int = 0;
+const CLASS: int = 1;
+const FUNC: int = 2;
+const ASYNC: int = 3;
+const LAMBDA_: int = 4;
+const COMP: int = 5;
+const GEN: int = 6;
+const ANNOT: int = 7;
+## `return` with a value in an async generator: whether the body yields, and its last such return.
+class Returns {
+  pub var at: int;
+  pub var yields: bool;
+  new() {
+    this.at = 0;
+    this.yields = false;
+  }
+  safe modifier func visit(n: int): void {
+    let k = kind(n);
+    if (k == S_DEF or k == S_CLASS or k == LAMBDA) {
+      return;
+    }
+    if (k == YIELD or k == YIELDFROM) {
+      this.yields = true;
+      return;
+    }
+    if (k == S_RETURN and f0(n) > 0) {
+      this.at = n;
+    }
+    for (c in kids(n)) {
+      this.visit(c);
+    }
+  }
+}
+pub class Checker {
+  pub let errs: Errors;
+  let src: bytes;
+  let scopes: list[int];
+  let params: list[dict[int, bool]];
+  let saved: list[int];
+  var loops: int;
+  var star: int;
+  var blocks: int;
+  var depth: int;
+  var intry: bool;
+  var late: bool;
+  var docs: bool;
+  var aug: int;
+  new(src: bytes) {
+    this.errs = Errors();
+    this.src = src;
+    this.scopes = [MODULE];
+    this.params = [{}];
+    this.saved = [];
+    this.loops = 0;
+    this.star = 0 - 1;
+    this.blocks = 0;
+    this.depth = 0;
+    this.intry = false;
+    this.late = false;
+    this.docs = false;
+    this.aug = 0;
+  }
+  safe modifier func enter(s: int): void {
+    this.scopes.push(s);
+    this.params.push({});
+    this.saved.push(this.loops);
+    this.saved.push(this.star);
+    this.saved.push(this.blocks);
+    this.saved.push(if (this.intry) {
+      1
+    } else {
+      0
+    });
+    this.loops = 0;
+    if (s != COMP and s != GEN) {
+      this.star = 0 - 1;
+    }
+    this.blocks = 0;
+    this.intry = false;
+  }
+  safe modifier func leave(): void {
+    this.scopes.pop();
+    this.params.pop();
+    this.intry = this.saved.pop() == 1;
+    this.blocks = this.saved.pop();
+    this.star = this.saved.pop();
+    this.loops = this.saved.pop();
+  }
+  ## The innermost scope that is not a comprehension.
+  func owner(): int {
+    var i = this.scopes.len() - 1;
+    while (this.scopes[i] == COMP or this.scopes[i] == GEN) {
+      i -= 1;
+    }
+    return this.scopes[i];
+  }
+  func top(): int {
+    return this.scopes[this.scopes.len() - 1];
+  }
+  func in_function(): bool {
+    let o = this.owner();
+    return o >= FUNC and o <= LAMBDA_;
+  }
+  func in_async(): bool {
+    var i = this.scopes.len() - 1;
+    while (this.scopes[i] == COMP) {
+      i -= 1;
+    }
+    let s = this.scopes[i];
+    return s == ASYNC or s == GEN;
+  }
+  func in_class_comp(): bool {
+    let t = this.top();
+    return (t == COMP or t == GEN) and this.owner() == CLASS;
+  }
+  pub safe modifier func module(body: int): void {
+    this.body(body);
+  }
+  safe modifier func body(l: int): void {
+    for (i in 0..ll(l)) {
+      this.visit(li(l, i));
+    }
+  }
+  ## `n` more nested blocks; CPython allows 21. The caller takes them off again.
+  safe modifier func block(at: int, n: int): void {
+    this.blocks = this.blocks + n;
+    if (this.blocks > 21 and this.blocks - n <= 21) {
+      this.errs.node(at, "too many statically nested blocks");
+    }
+  }
+  func nostar(e: int, msg: string): void {
+    if (e > 0) {
+      if (kind(e) == STARRED) {
+        this.errs.node(e, msg);
+      }
+    }
+  }
+  func ident(y: int, at: int): void {
+    if (y == Y_DEBUG) {
+      this.errs.add(at, 9, "cannot assign to `__debug__`");
+    }
+  }
+  safe modifier func visit(n: int): void {
+    if (kind(n) >= S_EXPR and kind(n) < 70) {
+      this.stmt(n);
+    } else {
+      this.expr(n);
+    }
+  }
+  safe modifier func walk(n: int): void {
+    for (c in kids(n)) {
+      this.visit(c);
+    }
+  }
+  safe modifier func exprs(l: int): void {
+    for (i in 0..ll(l)) {
+      this.expr(li(l, i));
+    }
+  }
+  # ---- statements
+  safe modifier func check_stmt(s: int): void {
+    let k = kind(s);
+    let e = this.errs;
+    if (k == S_FROM) {
+      let future = f3(s) == Y_FUTURE and f2(s) == 0;
+      let names = f0(s);
+      var star = false;
+      for (i in 0..ll(names)) {
+        if (f0(li(names, i)) == Y_STAR) {
+          star = true;
+        }
+      }
+      var done = false;
+      if (f1(s) == 1) {
+        if (this.lazy(s, "lazy from ... import")) {
+          done = true;
+        } else if (star) {
+          e.node(s, "lazy from ... import * is not allowed");
+          done = true;
+        } else if (future) {
+          e.node(s, "lazy from __future__ import is not allowed");
+          done = true;
+        }
+      }
+      if (not done and future) {
+        for (i in 0..ll(names)) {
+          let a = li(names, i);
+          let t = text(f0(a));
+          if ("nested_scopes generators division absolute_import with_statement print_function unicode_literals barry_as_FLUFL generator_stop annotations".split(" ").index_of(t) < 0) {
+            e.node(a, i"Future feature `{$t$}` is not defined");
+          }
+        }
+        if (this.late) {
+          e.node(s, "__future__ imports must be at the top of the file");
+        }
+      }
+      if (star and this.scopes.len() > 1) {
+        let m = if (f3(s) < 0) {
+          ""
+        } else {
+          text(f3(s))
+        };
+        e.node(s, i"`from {$".".repeat(f2(s))$}{$m$} import *` only allowed at module level");
+      }
+    }
+    if (k == S_IMPORT and f1(s) == 1) {
+      this.lazy(s, "lazy import");
+    }
+    if (k == S_IMPORT or k == S_FROM) {
+      for (i in 0..ll(f0(s))) {
+        let a = li(f0(s), i);
+        this.ident(if (f1(a) >= 0) {
+          f1(a)
+        } else {
+          f0(a)
+        }, start(a));
+      }
+    }
+    if (k == S_MATCH) {
+      let c = f1(s);
+      var i = ll(c) - 2;
+      while (i >= 0) {
+        if (f1(li(c, i)) == 0) {
+          let p = irrefutable(f0(li(c, i)));
+          if (p > 0) {
+            e.node(p, if (f1(p) >= 0) {
+              i"name capture `{$text(f1(p))$}` makes remaining patterns unreachable"
+            } else {
+              "wildcard makes remaining patterns unreachable"
+            });
+          }
+        }
+        i -= 1;
+      }
+      for (j in 0..ll(c)) {
+        let names: dict[int, bool] = {};
+        this.pattern(f0(li(c, j)), edits: names);
+      }
+    }
+    if (k == S_DEF) {
+      this.typeparams(f5(s));
+      this.dup_params(f1(s));
+    }
+    if (k == S_CLASS) {
+      this.typeparams(f5(s));
+      if (f6(s) == 1) {
+        this.dup_keywords(f4(s));
+      }
+    }
+    if (k == S_TYPE) {
+      this.typeparams(f1(s));
+    }
+    if (k == S_GLOBAL or k == S_NONLOCAL) {
+      if (k == S_NONLOCAL and this.scopes.len() == 1) {
+        e.node(s, "nonlocal declaration not allowed at module level");
+      }
+      for (i in 0..ll(f0(s))) {
+        let a = li(f0(s), i);
+        if (this.params[this.params.len() - 1].containsKey(f0(a))) {
+          e.node(a, i"name `{$text(f0(a))$}` cannot refer to a parameter and a {$if (k == S_GLOBAL) { "global" } else { "nonlocal" }$} variable");
+        }
+      }
+    }
+    if (k == S_RETURN) {
+      this.nostar(f0(s), "Starred expression cannot be used here");
+      if (not this.in_function()) {
+        e.node(s, "`return` statement outside of a function");
+      }
+    }
+    if (k == S_FOR) {
+      this.nostar(f1(s), "Starred expression cannot be used here");
+      if (f4(s) == 1) {
+        this.need_async(s, "`async for`");
+      }
+    }
+    if (k == S_WITH and f2(s) == 1) {
+      this.need_async(s, "`async with`");
+    }
+    if (k == S_BREAK and this.loops == 0) {
+      e.node(s, "`break` outside loop");
+    }
+    if (k == S_CONTINUE and this.loops == 0) {
+      e.node(s, "`continue` outside loop");
+    }
+    if (k == S_DEF or k == S_CLASS) {
+      this.ident(f0(s), f7(s));
+    }
+    if (k == S_DEF) {
+      for (p in param_list(f1(s))) {
+        this.ident(f0(p), start(p));
+      }
+    }
+    if (k == S_TRY) {
+      for (i in 0..ll(f1(s))) {
+        let h = li(f1(s), i);
+        this.ident(f1(h), f3(h));
+      }
+    }
+    if (k == S_ANN) {
+      this.plain(f1(s), "type annotation");
+    }
+    if (k == S_DEF) {
+      if (f5(s) > 0) {
+        this.plain(f5(s), "");
+      }
+      for (p in param_list(f1(s))) {
+        this.plain(f1(p), "type annotation");
+      }
+      this.plain(f4(s), "type annotation");
+    }
+    if (k == S_CLASS and f5(s) > 0) {
+      this.plain(f5(s), "");
+      for (l in [f1(s), f4(s)]) {
+        for (i in 0..ll(l)) {
+          this.plain(li(l, i), "generic definition");
+        }
+      }
+    }
+    if (k == S_TYPE) {
+      this.plain(f2(s), "type alias");
+      this.plain(f1(s), "");
+    }
+  }
+  func lazy(s: int, what: string): bool {
+    let o = this.owner();
+    let c = if (o >= FUNC and o <= LAMBDA_) {
+      "functions"
+    } else if (o == CLASS) {
+      "classes"
+    } else if (this.intry) {
+      "try/except blocks"
+    } else {
+      ""
+    };
+    if (c == "") {
+      return false;
+    }
+    this.errs.node(s, i"{$what$} not allowed inside {$c$}");
+    return true;
+  }
+  func typeparams(p: int): void {
+    if (p == 0) {
+      return;
+    }
+    let l = f0(p);
+    let seen: dict[int, bool] = {};
+    var dflt = false;
+    for (i in 0..ll(l)) {
+      let t = li(l, i);
+      let y = f0(t);
+      if (seen.containsKey(y)) {
+        this.errs.node(t, "duplicate type parameter");
+      }
+      seen[y] = true;
+      if (f2(t) > 0) {
+        dflt = true;
+      } else if (dflt) {
+        this.errs.node(t, i"non default type parameter `{$text(y)$}` follows default type parameter");
+      }
+      this.ident(y, start(t));
+    }
+  }
+  func dup_params(p: int): void {
+    let seen: dict[int, bool] = {};
+    for (a in param_list(p)) {
+      if (seen.containsKey(f0(a))) {
+        this.errs.node(a, i"Duplicate parameter \"{$text(f0(a))$}\"");
+      }
+      seen[f0(a)] = true;
+    }
+  }
+  func dup_keywords(l: int): void {
+    let seen: dict[int, bool] = {};
+    for (i in 0..ll(l)) {
+      let a = li(l, i);
+      let y = f0(a);
+      if (y >= 0) {
+        if (seen.containsKey(y)) {
+          this.errs.node(a, i"Duplicate keyword argument `{$text(y)$}`");
+        }
+        seen[y] = true;
+      }
+    }
+  }
+  func need_async(n: int, what: string): void {
+    if (not this.in_async()) {
+      this.errs.node(n, i"{$what$} outside of an asynchronous function");
+    }
+  }
+  ## No yield, await or walrus in annotations and type parameters.
+  func plain(n: int, where_: string): void {
+    if (n == 0) {
+      return;
+    }
+    let k = kind(n);
+    if (k == TYPEPARAMS) {
+      for (i in 0..ll(f0(n))) {
+        this.plain(li(f0(n), i), "");
+      }
+      return;
+    }
+    if (k == TYPEVAR) {
+      this.plain(f1(n), "TypeVar bound");
+      this.plain(f2(n), "TypeVar default");
+      return;
+    }
+    if (k == TYPEVARTUPLE) {
+      this.plain(f2(n), "TypeVarTuple default");
+      return;
+    }
+    if (k == TYPEVARTUPLE + 1) {
+      this.plain(f2(n), "ParamSpec default");
+      return;
+    }
+    let w = if (k == WALRUS) {
+      "named"
+    } else if (k == YIELD or k == YIELDFROM) {
+      "yield"
+    } else if (k == AWAIT) {
+      "await"
+    } else {
+      ""
+    };
+    if (w != "") {
+      this.errs.node(n, i"{$w$} expression cannot be used within a {$where_$}");
+    }
+    for (c in kids(n)) {
+      this.plain(c, where_);
+    }
+  }
+  func capture(y: int, at: int, edits names: dict[int, bool]): void {
+    if (names.containsKey(y)) {
+      this.errs.add(at, text(y).len(), i"multiple assignments to name `{$text(y)$}` in pattern");
+    }
+    names[y] = true;
+    this.ident(y, at);
+  }
+  func pattern(p: int, edits names: dict[int, bool]): void {
+    let k = kind(p);
+    if (k == P_STAR) {
+      if (f0(p) >= 0) {
+        this.capture(f0(p), f1(p), edits: names);
+      }
+      return;
+    }
+    if (k == P_AS) {
+      if (f0(p) > 0) {
+        this.pattern(f0(p), edits: names);
+      }
+      if (f1(p) >= 0) {
+        this.capture(f1(p), f2(p), edits: names);
+      }
+      return;
+    }
+    if (k == P_SEQ) {
+      var star = false;
+      for (i in 0..ll(f0(p))) {
+        let q = li(f0(p), i);
+        if (kind(q) == P_STAR) {
+          if (star) {
+            this.errs.node(q, "multiple starred names in sequence pattern");
+          }
+          star = true;
+        }
+        this.pattern(q, edits: names);
+      }
+      return;
+    }
+    if (k == P_MAP) {
+      let seen: dict[string, bool] = {};
+      var rest = 0;
+      for (i in 0..ll(f0(p))) {
+        let m = li(f0(p), i);
+        let x = f0(m);
+        if (x == 0) {
+          rest = m;
+          continue;
+        }
+        let xk = kind(x);
+        if (xk != ATTR and xk != NAME) {
+          let t = key_text(x);
+          if (seen.containsKey(t)) {
+            this.errs.node(x, i"mapping pattern checks duplicate key `{$this.src.slice(start(x), end(x)).decode()$}`");
+          }
+          seen[t] = true;
+        }
+        this.pattern(f1(m), edits: names);
+      }
+      if (rest > 0) {
+        this.capture(f2(rest), f3(rest), edits: names);
+      }
+      return;
+    }
+    if (k == P_CLASS) {
+      let seen: dict[int, bool] = {};
+      for (i in 0..ll(f1(p))) {
+        let q = li(f1(p), i);
+        if (kind(q) == P_KW) {
+          if (seen.containsKey(f0(q))) {
+            this.errs.add(start(q), text(f0(q)).len(), i"attribute name `{$text(f0(q))$}` repeated in class pattern");
+          }
+          seen[f0(q)] = true;
+          this.pattern(f1(q), edits: names);
+        } else {
+          this.pattern(q, edits: names);
+        }
+      }
+      return;
+    }
+    if (k == P_OR) {
+      for (i in 0..ll(f0(p)) - 1) {
+        let q = catch_all(li(f0(p), i));
+        if (q > 0) {
+          this.errs.node(li(f0(p), i), if (f1(q) >= 0) {
+            i"name capture '{$text(f1(q))$}' makes remaining patterns unreachable"
+          } else {
+            "wildcard makes remaining patterns unreachable"
+          });
+          break;
+        }
+      }
+      let first: dict[int, bool] = {};
+      this.pattern(li(f0(p), 0), edits: first);
+      for (i in 1..ll(f0(p))) {
+        let mine: dict[int, bool] = {};
+        this.pattern(li(f0(p), i), edits: mine);
+        var same = mine.len() == first.len();
+        for (y in mine.keys()) {
+          if (not first.containsKey(y)) {
+            same = false;
+          }
+        }
+        if (not same) {
+          this.errs.node(p, "alternative patterns bind different names");
+          break;
+        }
+        for (y in mine.keys()) {
+          names[y] = true;
+        }
+      }
+    }
+  }
+  safe modifier func stmt(s: int): void {
+    this.check_stmt(s);
+    let k = kind(s);
+    this.aug = 0;
+    if (k == S_EXPR and not this.docs) {
+      if (kind(f0(s)) != STR) {
+        this.late = true;
+      }
+    } else if (k == S_FROM) {
+      if (f1(s) == 1 or f3(s) != Y_FUTURE or f2(s) != 0) {
+        this.late = true;
+      }
+    } else {
+      this.late = true;
+    }
+    this.docs = true;
+    if (k == S_AUG) {
+      this.aug = f0(s);
+    }
+    if (k == S_DEF) {
+      if (f6(s) == 1) {
+        let r = Returns();
+        for (i in 0..ll(f2(s))) {
+          r.visit(li(f2(s), i));
+        }
+        if (r.yields and r.at > 0) {
+          this.errs.node(r.at, "`return` with value in async generator");
+        }
+      }
+      this.exprs(f3(s));
+      this.defaults(f1(s));
+      if (f5(s) > 0) {
+        this.enter(ANNOT);
+        this.expr(f5(s));
+        this.leave();
+      }
+      this.enter(ANNOT);
+      for (a in param_list(f1(s))) {
+        if (f1(a) > 0) {
+          this.expr(f1(a));
+        }
+      }
+      if (f4(s) > 0) {
+        this.expr(f4(s));
+      }
+      this.leave();
+      this.enter(if (f6(s) == 1) {
+        ASYNC
+      } else {
+        FUNC
+      });
+      this.names(f1(s));
+      this.body(f2(s));
+      this.leave();
+      return;
+    }
+    if (k == S_CLASS) {
+      this.exprs(f3(s));
+      if (f5(s) > 0) {
+        this.enter(ANNOT);
+        this.expr(f5(s));
+        this.leave();
+      }
+      this.exprs(f1(s));
+      this.exprs(f4(s));
+      this.enter(CLASS);
+      this.body(f2(s));
+      this.leave();
+      return;
+    }
+    if (k == S_FOR) {
+      this.expr(f1(s));
+      this.expr(f0(s));
+      this.loop(s, f2(s), f3(s));
+      return;
+    }
+    if (k == S_WHILE) {
+      this.expr(f0(s));
+      this.loop(s, f1(s), f2(s));
+      return;
+    }
+    if (k == S_WITH) {
+      this.exprs(f0(s));
+      this.block(s, ll(f0(s)));
+      this.body(f1(s));
+      this.blocks = this.blocks - ll(f0(s));
+      return;
+    }
+    if (k == S_TRY) {
+      let old = this.intry;
+      this.intry = true;
+      let fin = if (ll(f3(s)) > 0) {
+        1
+      } else {
+        0
+      };
+      this.block(s, fin);
+      if (ll(f1(s)) == 0) {
+        this.body(f0(s));
+      } else {
+        this.block(s, 1);
+        this.body(f0(s));
+        this.blocks = this.blocks - 1;
+        this.block(s, 2);
+        for (i in 0..ll(f1(s))) {
+          let h = li(f1(s), i);
+          if (f0(h) == 0 and i + 1 < ll(f1(s))) {
+            this.errs.node(h, "default 'except:' must be last");
+          }
+          if (f0(h) > 0) {
+            this.expr(f0(h));
+          }
+          let st = this.star;
+          if (f4(s) == 1) {
+            this.star = this.loops;
+          }
+          this.body(f2(h));
+          this.star = st;
+        }
+        this.blocks = this.blocks - 2;
+        this.body(f2(s));
+      }
+      this.blocks = this.blocks - fin;
+      this.block(s, fin);
+      this.body(f3(s));
+      this.blocks = this.blocks - fin;
+      this.intry = old;
+      return;
+    }
+    if ((k == S_BREAK or k == S_CONTINUE) and this.star == this.loops or k == S_RETURN and this.star >= 0) {
+      this.errs.node(s, "'break', 'continue' and 'return' cannot appear in an except* block");
+      return;
+    }
+    if (k == S_ANN) {
+      this.expr(f0(s));
+      this.enter(ANNOT);
+      this.expr(f1(s));
+      this.leave();
+      if (f2(s) > 0) {
+        this.expr(f2(s));
+      }
+      return;
+    }
+    this.walk(s);
+  }
+  safe modifier func loop(s: int, body: int, orelse: int): void {
+    this.loops = this.loops + 1;
+    this.block(s, 1);
+    this.body(body);
+    this.blocks = this.blocks - 1;
+    this.loops = this.loops - 1;
+    this.body(orelse);
+  }
+  safe modifier func defaults(p: int): void {
+    for (a in plain_params(p)) {
+      if (f2(a) > 0) {
+        this.expr(f2(a));
+      }
+    }
+  }
+  func names(p: int): void {
+    for (a in param_list(p)) {
+      this.params[this.params.len() - 1][f0(a)] = true;
+    }
+  }
+  # ---- expressions
+  safe modifier func check_expr(x: int): void {
+    let k = kind(x);
+    let e = this.errs;
+    if (k == NAME) {
+      if (f0(x) == Y_DEBUG and f1(x) > 0) {
+        e.node(x, if (f1(x) == 1) {
+          "cannot assign to `__debug__`"
+        } else {
+          "cannot delete `__debug__`"
+        });
+      }
+      return;
+    }
+    if (k == ATTR) {
+      if (f1(x) == Y_DEBUG and f2(x) > 0) {
+        e.node(x, if (f2(x) == 1) {
+          "cannot assign to `__debug__`"
+        } else {
+          "cannot delete `__debug__`"
+        });
+      }
+      return;
+    }
+    if (k == CALL) {
+      this.dup_keywords(f2(x));
+      return;
+    }
+    if (k == TUPLE or k == LIST) {
+      if (f1(x) == 1) {
+        var star = false;
+        for (i in 0..ll(f0(x))) {
+          if (kind(li(f0(x), i)) == STARRED) {
+            if (star) {
+              e.node(x, "Two starred expressions in assignment");
+              return;
+            }
+            star = true;
+          }
+        }
+      }
+      return;
+    }
+    if (k >= LISTCOMP and k <= GENEXP) {
+      let g = f1(x);
+      if (f0(x) > 0) {
+        this.comp_expr(f0(x), g);
+      }
+      if (k == DICTCOMP) {
+        this.comp_expr(f2(x), g);
+      }
+      for (i in 0..ll(g)) {
+        let c = li(g, i);
+        this.nostar(f0(c), "Starred expression cannot be used here");
+        let before: dict[int, bool] = {};
+        let after: dict[int, bool] = {};
+        for (j in 0..ll(g)) {
+          if (j <= i) {
+            stored(f0(li(g, j)), edits: before);
+          } else {
+            stored(f0(li(g, j)), edits: after);
+          }
+        }
+        for (j in 0..ll(f2(c))) {
+          this.rebound(li(f2(c), j), before, after);
+          if (this.in_class_comp()) {
+            this.class_walrus(li(f2(c), j));
+          }
+        }
+        this.iter_walrus(f1(c));
+      }
+      if (k != GENEXP) {
+        for (i in 0..ll(g)) {
+          if (f3(li(g, i)) == 1) {
+            this.need_async(li(g, i), "asynchronous comprehension");
+          }
+        }
+      }
+      return;
+    }
+    if (k == YIELD) {
+      this.nostar(f0(x), "Starred expression cannot be used here");
+      this.need_function(x, "yield");
+      return;
+    }
+    if (k == YIELDFROM) {
+      this.need_function(x, "yield from");
+      if (this.in_function() and this.in_async()) {
+        e.node(x, "`yield from` statement in async function; use `async for` instead");
+      }
+      return;
+    }
+    if (k == AWAIT) {
+      this.need_function(x, "await");
+      this.need_async(x, "`await`");
+      return;
+    }
+    if (k == LAMBDA) {
+      for (a in param_list(f0(x))) {
+        this.ident(f0(a), start(a));
+      }
+      this.dup_params(f0(x));
+    }
+  }
+  func need_function(x: int, what: string): void {
+    if (this.in_function()) {
+      return;
+    }
+    if (what == "await") {
+      var i = this.scopes.len() - 1;
+      while (this.scopes[i] == COMP) {
+        i -= 1;
+      }
+      if (this.scopes[i] == GEN) {
+        return;
+      }
+    }
+    this.errs.node(x, i"`{$what$}` statement outside of a function");
+  }
+  func comp_expr(x: int, g: int): void {
+    let t: dict[int, bool] = {};
+    for (i in 0..ll(g)) {
+      stored(f0(li(g, i)), edits: t);
+    }
+    let none: dict[int, bool] = {};
+    this.rebound(x, t, none);
+    if (this.in_class_comp()) {
+      this.class_walrus(x);
+    }
+  }
+  func iter_walrus(x: int): void {
+    if (kind(x) == WALRUS) {
+      this.errs.node(x, "assignment expression cannot be used in a comprehension iterable expression");
+    }
+    for (c in kids(x)) {
+      this.iter_walrus(c);
+    }
+  }
+  func class_walrus(x: int): void {
+    let k = kind(x);
+    if (k == LAMBDA) {
+      if (f0(x) > 0) {
+        this.class_walrus(f0(x));
+      }
+      return;
+    }
+    if (k >= LISTCOMP and k <= GENEXP) {
+      return;
+    }
+    if (k == WALRUS) {
+      this.errs.node(x, "assignment expression within a comprehension cannot be used in a class body");
+    }
+    for (c in kids(x)) {
+      this.class_walrus(c);
+    }
+  }
+  func rebound(x: int, names: dict[int, bool], direct: dict[int, bool]): void {
+    let k = kind(x);
+    if (k == LAMBDA) {
+      if (f0(x) > 0) {
+        this.rebound(f0(x), names, direct);
+      }
+      return;
+    }
+    if (k >= LISTCOMP and k <= GENEXP and direct.len() > 0) {
+      let none: dict[int, bool] = {};
+      for (c in kids(x)) {
+        this.rebound(c, names, none);
+      }
+      return;
+    }
+    if (k == WALRUS) {
+      let y = f0(f0(x));
+      if (names.containsKey(y) or direct.containsKey(y)) {
+        this.errs.node(f0(x), "assignment expression cannot rebind comprehension variable");
+      }
+    }
+    for (c in kids(x)) {
+      this.rebound(c, names, direct);
+    }
+  }
+  ## Any node that is not a statement.
+  safe modifier func expr(x: int): void {
+    let k = kind(x);
+    if (k < 40) {
+      this.check_expr(x);
+    }
+    if (k == LAMBDA) {
+      this.defaults(f0(x));
+      this.enter(LAMBDA_);
+      this.names(f0(x));
+      this.expr(f1(x));
+      this.leave();
+      return;
+    }
+    if (k >= LISTCOMP and k <= GENEXP) {
+      let g = f1(x);
+      this.expr(f1(li(g, 0)));
+      this.enter(if (k == GENEXP) {
+        GEN
+      } else {
+        COMP
+      });
+      for (i in 0..ll(g)) {
+        let c = li(g, i);
+        if (i > 0) {
+          this.expr(f1(c));
+        }
+        this.expr(f0(c));
+        this.exprs(f2(c));
+      }
+      if (f0(x) > 0) {
+        this.expr(f0(x));
+      }
+      if (k == DICTCOMP) {
+        this.expr(f2(x));
+      }
+      this.leave();
+      return;
+    }
+    if (k == YIELD or k == YIELDFROM) {
+      let t = this.top();
+      if (t == GEN) {
+        this.errs.node(x, "'yield' inside generator expression");
+      } else if (t == COMP) {
+        this.errs.node(x, "'yield' inside comprehension");
+      }
+    }
+    if (k == FSTRING or k == TSTRING) {
+      this.fields(f0(x));
+      return;
+    }
+    if (k == TYPEVAR or k == TYPEVARTUPLE or k == TYPEVARTUPLE + 1) {
+      if (f0(x) == Y_CLASSDICT) {
+        this.errs.node(x, "reserved name '__classdict__' cannot be used for type parameter");
+      }
+    }
+    this.walk(x);
+  }
+  safe modifier func fields(l: int): void {
+    for (i in 0..ll(l)) {
+      let x = li(l, i);
+      if (kind(x) != FINTERP) {
+        continue;
+      }
+      this.nostar(f0(x), "can't use starred expression here");
+      if (this.depth == 3) {
+        this.errs.node(x, "f-string: expressions nested too deeply");
+      }
+      let dp = this.depth;
+      this.depth = 0;
+      this.expr(f0(x));
+      this.depth = dp + 1;
+      if (f3(x) > 0) {
+        this.fields(f3(x));
+      }
+      this.depth = dp;
+    }
+  }
+}
+func irrefutable(p: int): int {
+  if (kind(p) == P_AS) {
+    return if (f0(p) > 0) {
+      irrefutable(f0(p))
+    } else {
+      p
+    };
+  }
+  if (kind(p) == P_OR) {
+    for (i in 0..ll(f0(p))) {
+      let q = irrefutable(li(f0(p), i));
+      if (q > 0) {
+        return q;
+      }
+    }
+  }
+  return 0;
+}
+## The names an expression stores to.
+func stored(x: int, edits o: dict[int, bool]): void {
+  if (kind(x) == NAME) {
+    if (f1(x) == 1) {
+      o[f0(x)] = true;
+    }
+    return;
+  }
+  for (c in kids(x)) {
+    stored(c, edits: o);
+  }
+}
+## The capture or wildcard that makes a pattern match everything, or 0.
+func catch_all(p: int): int {
+  if (kind(p) == P_AS) {
+    return if (f0(p) > 0) {
+      catch_all(f0(p))
+    } else {
+      p
+    };
+  }
+  if (kind(p) == P_OR) {
+    return catch_all(li(f0(p), ll(f0(p)) - 1));
+  }
+  return 0;
+}
+## A mapping key as text; keys that compare equal in Python (0, -0, 0.0, 0j, False) have the same text.
+func key_text(x: int): string {
+  let k = kind(x);
+  if (k == BINOP) {
+    return i"{$real(f0(x))$} {$if (f2(x) == 1) { negate(real(f1(x))) } else { real(f1(x)) }$}";
+  }
+  if (k == NUM or k == BOOL or k == UNARY) {
+    let y = if (k == UNARY) {
+      f0(x)
+    } else {
+      x
+    };
+    let imaginary = kind(y) == NUM and f0(y) == 3;
+    return if (imaginary) {
+      "0 " + real(x)
+    } else {
+      real(x) + " 0"
+    };
+  }
+  return d(x);
+}
+func negate(s: string): string {
+  return if (s == "0") {
+    s
+  } else {
+    "-" + s
+  };
+}
+func real(x: int): string {
+  let k = kind(x);
+  if (k == UNARY) {
+    return if (f1(x) == 0) {
+      negate(real(f0(x)))
+    } else {
+      real(f0(x))
+    };
+  }
+  if (k == BOOL) {
+    return f0(x).to_string();
+  }
+  if (f0(x) == 0) {
+    return f1(x).to_string();
+  }
+  if (f0(x) == 1) {
+    return text(f1(x));
+  }
+  let b = f1(x);
+  if (b == 0) {
+    return "0";
+  }
+  let e = b / 4503599627370496 - 1023;
+  if (e < 0 or e > 52) {
+    return i"f{$b$}";
+  }
+  let m = b % 4503599627370496 + 4503599627370496;
+  var unit = 1;
+  for (i in e..52) {
+    unit = unit * 2;
+  }
+  return if (m % unit == 0) {
+    (m / unit).to_string()
+  } else {
+    i"f{$b$}"
+  };
+}

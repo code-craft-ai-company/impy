@@ -1,0 +1,795 @@
+@mode(host.dual)
+# Symbol tables: which frame, cell, class namespace or global a name refers to.
+from tree import (AWAIT, DICTCOMP, GENEXP, HANDLER, LAMBDA, LISTCOMP, NAME, P_AS, P_MAP, P_STAR, SETCOMP, S_ANN, S_AUG, S_CLASS, S_DEF, S_EXPR, S_FROM, S_GLOBAL, S_IMPORT, S_NONLOCAL, S_TYPE, T, TSTRING, TYPEVAR, WALRUS, YIELD, YIELDFROM, Y_ANNOTATE, Y_CLASS, Y_CLASSDICT, Y_DOT0, Y_DOTFORMAT, Y_DOTNS, Y_DOTTP, Y_DUNDER_ANN, Y_STAR, Y_SUPER, end, f0, f1, f2, f3, f4, f5, f6, kids, kind, li, ll, param_list, plain_params, start, text);
+from check import (Errors);
+pub const MODULE: int = 0;
+pub const FUNC: int = 1;
+pub const CLASS: int = 2;
+pub const COMP: int = 3;
+pub const TPARAMS: int = 4;
+pub const THUNK: int = 5;
+# What a scope of a node is for; `node * 8 + purpose` is its key.
+pub const K_BODY: int = 0;
+pub const K_ANNOT: int = 1;
+pub const K_TPARAMS: int = 2;
+pub const K_BOUND: int = 3;
+pub const K_DEFAULT: int = 4;
+pub const K_CLASSANN: int = 5;
+# Where a name lives.
+pub const V_FAST: int = 0;
+pub const V_CELL: int = 1;
+pub const V_GLOBAL: int = 2;
+pub const V_CLASS: int = 3;
+pub const V_CLASSDICT: int = 4;
+pub class Scope {
+  pub let kind: int;
+  pub let parent: int;
+  pub let private: int;
+  pub let qualname: string;
+  pub let binds: dict[int, bool];
+  pub let order: list[int];
+  pub let params: list[int];
+  pub let uses: dict[int, bool];
+  pub let globals: dict[int, int];
+  pub let nonlocals: dict[int, int]; # name to the node that declares it
+  pub let dels: dict[int, bool];
+  pub let walrus: dict[int, bool];
+  pub let cells: dict[int, bool];
+  pub let free: list[int]; # scope, name, scope, name, ...
+  pub var is_gen: bool;
+  pub var is_async: bool;
+  pub var annotated: bool;
+  new(kind: int, parent: int, private: int, qualname: string) {
+    this.kind = kind;
+    this.parent = parent;
+    this.private = private;
+    this.qualname = qualname;
+    this.binds = {};
+    this.order = [];
+    this.params = [];
+    this.uses = {};
+    this.globals = {};
+    this.nonlocals = {};
+    this.dels = {};
+    this.walrus = {};
+    this.cells = {};
+    this.free = [];
+    this.is_gen = false;
+    this.is_async = false;
+    this.annotated = false;
+  }
+  pub func bind(n: int): void {
+    if (not this.binds.containsKey(n)) {
+      this.binds[n] = true;
+      this.order.push(n);
+    }
+  }
+}
+pub func before(a: int, b: int): int {
+  let x = text(a);
+  let y = text(b);
+  return if (x < y) {
+    0 - 1
+  } else if (x > y) {
+    1
+  } else {
+    0
+  };
+}
+pub func sorted(l: list[int]): list[int] {
+  var o = l;
+  o.sort(before);
+  return o;
+}
+## A private name (`__x` in a class) with the class name put in front.
+pub func mangle(private: int, n: int): int {
+  if (private < 0) {
+    return n;
+  }
+  let s = text(n);
+  let l = s.len();
+  if (l < 3 or s.byteAt(0) != 95 or s.byteAt(1) != 95) {
+    return n;
+  }
+  if (s.byteAt(l - 1) == 95 and s.byteAt(l - 2) == 95 or s.contains(".")) {
+    return n;
+  }
+  let c = text(private);
+  var i = 0;
+  while (i < c.len() and c.byteAt(i) == 95) {
+    i += 1;
+  }
+  if (i == c.len()) {
+    return n;
+  }
+  return T.sym("_" + c.slice(i) + s);
+}
+pub class Scopes {
+  pub let s: list[Scope];
+  pub let map: dict[int, int];
+  pub let errors: Errors;
+  pub var star_import: bool;
+  pub let lazy: dict[int, bool];
+  pub let imports: list[list[int]]; # [-1, module] or [level, module or -1, names...]
+  pub let needs: dict[string, bool];
+  # Result of the last `lookup`: the scope, and for V_CLASSDICT the class.
+  pub var at: int;
+  new() {
+    this.s = [];
+    this.map = {};
+    this.errors = Errors();
+    this.star_import = false;
+    this.lazy = {};
+    this.imports = [];
+    this.needs = {};
+    this.at = 0;
+  }
+  ## The scope whose compiled function hosts `s`: comprehensions and type parameters are inlined.
+  pub func host(s0: int): int {
+    var s = s0;
+    while (this.s[s].kind == COMP or this.s[s].kind == TPARAMS) {
+      s = this.s[s].parent;
+    }
+    return s;
+  }
+  safe modifier func owner(s: int, n: int): int {
+    let sc = this.s[s];
+    this.at = 0;
+    if (sc.kind == MODULE or sc.globals.containsKey(n)) {
+      return V_GLOBAL;
+    }
+    let nl = sc.nonlocals.containsKey(n);
+    if (sc.binds.containsKey(n) and not nl) {
+      this.at = s;
+      return if (sc.kind == CLASS) {
+        V_CLASS
+      } else {
+        V_FAST
+      };
+    }
+    var vis = (sc.kind == THUNK or sc.kind == TPARAMS) and not nl;
+    var p = sc.parent;
+    var cur = s;
+    while (cur != 0) {
+      let q = this.s[p];
+      if (q.kind == MODULE) {
+        return V_GLOBAL;
+      }
+      if (q.kind == CLASS) {
+        if (vis and q.binds.containsKey(n) and not q.globals.containsKey(n)) {
+          this.at = p;
+          return V_CLASSDICT;
+        }
+        if (n == Y_CLASS) {
+          this.at = p;
+          return V_FAST;
+        }
+        vis = false;
+      } else {
+        if (q.globals.containsKey(n)) {
+          return V_GLOBAL;
+        }
+        if (q.binds.containsKey(n) and not q.nonlocals.containsKey(n)) {
+          this.at = p;
+          return V_FAST;
+        }
+        vis = vis and (q.kind == THUNK or q.kind == TPARAMS);
+      }
+      cur = p;
+      p = q.parent;
+    }
+    return V_GLOBAL;
+  }
+  ## Where `n` lives when used in scope `s`; `at` then holds the scope it belongs to.
+  pub safe modifier func lookup(s: int, n: int): int {
+    let v = this.owner(s, n);
+    if (v == V_FAST) {
+      if (this.s[this.at].cells.containsKey(n)) {
+        return V_CELL;
+      }
+    }
+    return v;
+  }
+  func capture(s: int, o: int, n: int): void {
+    let ho = this.host(o);
+    var h = this.host(s);
+    if (h == ho) {
+      return;
+    }
+    this.s[o].cells[n] = true;
+    while (h != ho) {
+      let f = this.s[h].free;
+      var seen = false;
+      var i = 0;
+      while (i < f.len()) {
+        if (f[i] == o and f[i + 1] == n) {
+          seen = true;
+          break;
+        }
+        i += 2;
+      }
+      if (not seen) {
+        this.s[h].free.push(o);
+        this.s[h].free.push(n);
+      }
+      h = this.host(this.s[h].parent);
+    }
+  }
+  pub safe modifier func finish(): void {
+    for (i in 0..this.s.len()) {
+      let sc = this.s[i];
+      let all: dict[int, bool] = {};
+      for (n in sc.uses.keys()) {
+        all[n] = true;
+      }
+      for (n in sc.order) {
+        all[n] = true;
+      }
+      # only names that cross a frame matter, and their order decides the order of the cells
+      var cross: list[int] = [];
+      let me = this.host(i);
+      for (n in all.keys()) {
+        let v = this.owner(i, n);
+        if (v == V_CLASSDICT) {
+          cross.push(n);
+        } else if (v == V_FAST) {
+          if (this.host(this.at) != me) {
+            cross.push(n);
+          }
+        }
+      }
+      if (cross.len() > 1) {
+        cross.sort(before);
+      }
+      for (n in cross) {
+        let v = this.owner(i, n);
+        this.capture(i, this.at, if (v == V_FAST) {
+          n
+        } else {
+          Y_CLASSDICT
+        });
+      }
+      for (n in sc.nonlocals.keys()) {
+        let r = sc.nonlocals[n];
+        let v = this.owner(i, n);
+        if (v == V_FAST) {
+          if (this.s[this.at].kind == TPARAMS) {
+            this.errors.node(r, i"nonlocal binding not allowed for type parameter '{$text(n)$}'");
+          }
+        } else {
+          this.errors.node(r, i"no binding for nonlocal '{$text(n)$}' found");
+        }
+      }
+    }
+  }
+  ## Every name that needs a module-level slot.
+  pub func module_names(): list[int] {
+    var o = this.s[0].order;
+    let seen: dict[int, bool] = {};
+    for (n in o) {
+      seen[n] = true;
+    }
+    for (i in 1..this.s.len()) {
+      let sc = this.s[i];
+      if (sc.globals.len() == 0) {
+        continue;
+      }
+      var g: list[int] = [];
+      for (n in sc.globals.keys()) {
+        if (sc.binds.containsKey(n)) {
+          g.push(n);
+        }
+      }
+      g.sort(before);
+      for (n in g) {
+        if (not seen.containsKey(n)) {
+          seen[n] = true;
+          o.push(n);
+        }
+      }
+    }
+    return o;
+  }
+}
+## Simple-name annotated assignments of a class or module body, including nested blocks.
+pub func collect_ann(l: int): list[int] {
+  var o: list[int] = [];
+  for (i in 0..ll(l)) {
+    ann_in(li(l, i), edits: o);
+  }
+  return o;
+}
+func ann_in(s: int, edits o: list[int]): void {
+  let k = kind(s);
+  if (k == S_ANN) {
+    if (f3(s) == 1) {
+      o.push(s);
+    }
+    return;
+  }
+  if (k == S_DEF or k == S_CLASS or k < 40 or k >= 90 or k <= 46) {
+    return;
+  }
+  for (c in kids(s)) {
+    ann_in(c, edits: o);
+  }
+}
+## (name, annotation) pairs of a function in one flat list, `return` last.
+pub func fn_annotations(f: int): list[int] {
+  var o: list[int] = [];
+  for (p in param_list(f1(f))) {
+    if (f1(p) > 0) {
+      o.push(f0(p));
+      o.push(f1(p));
+    }
+  }
+  if (f4(f) > 0) {
+    o.push(T.sym("return"));
+    o.push(f4(f));
+  }
+  return o;
+}
+func has_await(e: int): bool {
+  let k = kind(e);
+  if (k == AWAIT) {
+    return true;
+  }
+  if (k == LAMBDA) {
+    return false;
+  }
+  if (k == GENEXP) {
+    return has_await(f1(li(f1(e), 0)));
+  }
+  if (k >= LISTCOMP and k <= DICTCOMP) {
+    for (i in 0..ll(f1(e))) {
+      if (f3(li(f1(e), i)) == 1) {
+        return true;
+      }
+    }
+  }
+  for (c in kids(e)) {
+    if (has_await(c)) {
+      return true;
+    }
+  }
+  return false;
+}
+pub func analyze(body: int): Scopes {
+  let b = Builder();
+  safe {
+    b.run(body);
+  }
+  return b.t;
+}
+class Builder {
+  pub let t: Scopes;
+  var cur: int;
+  var sc: Scope;
+  new() {
+    this.t = Scopes();
+    this.cur = 0;
+    let m = Scope(MODULE, 0, 0 - 1, "<module>");
+    this.sc = m;
+    this.t.s.push(m);
+    this.t.map[0] = 0;
+  }
+  safe modifier func run(body: int): void {
+    this.stmts(body);
+    this.annotations(body, 0);
+    this.t.finish();
+  }
+  func m(n: int): int {
+    return mangle(this.sc.private, n);
+  }
+  func use_(n: int): void {
+    this.sc.uses[this.m(n)] = true;
+  }
+  func bind(n: int): void {
+    this.sc.bind(this.m(n));
+  }
+  func qual(n: int): string {
+    var p = this.cur;
+    while (this.t.s[p].kind >= COMP) {
+      p = this.t.s[p].parent;
+    }
+    let q = this.t.s[p];
+    if (q.globals.containsKey(n) or q.kind == MODULE) {
+      return text(n);
+    }
+    return if (q.kind == CLASS) {
+      q.qualname + "." + text(n)
+    } else {
+      q.qualname + ".<locals>." + text(n)
+    };
+  }
+  ## Open a scope; the result goes to `leave`.
+  safe modifier func enter(key: int, kind: int, private: int, name: int): int {
+    let s = Scope(kind, this.cur, private, this.qual(name));
+    let old = this.cur;
+    this.cur = this.t.s.len();
+    this.t.s.push(s);
+    this.t.map[key] = this.cur;
+    this.sc = s;
+    return old;
+  }
+  safe modifier func leave(old: int): void {
+    this.cur = old;
+    this.sc = this.t.s[old];
+  }
+  safe modifier func stmts(l: int): void {
+    for (i in 0..ll(l)) {
+      this.visit(li(l, i));
+    }
+  }
+  func params(p: int): void {
+    if (p == 0) {
+      return;
+    }
+    var l = plain_params(p);
+    if (f2(p) > 0) {
+      l.push(f2(p));
+    }
+    if (f4(p) > 0) {
+      l.push(f4(p));
+    }
+    for (x in l) {
+      let n = this.m(f0(x));
+      if (this.sc.params.contains(n)) {
+        this.t.errors.node(x, i"duplicate parameter '{$text(n)$}' in function definition");
+      }
+      this.sc.params.push(n);
+      this.sc.bind(n);
+    }
+  }
+  safe modifier func defaults(p: int): void {
+    for (x in plain_params(p)) {
+      if (f2(x) > 0) {
+        this.visit(f2(x));
+      }
+    }
+  }
+  safe modifier func annotations(body: int, node: int): void {
+    let l = collect_ann(body);
+    if (l.len() == 0) {
+      return;
+    }
+    this.sc.annotated = true;
+    this.sc.bind(Y_ANNOTATE);
+    this.sc.bind(Y_DUNDER_ANN);
+    let old = this.enter(if (node == 0) {
+      K_ANNOT
+    } else {
+      node * 8 + K_CLASSANN
+    }, THUNK, this.sc.private, Y_ANNOTATE);
+    this.sc.params.push(Y_DOTFORMAT);
+    this.sc.bind(Y_DOTFORMAT);
+    for (a in l) {
+      this.visit(f1(a));
+    }
+    this.leave(old);
+  }
+  safe modifier func thunk(key: int, n: int, e: int): void {
+    let old = this.enter(key, THUNK, this.sc.private, n);
+    this.sc.params.push(Y_DOTFORMAT);
+    this.sc.bind(Y_DOTFORMAT);
+    this.visit(e);
+    this.leave(old);
+  }
+  ## Open the scope of type parameters if there are any.
+  safe modifier func tparams(p: int): int {
+    if (p == 0) {
+      return 0 - 1;
+    }
+    this.t.needs["_typing"] = true;
+    let old = this.enter(p * 8 + K_TPARAMS, TPARAMS, this.sc.private, T.sym("<type params>"));
+    for (i in 0..ll(f0(p))) {
+      let x = li(f0(p), i);
+      let n = f0(x);
+      if (this.sc.binds.containsKey(n)) {
+        this.t.errors.node(x, i"duplicate type parameter '{$text(n)$}'");
+      }
+      this.bind(n);
+      if (f1(x) > 0) {
+        this.thunk(x * 8 + K_BOUND, n, f1(x));
+      }
+      if (f2(x) > 0) {
+        this.thunk(x * 8 + K_DEFAULT, n, f2(x));
+      }
+    }
+    return old;
+  }
+  safe modifier func comp(e: int): void {
+    let g = f1(e);
+    let gen_ = kind(e) == GENEXP;
+    this.visit(f1(li(g, 0)));
+    let old = this.enter(e * 8, if (gen_) {
+      FUNC
+    } else {
+      COMP
+    }, this.sc.private, T.sym("<genexpr>"));
+    if (gen_) {
+      this.sc.is_gen = true;
+      this.sc.params.push(Y_DOT0);
+      this.sc.bind(Y_DOT0);
+      var a = has_await(f0(e));
+      for (i in 0..ll(g)) {
+        let c = li(g, i);
+        if (f3(c) == 1) {
+          a = true;
+        }
+        if (i > 0 and not a) {
+          a = has_await(f1(c));
+        }
+        for (j in 0..ll(f2(c))) {
+          if (not a) {
+            a = has_await(li(f2(c), j));
+          }
+        }
+      }
+      this.sc.is_async = a;
+    }
+    for (i in 0..ll(g)) {
+      let c = li(g, i);
+      if (i > 0) {
+        this.visit(f1(c));
+      }
+      this.visit(f0(c));
+      this.stmts(f2(c));
+    }
+    if (f0(e) > 0) {
+      this.visit(f0(e));
+    }
+    if (kind(e) == DICTCOMP) {
+      this.visit(f2(e));
+    }
+    this.leave(old);
+  }
+  ## The scope a walrus in this scope binds in.
+  func target_host(): int {
+    var s = this.cur;
+    while (true) {
+      let q = this.t.s[s];
+      if (q.kind == COMP or q.kind == FUNC and q.params.len() > 0 and q.params[0] == Y_DOT0) {
+        s = q.parent;
+      } else {
+        return s;
+      }
+    }
+    return s;
+  }
+  safe modifier func visit(n: int): void {
+    let k = kind(n);
+    let er = this.t.errors;
+    if (k == NAME) {
+      let c = f1(n);
+      if (c == 1) {
+        this.bind(f0(n));
+        return;
+      }
+      this.use_(f0(n));
+      if (c == 2) {
+        this.bind(f0(n));
+        this.sc.dels[this.m(f0(n))] = true;
+      } else if (f0(n) == Y_SUPER) {
+        this.sc.uses[Y_CLASS] = true;
+      }
+      return;
+    }
+    if (k < S_EXPR) {
+      if (k == WALRUS) {
+        let m = this.m(f0(f0(n)));
+        let h = this.target_host();
+        if (h != this.cur) {
+          let hs = this.t.s[h];
+          if (hs.kind == CLASS) {
+            er.node(n, "assignment expression within a comprehension cannot be used in a class body");
+          }
+          hs.bind(m);
+          hs.walrus[m] = true;
+          this.sc.uses[m] = true;
+          if (hs.globals.containsKey(m)) {
+            this.sc.globals[m] = n;
+          }
+        } else {
+          this.sc.bind(m);
+          this.sc.walrus[m] = true;
+        }
+        this.visit(f1(n));
+        return;
+      }
+      if (k == LAMBDA) {
+        this.defaults(f0(n));
+        let old = this.enter(n * 8, FUNC, this.sc.private, T.sym("<lambda>"));
+        this.params(f0(n));
+        this.visit(f1(n));
+        this.leave(old);
+        return;
+      }
+      if (k >= LISTCOMP and k <= GENEXP) {
+        this.comp(n);
+        return;
+      }
+      if (k == TSTRING) {
+        this.t.needs["string.templatelib"] = true;
+      }
+      if (k == YIELD or k == YIELDFROM) {
+        var h = this.cur;
+        while (this.t.s[h].kind == TPARAMS) {
+          h = this.t.s[h].parent;
+        }
+        let hs = this.t.s[h];
+        hs.is_gen = true;
+      }
+    } else if (k == S_DEF) {
+      this.stmts(f3(n));
+      this.defaults(f1(n));
+      this.bind(f0(n));
+      let o = this.tparams(f5(n));
+      let pv = this.sc.private;
+      let ann = fn_annotations(n);
+      if (ann.len() > 0) {
+        let old = this.enter(n * 8 + K_ANNOT, THUNK, pv, Y_ANNOTATE);
+        this.sc.params.push(Y_DOTFORMAT);
+        this.sc.bind(Y_DOTFORMAT);
+        for (i in 0..ann.len() / 2) {
+          this.visit(ann[2 * i + 1]);
+        }
+        this.leave(old);
+      }
+      let old = this.enter(n * 8, FUNC, pv, f0(n));
+      this.sc.is_async = f6(n) == 1;
+      this.params(f1(n));
+      this.stmts(f2(n));
+      this.leave(old);
+      if (o >= 0) {
+        this.leave(o);
+      }
+      return;
+    } else if (k == S_CLASS) {
+      this.stmts(f3(n));
+      this.bind(f0(n));
+      let o = this.tparams(f5(n));
+      this.stmts(f1(n));
+      this.stmts(f4(n));
+      if (o >= 0) {
+        this.bind(Y_DOTTP);
+        this.sc.uses[Y_DOTTP] = true;
+      }
+      let old = this.enter(n * 8, CLASS, f0(n), f0(n));
+      this.sc.params.push(Y_DOTNS);
+      if (o >= 0) {
+        this.sc.uses[Y_DOTTP] = true;
+      }
+      this.stmts(f2(n));
+      this.annotations(f2(n), n);
+      this.leave(old);
+      if (o >= 0) {
+        this.leave(o);
+      }
+      return;
+    } else if (k == S_TYPE) {
+      this.t.needs["_typing"] = true;
+      this.visit(f0(n));
+      let o = this.tparams(f1(n));
+      this.thunk(n * 8 + K_BOUND, f0(f0(n)), f2(n));
+      if (o >= 0) {
+        this.leave(o);
+      }
+      return;
+    } else if (k == S_GLOBAL) {
+      for (i in 0..ll(f0(n))) {
+        let a = li(f0(n), i);
+        let m = this.m(f0(a));
+        let t = text(m);
+        if (this.sc.params.contains(m)) {
+          er.node(a, i"name '{$t$}' is parameter and global");
+        } else if (this.cur != 0 and this.sc.binds.containsKey(m)) {
+          er.node(a, i"name '{$t$}' is assigned to before global declaration");
+        } else if (this.cur != 0 and this.sc.uses.containsKey(m)) {
+          er.node(a, i"name '{$t$}' is used prior to global declaration");
+        }
+        this.sc.globals[m] = a;
+      }
+      return;
+    } else if (k == S_NONLOCAL) {
+      for (i in 0..ll(f0(n))) {
+        let a = li(f0(n), i);
+        let m = this.m(f0(a));
+        let t = text(m);
+        if (this.cur == 0) {
+          er.node(n, "nonlocal declaration not allowed at module level");
+          continue;
+        }
+        if (this.sc.params.contains(m)) {
+          er.node(a, i"name '{$t$}' is parameter and nonlocal");
+        } else if (this.sc.globals.containsKey(m)) {
+          er.node(a, i"name '{$t$}' is nonlocal and global");
+        } else if (this.sc.binds.containsKey(m)) {
+          er.node(a, i"name '{$t$}' is assigned to before nonlocal declaration");
+        } else if (this.sc.uses.containsKey(m)) {
+          er.node(a, i"name '{$t$}' is used prior to nonlocal declaration");
+        }
+        this.sc.nonlocals[m] = a;
+      }
+      return;
+    } else if (k == S_IMPORT) {
+      for (i in 0..ll(f0(n))) {
+        let a = li(f0(n), i);
+        this.t.imports.push([0 - 1, f0(a)]);
+        let y = if (f1(a) >= 0) {
+          f1(a)
+        } else {
+          T.sym(text(f0(a)).split(".")[0])
+        };
+        this.bind(y);
+        if (f1(n) == 1) {
+          this.t.lazy[y] = true;
+        }
+      }
+      return;
+    } else if (k == S_FROM) {
+      var l = [f2(n), f3(n)];
+      for (i in 0..ll(f0(n))) {
+        let a = li(f0(n), i);
+        l.push(f0(a));
+        if (f0(a) == Y_STAR) {
+          this.t.star_import = true;
+          continue;
+        }
+        let y = if (f1(a) >= 0) {
+          f1(a)
+        } else {
+          f0(a)
+        };
+        this.bind(y);
+        if (f1(n) == 1) {
+          this.t.lazy[y] = true;
+        }
+      }
+      this.t.imports.push(l);
+      return;
+    } else if (k == S_ANN) {
+      if (f3(n) == 1) {
+        let m = this.m(f0(f0(n)));
+        if (this.cur != 0) {
+          let g = this.sc.globals.containsKey(m);
+          if (g or this.sc.nonlocals.containsKey(m)) {
+            er.node(f0(n), i"annotated name '{$text(m)$}' can't be {$if (g) { "global" } else { "nonlocal" }$}");
+          }
+        }
+      }
+      this.visit(f0(n));
+      if (f2(n) > 0) {
+        this.visit(f2(n));
+      }
+      return;
+    } else if (k == S_AUG) {
+      if (kind(f0(n)) == NAME) {
+        this.use_(f0(f0(n)));
+      }
+    } else if (k == HANDLER) {
+      if (f1(n) >= 0) {
+        this.bind(f1(n));
+        this.sc.dels[this.m(f1(n))] = true;
+      }
+    } else if (k == P_AS) {
+      if (f1(n) >= 0) {
+        this.bind(f1(n));
+      }
+    } else if (k == P_STAR) {
+      if (f0(n) >= 0) {
+        this.bind(f0(n));
+      }
+    } else if (k == P_MAP) {
+      for (i in 0..ll(f0(n))) {
+        let r = li(f0(n), i);
+        if (f0(r) == 0) {
+          this.bind(f2(r));
+        }
+      }
+    }
+    for (c in kids(n)) {
+      this.visit(c);
+    }
+  }
+}

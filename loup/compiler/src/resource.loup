@@ -1,0 +1,64 @@
+@mode(host.dual)
+# Files the compiler carries: the runtime module, the library and the Unicode tables. `build.sh` appends them to the program:
+#   program | files... | index: "name offset length\n"... | 16-digit index length | "IMPYRES1"
+# Offsets count from the start of the first file.
+pub class Pack {
+  pub let names: list[string];
+  pub let at: list[int];
+  pub let size: list[int];
+  pub let data: bytes;
+  pub let base: int;
+  new() {
+    this.names = [];
+    this.at = [];
+    this.size = [];
+    let own = executablePath();
+    let path = env("IMPY_RESOURCES") ?? own;
+    let d = readBytes(path);
+    this.data = d;
+    let n = d.len();
+    var ok = n > 24;
+    if (ok) {
+      ok = d.slice(n - 8, n).decode() == "IMPYRES1";
+    }
+    if (not ok) {
+      printErr("impy: this program has no resources appended; build it with build.sh");
+      exit(70);
+    }
+    let len = int.parse(d.slice(n - 24, n - 8).decode().trim());
+    var total = 0;
+    for (line in d.slice(n - 24 - len, n - 24).decode().split("\n")) {
+      if (line == "") {
+        continue;
+      }
+      let w = line.split(" ");
+      this.names.push(w[0]);
+      this.at.push(int.parse(w[1]));
+      this.size.push(int.parse(w[2]));
+      total = int.parse(w[1]) + int.parse(w[2]);
+    }
+    this.base = n - 24 - len - total;
+  }
+}
+class Holder {
+  pub let p: list[Pack];
+  new() {
+    this.p = [];
+  }
+}
+let holder: Holder = Holder();
+pub func pack(): Pack {
+  if (holder.p.len() == 0) {
+    holder.p.push(Pack());
+  }
+  return holder.p[0];
+}
+pub func resource(name: string): bytes {
+  let p = pack();
+  let i = p.names.index_of(name);
+  if (i < 0) {
+    printErr(i"impy: missing resource {$name$}");
+    exit(70);
+  }
+  return p.data.slice(p.base + p.at[i], p.base + p.at[i] + p.size[i]);
+}

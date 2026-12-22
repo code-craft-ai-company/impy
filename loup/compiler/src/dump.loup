@@ -1,0 +1,434 @@
+@mode(host.dual)
+# `impy ast FILE`: the tree in the notation tests/syntax_tree.py makes from CPython's `ast`, to compare the two.
+from tree import (ALIAS, ATTR, AWAIT, BINOP, BOOL, BOOLOP, BYTES, CALL, CASE, COMPARE, DICT, DICTCOMP, ELLIPSIS, FLIT, FSTRING, GENERATOR, GENEXP, HANDLER, IFEXP, KEYWORD, LAMBDA, LIST, LISTCOMP, NAME, NONE, NUM, PARAMSPEC, P_AS, P_CLASS, P_KW, P_MAP, P_OR, P_SEQ, P_SINGLE, P_STAR, P_VALUE, SET, SETCOMP, SLICE, STARRED, STR, SUBSCRIPT, S_ANN, S_ASSERT, S_ASSIGN, S_AUG, S_BREAK, S_CLASS, S_CONTINUE, S_DEF, S_DELETE, S_EXPR, S_FOR, S_FROM, S_GLOBAL, S_IF, S_IMPORT, S_MATCH, S_NONLOCAL, S_PASS, S_RAISE, S_RETURN, S_TRY, S_TYPE, S_WHILE, S_WITH, T, TSTRING, TUPLE, TYPEVAR, TYPEVARTUPLE, UNARY, WALRUS, WITHITEM, YIELD, YIELDFROM, f0, f1, f2, f3, f4, f5, f6, kind, li, ll, plain_params, text);
+func q(s: string): string {
+  var o: list[int] = [34];
+  for (i in 0..s.byteLength()) {
+    let c = s.byteAt(i);
+    if (c >= 48 and c <= 57 or c >= 65 and c <= 90 or c >= 97 and c <= 122 or c == 95 or c == 32 or c == 46) {
+      o.push(c);
+    } else {
+      o.push(92);
+      o.push(65 + c / 16);
+      o.push(65 + c % 16);
+    }
+  }
+  o.push(34);
+  return bytesFromInts(o).decode();
+}
+func y(s: int): string {
+  return if (s < 0) {
+    "-"
+  } else {
+    q(text(s))
+  };
+}
+func l(a: int): string {
+  var o: list[string] = [];
+  for (i in 0..ll(a)) {
+    o.push(d(li(a, i)));
+  }
+  return "[" + o.join(" ") + "]";
+}
+func idents(a: int): string {
+  var o: list[string] = [];
+  for (i in 0..ll(a)) {
+    o.push(y(f0(li(a, i))));
+  }
+  return "[" + o.join(" ") + "]";
+}
+func ctx(c: int): string {
+  return if (c == 0) {
+    "(Load)"
+  } else if (c == 1) {
+    "(Store)"
+  } else {
+    "(Del)"
+  };
+}
+func opt(p: int): string {
+  return if (p > 0) {
+    d(p)
+  } else {
+    "-"
+  };
+}
+func ops(): list[string] {
+  return "Add Sub Mult MatMult Div Mod Pow LShift RShift BitOr BitXor BitAnd FloorDiv".split(" ");
+}
+func fparts(a: int, tstr: bool): string {
+  var o: list[string] = [];
+  var t: list[string] = [];
+  for (i in 0..ll(a)) {
+    let x = li(a, i);
+    if (kind(x) == FLIT) {
+      t.push(text(f0(x)));
+      continue;
+    }
+    if (f2(x) >= 0) {
+      t.push(text(f2(x)));
+    }
+    let s = t.join("");
+    t = [];
+    if (s != "") {
+      o.push(i"(Constant {$q(s)$})");
+    }
+    let c = if (f1(x) == 0) {
+      if (f2(x) >= 0 and f3(x) < 0) {
+        114
+      } else {
+        0 - 1
+      }
+    } else if (f1(x) == 1) {
+      115
+    } else if (f1(x) == 2) {
+      114
+    } else {
+      97
+    };
+    let spec = if (f3(x) < 0) {
+      "-"
+    } else {
+      i"(JoinedStr {$fparts(f3(x), false)$})"
+    };
+    o.push(i"({$if (tstr) { "Interpolation" } else { "FormattedValue" }$} {$d(f0(x))$} {$c$} {$spec$})");
+  }
+  let s = t.join("");
+  if (s != "") {
+    o.push(i"(Constant {$q(s)$})");
+  }
+  return "[" + o.join(" ") + "]";
+}
+func params(p: int): string {
+  if (p == 0) {
+    return "(arguments [] [] - [] [] - [])";
+  }
+  var df: list[string] = [];
+  var kd: list[string] = [];
+  let pos = ll(f0(p)) + ll(f1(p));
+  var i = 0;
+  for (a in plain_params(p)) {
+    if (i < pos) {
+      if (f2(a) > 0) {
+        df.push(d(f2(a)));
+      }
+    } else {
+      kd.push(opt(f2(a)));
+    }
+    i += 1;
+  }
+  return i"(arguments {$args(f0(p))$} {$args(f1(p))$} {$arg(f2(p))$} {$args(f3(p))$} [{$kd.join(" ")$}] {$arg(f4(p))$} [{$df.join(" ")$}])";
+}
+func args(a: int): string {
+  var o: list[string] = [];
+  for (i in 0..ll(a)) {
+    o.push(arg(li(a, i)));
+  }
+  return "[" + o.join(" ") + "]";
+}
+func arg(a: int): string {
+  return if (a == 0) {
+    "-"
+  } else {
+    i"(arg {$y(f0(a))$} {$opt(f1(a))$})"
+  };
+}
+func clauses(a: int, i: int): string {
+  if (i >= ll(a)) {
+    return "[]";
+  }
+  let c = li(a, i);
+  if (f0(c) == 0) {
+    return l(f1(c));
+  }
+  return i"[(If {$d(f0(c))$} {$l(f1(c))$} {$clauses(a, i + 1)$})]";
+}
+func tps(p: int): string {
+  return if (p == 0) {
+    "[]"
+  } else {
+    l(f0(p))
+  };
+}
+func w(name: string, a: string): string {
+  return i"({$name$} {$a$})";
+}
+pub func d(n: int): string {
+  let k = kind(n);
+  if (k == NAME) {
+    return i"(Name {$y(f0(n))$} {$ctx(f1(n))$})";
+  }
+  if (k == NUM) {
+    let c = f0(n);
+    return i"(Constant {$if (c == 1) { text(f1(n)) } else { f1(n).to_string() }$}{$if (c == 2) { "f" } else if (c == 3) { "j" } else { "" }$})";
+  }
+  if (k == STR) {
+    return i"(Constant {$y(f0(n))$})";
+  }
+  if (k == BYTES) {
+    return i"(Constant b{$y(f0(n))$})";
+  }
+  if (k == FSTRING or k == TSTRING) {
+    return w(if (k == FSTRING) {
+      "JoinedStr"
+    } else {
+      "TemplateStr"
+    }, fparts(f0(n), k == TSTRING));
+  }
+  if (k == TUPLE) {
+    return i"(Tuple {$l(f0(n))$} {$ctx(f1(n))$})";
+  }
+  if (k == LIST) {
+    return i"(List {$l(f0(n))$} {$ctx(f1(n))$})";
+  }
+  if (k == SET) {
+    return w("Set", l(f0(n)));
+  }
+  if (k == DICT) {
+    var a: list[string] = [];
+    var b: list[string] = [];
+    let c = f0(n);
+    for (i in 0..ll(c) / 2) {
+      a.push(opt(li(c, 2 * i)));
+      b.push(d(li(c, 2 * i + 1)));
+    }
+    return i"(Dict [{$a.join(" ")$}] [{$b.join(" ")$}])";
+  }
+  if (k == BINOP) {
+    return i"(BinOp {$d(f0(n))$} ({$ops()[f2(n)]$}) {$d(f1(n))$})";
+  }
+  if (k == UNARY) {
+    return i"(UnaryOp ({$["USub", "UAdd", "Invert", "Not"][f1(n)]$}) {$d(f0(n))$})";
+  }
+  if (k == BOOLOP) {
+    return i"(BoolOp ({$["And", "Or"][f1(n)]$}) {$l(f0(n))$})";
+  }
+  if (k == COMPARE) {
+    var a: list[string] = [];
+    var b: list[string] = [];
+    for (i in 1..ll(f0(n))) {
+      b.push(d(li(f0(n), i)));
+      a.push("(" + "Eq NotEq Lt LtE Gt GtE Is IsNot In NotIn".split(" ")[li(f1(n), i - 1)] + ")");
+    }
+    return i"(Compare {$d(li(f0(n), 0))$} [{$a.join(" ")$}] [{$b.join(" ")$}])";
+  }
+  if (k == CALL) {
+    return i"(Call {$d(f0(n))$} {$l(f1(n))$} {$l(f2(n))$})";
+  }
+  if (k == KEYWORD) {
+    return i"(keyword {$y(f0(n))$} {$d(f1(n))$})";
+  }
+  if (k == ATTR) {
+    return i"(Attribute {$d(f0(n))$} {$y(f1(n))$} {$ctx(f2(n))$})";
+  }
+  if (k == SUBSCRIPT) {
+    return i"(Subscript {$d(f0(n))$} {$d(f1(n))$} {$ctx(f2(n))$})";
+  }
+  if (k == SLICE) {
+    return i"(Slice {$opt(f0(n))$} {$opt(f1(n))$} {$opt(f2(n))$})";
+  }
+  if (k == STARRED) {
+    return i"(Starred {$d(f0(n))$} {$ctx(f1(n))$})";
+  }
+  if (k == WALRUS) {
+    return i"(NamedExpr {$d(f0(n))$} {$d(f1(n))$})";
+  }
+  if (k == IFEXP) {
+    return i"(IfExp {$d(f0(n))$} {$d(f1(n))$} {$d(f2(n))$})";
+  }
+  if (k == LAMBDA) {
+    return i"(Lambda {$params(f0(n))$} {$d(f1(n))$})";
+  }
+  if (k == LISTCOMP) {
+    return i"(ListComp {$d(f0(n))$} {$l(f1(n))$})";
+  }
+  if (k == SETCOMP) {
+    return i"(SetComp {$d(f0(n))$} {$l(f1(n))$})";
+  }
+  if (k == GENEXP) {
+    return i"(GeneratorExp {$d(f0(n))$} {$l(f1(n))$})";
+  }
+  if (k == DICTCOMP) {
+    return if (f0(n) == 0) {
+      i"(DictComp {$d(f2(n))$} - {$l(f1(n))$})"
+    } else {
+      i"(DictComp {$d(f0(n))$} {$d(f2(n))$} {$l(f1(n))$})"
+    };
+  }
+  if (k == GENERATOR) {
+    return i"(comprehension {$d(f0(n))$} {$d(f1(n))$} {$l(f2(n))$} {$f3(n)$})";
+  }
+  if (k == AWAIT) {
+    return w("Await", d(f0(n)));
+  }
+  if (k == YIELD) {
+    return w("Yield", opt(f0(n)));
+  }
+  if (k == YIELDFROM) {
+    return w("YieldFrom", d(f0(n)));
+  }
+  if (k == NONE) {
+    return "(Constant None)";
+  }
+  if (k == BOOL) {
+    return if (f0(n) == 1) {
+      "(Constant True)"
+    } else {
+      "(Constant False)"
+    };
+  }
+  if (k == ELLIPSIS) {
+    return "(Constant Ellipsis)";
+  }
+  if (k == S_EXPR) {
+    return w("Expr", d(f0(n)));
+  }
+  if (k == S_ASSIGN) {
+    return i"(Assign {$l(f0(n))$} {$d(f1(n))$})";
+  }
+  if (k == S_AUG) {
+    return i"(AugAssign {$d(f0(n))$} ({$ops()[f2(n)]$}) {$d(f1(n))$})";
+  }
+  if (k == S_ANN) {
+    return i"(AnnAssign {$d(f0(n))$} {$d(f1(n))$} {$opt(f2(n))$} {$f3(n)$})";
+  }
+  if (k == S_RETURN) {
+    return w("Return", opt(f0(n)));
+  }
+  if (k == S_DELETE) {
+    return w("Delete", l(f0(n)));
+  }
+  if (k == S_PASS) {
+    return "(Pass)";
+  }
+  if (k == S_BREAK) {
+    return "(Break)";
+  }
+  if (k == S_CONTINUE) {
+    return "(Continue)";
+  }
+  if (k == S_GLOBAL) {
+    return w("Global", idents(f0(n)));
+  }
+  if (k == S_NONLOCAL) {
+    return w("Nonlocal", idents(f0(n)));
+  }
+  if (k == S_IMPORT) {
+    return i"(Import {$l(f0(n))$} {$f1(n)$})";
+  }
+  if (k == S_FROM) {
+    return i"(ImportFrom {$y(f3(n))$} {$l(f0(n))$} {$f2(n)$} {$f1(n)$})";
+  }
+  if (k == ALIAS) {
+    return i"(alias {$y(f0(n))$} {$y(f1(n))$})";
+  }
+  if (k == S_IF) {
+    return i"(If {$d(f0(n))$} {$l(f1(n))$} {$clauses(f2(n), 0)$})";
+  }
+  if (k == S_WHILE) {
+    return i"(While {$d(f0(n))$} {$l(f1(n))$} {$l(f2(n))$})";
+  }
+  if (k == S_FOR) {
+    return i"({$if (f4(n) == 1) { "AsyncFor" } else { "For" }$} {$d(f0(n))$} {$d(f1(n))$} {$l(f2(n))$} {$l(f3(n))$})";
+  }
+  if (k == S_WITH) {
+    return i"({$if (f2(n) == 1) { "AsyncWith" } else { "With" }$} {$l(f0(n))$} {$l(f1(n))$})";
+  }
+  if (k == WITHITEM) {
+    return i"(withitem {$d(f0(n))$} {$opt(f1(n))$})";
+  }
+  if (k == S_TRY) {
+    return i"({$if (f4(n) == 1) { "TryStar" } else { "Try" }$} {$l(f0(n))$} {$l(f1(n))$} {$l(f2(n))$} {$l(f3(n))$})";
+  }
+  if (k == HANDLER) {
+    return i"(ExceptHandler {$opt(f0(n))$} {$y(f1(n))$} {$l(f2(n))$})";
+  }
+  if (k == S_DEF) {
+    return i"({$if (f6(n) == 1) { "AsyncFunctionDef" } else { "FunctionDef" }$} {$y(f0(n))$} {$params(f1(n))$} {$l(f2(n))$} {$l(f3(n))$} {$opt(f4(n))$} {$tps(f5(n))$})";
+  }
+  if (k == S_CLASS) {
+    return i"(ClassDef {$y(f0(n))$} {$l(f1(n))$} {$l(f4(n))$} {$l(f2(n))$} {$l(f3(n))$} {$tps(f5(n))$})";
+  }
+  if (k == S_TYPE) {
+    return i"(TypeAlias {$d(f0(n))$} {$tps(f1(n))$} {$d(f2(n))$})";
+  }
+  if (k == TYPEVAR) {
+    return i"(TypeVar {$y(f0(n))$} {$opt(f1(n))$} {$opt(f2(n))$})";
+  }
+  if (k == TYPEVARTUPLE) {
+    return i"(TypeVarTuple {$y(f0(n))$} {$opt(f2(n))$})";
+  }
+  if (k == PARAMSPEC) {
+    return i"(ParamSpec {$y(f0(n))$} {$opt(f2(n))$})";
+  }
+  if (k == S_MATCH) {
+    return i"(Match {$d(f0(n))$} {$l(f1(n))$})";
+  }
+  if (k == CASE) {
+    return i"(match_case {$d(f0(n))$} {$opt(f1(n))$} {$l(f2(n))$})";
+  }
+  if (k == S_RAISE) {
+    return i"(Raise {$opt(f0(n))$} {$opt(f1(n))$})";
+  }
+  if (k == S_ASSERT) {
+    return i"(Assert {$d(f0(n))$} {$opt(f1(n))$})";
+  }
+  if (k == P_VALUE) {
+    return w("MatchValue", d(f0(n)));
+  }
+  if (k == P_SINGLE) {
+    let a = d(f0(n));
+    return w("MatchSingleton", a.slice(10, a.len() - 1));
+  }
+  if (k == P_AS) {
+    return i"(MatchAs {$opt(f0(n))$} {$y(f1(n))$})";
+  }
+  if (k == P_STAR) {
+    return w("MatchStar", y(f0(n)));
+  }
+  if (k == P_OR) {
+    return w("MatchOr", l(f0(n)));
+  }
+  if (k == P_SEQ) {
+    return w("MatchSequence", l(f0(n)));
+  }
+  if (k == P_MAP) {
+    var a: list[string] = [];
+    var b: list[string] = [];
+    var r = "-";
+    for (i in 0..ll(f0(n))) {
+      let m = li(f0(n), i);
+      if (f0(m) == 0) {
+        r = y(f2(m));
+      } else {
+        a.push(d(f0(m)));
+        b.push(d(f1(m)));
+      }
+    }
+    return i"(MatchMapping [{$a.join(" ")$}] [{$b.join(" ")$}] {$r$})";
+  }
+  if (k == P_CLASS) {
+    var a: list[string] = [];
+    var b: list[string] = [];
+    var c: list[string] = [];
+    for (i in 0..ll(f1(n))) {
+      let m = li(f1(n), i);
+      if (kind(m) == P_KW) {
+        b.push(y(f0(m)));
+        c.push(d(f1(m)));
+      } else {
+        a.push(d(m));
+      }
+    }
+    return i"(MatchClass {$d(f0(n))$} [{$a.join(" ")$}] [{$b.join(" ")$}] [{$c.join(" ")$}])";
+  }
+  return i"?{$k$}";
+}
+pub func dump(m: int): string {
+  var o: list[string] = [];
+  for (i in 0..ll(m)) {
+    o.push(d(li(m, i)));
+  }
+  o.push("");
+  return o.join("\n");
+}

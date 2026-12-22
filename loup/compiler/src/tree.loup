@@ -1,0 +1,470 @@
+@mode(host.dual)
+# The syntax tree. Every node of every module lives in one flat list of integers: a node is an index into `T.n`, holding
+# [kind, start, end, field 0, field 1, ...]; a child list is an index holding [length, items...]. Index 0 is both "no node"
+# and the empty list. Names and text are indices into `T.strs`.
+# Expressions. Fields are listed after the name; `ctx` is 0 load, 1 store, 2 delete.
+pub const NAME: int = 1; # sym ctx
+pub const NUM: int = 2; # class value: 0 int, 1 big int (decimal text), 2 float (bits), 3 imaginary (bits)
+pub const STR: int = 3; # text
+pub const BYTES: int = 4; # text, one character per byte
+pub const FSTRING: int = 5; # elements
+pub const TSTRING: int = 6; # elements
+pub const TUPLE: int = 7; # items ctx parenthesized
+pub const LIST: int = 8; # items ctx
+pub const SET: int = 9; # items
+pub const DICT: int = 10; # key, value, key, value, ... (key 0 is `**value`)
+pub const BINOP: int = 11; # left right op
+pub const UNARY: int = 12; # operand op: 0 -, 1 +, 2 ~, 3 not
+pub const BOOLOP: int = 13; # items op: 0 and, 1 or
+pub const COMPARE: int = 14; # operands ops
+pub const CALL: int = 15; # func args keywords
+pub const ATTR: int = 16; # value sym ctx name-start
+pub const SUBSCRIPT: int = 17; # value slice ctx
+pub const SLICE: int = 18; # lower upper step
+pub const STARRED: int = 19; # value ctx
+pub const WALRUS: int = 20; # target value
+pub const IFEXP: int = 21; # test body orelse
+pub const LAMBDA: int = 22; # params body
+pub const LISTCOMP: int = 23; # element generators
+pub const SETCOMP: int = 24; # element generators
+pub const DICTCOMP: int = 25; # key generators value
+pub const GENEXP: int = 26; # element generators
+pub const AWAIT: int = 27; # value
+pub const YIELD: int = 28; # value
+pub const YIELDFROM: int = 29; # value
+pub const NONE: int = 30;
+pub const BOOL: int = 31; # value
+pub const ELLIPSIS: int = 32;
+pub const FLIT: int = 33; # text
+pub const FINTERP: int = 34; # expr conversion(0 none 1 s 2 r 3 a) debug-text(-1 none) spec(-1 none) debug-expr-text
+# Statements.
+pub const S_EXPR: int = 40; # value
+pub const S_ASSIGN: int = 41; # targets value
+pub const S_AUG: int = 42; # target value op
+pub const S_ANN: int = 43; # target annotation value simple
+pub const S_RETURN: int = 44; # value
+pub const S_DELETE: int = 45; # targets
+pub const S_PASS: int = 46;
+pub const S_BREAK: int = 47;
+pub const S_CONTINUE: int = 48;
+pub const S_GLOBAL: int = 49; # idents
+pub const S_NONLOCAL: int = 50; # idents
+pub const S_IMPORT: int = 51; # aliases lazy
+pub const S_FROM: int = 52; # aliases lazy level module(sym or -1)
+pub const S_IF: int = 53; # test body clauses (ELIF nodes)
+pub const S_WHILE: int = 54; # test body orelse
+pub const S_FOR: int = 55; # target iter body orelse async
+pub const S_WITH: int = 56; # items body async
+pub const S_TRY: int = 57; # body handlers orelse finally star
+pub const S_DEF: int = 58; # sym params body decorators returns typeparams async name-start
+pub const S_CLASS: int = 59; # sym args body decorators keywords typeparams has-args name-start
+pub const S_TYPE: int = 60; # name typeparams value
+pub const S_MATCH: int = 61; # subject cases
+pub const S_RAISE: int = 62; # exc cause
+pub const S_ASSERT: int = 63; # test msg
+# Parts.
+pub const GENERATOR: int = 70; # target iter ifs async
+pub const KEYWORD: int = 71; # sym(-1 for **) value
+pub const PARAMS: int = 72; # posonly args vararg kwonly kwarg
+pub const PARAM: int = 73; # sym annotation default; range is the name's
+pub const TYPEPARAMS: int = 74; # items
+pub const TYPEVAR: int = 75; # sym bound default
+pub const TYPEVARTUPLE: int = 76; # sym 0 default
+pub const PARAMSPEC: int = 77; # sym 0 default
+pub const ALIAS: int = 78; # sym asname(-1 none)
+pub const WITHITEM: int = 79; # expr target
+pub const HANDLER: int = 80; # type sym(-1 none) body name-start
+pub const CASE: int = 81; # pattern guard body
+pub const IDENT: int = 82; # sym
+pub const ELIF: int = 83; # test(0 for else) body
+# Patterns.
+pub const P_VALUE: int = 90; # expr
+pub const P_SINGLE: int = 91; # expr
+pub const P_AS: int = 92; # pattern sym(-1 none) name-start
+pub const P_STAR: int = 93; # sym(-1 none) name-start
+pub const P_OR: int = 94; # items
+pub const P_SEQ: int = 95; # items
+pub const P_MAP: int = 96; # MAPITEMs
+pub const P_CLASS: int = 97; # expr items(patterns and P_KW)
+pub const MAPITEM: int = 98; # key pattern rest(-1 none) name-start; key 0 for `**rest`
+pub const P_KW: int = 99; # sym pattern
+pub class Tree {
+  pub let n: list[int];
+  pub let strs: list[string];
+  pub let ids: dict[string, int];
+  pub let ints: list[int];
+  new() {
+    this.n = [0, 0, 0, 0];
+    this.strs = [];
+    this.ids = {};
+    this.ints = [];
+    for (w in "False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield _ match case type lazy __debug__ super __class__ * __future__ annotations barry_as_FLUFL __classdict__ .0 .ns .format .type_params __annotate__ __annotations__".split(" ")) {
+      this.sym(w);
+    }
+  }
+  ## The index of a string, adding it if it is new.
+  pub func sym(s: string): int {
+    let g = this.ids.get(s);
+    if (g.is_some()) {
+      return g.unwrap();
+    }
+    let i = this.strs.len();
+    this.strs.push(s);
+    this.ids[s] = i;
+    return i;
+  }
+}
+pub let T: Tree = Tree();
+# Symbols with fixed numbers, in the order of the list above; 0 to 34 are the keywords.
+pub const Y_UNDER: int = 35;
+pub const Y_MATCH: int = 36;
+pub const Y_CASE: int = 37;
+pub const Y_TYPE: int = 38;
+pub const Y_LAZY: int = 39;
+pub const Y_DEBUG: int = 40;
+pub const Y_SUPER: int = 41;
+pub const Y_CLASS: int = 42;
+pub const Y_STAR: int = 43;
+pub const Y_FUTURE: int = 44;
+pub const Y_ANNOTATIONS: int = 45;
+pub const Y_BARRY: int = 46;
+pub const Y_CLASSDICT: int = 47;
+pub const Y_DOT0: int = 48;
+pub const Y_DOTNS: int = 49;
+pub const Y_DOTFORMAT: int = 50;
+pub const Y_DOTTP: int = 51;
+pub const Y_ANNOTATE: int = 52;
+pub const Y_DUNDER_ANN: int = 53;
+pub func kind(n: int): int {
+  return T.n[n];
+}
+pub func start(n: int): int {
+  return T.n[n + 1];
+}
+pub func end(n: int): int {
+  return T.n[n + 2];
+}
+pub func f0(n: int): int {
+  return T.n[n + 3];
+}
+pub func f1(n: int): int {
+  return T.n[n + 4];
+}
+pub func f2(n: int): int {
+  return T.n[n + 5];
+}
+pub func f3(n: int): int {
+  return T.n[n + 6];
+}
+pub func f4(n: int): int {
+  return T.n[n + 7];
+}
+pub func f5(n: int): int {
+  return T.n[n + 8];
+}
+pub func f6(n: int): int {
+  return T.n[n + 9];
+}
+pub func f7(n: int): int {
+  return T.n[n + 10];
+}
+pub func setf(n: int, i: int, v: int): void {
+  T.n[n + 3 + i] = v;
+}
+## Length of a child list.
+pub func ll(l: int): int {
+  return T.n[l];
+}
+## Item of a child list.
+pub func li(l: int, i: int): int {
+  return T.n[l + 1 + i];
+}
+pub func text(s: int): string {
+  return T.strs[s];
+}
+pub func mk4(k: int, s: int, e: int, a: int, b: int, c: int, d: int): int {
+  let i = T.n.len();
+  T.n.push(k);
+  T.n.push(s);
+  T.n.push(e);
+  T.n.push(a);
+  T.n.push(b);
+  T.n.push(c);
+  T.n.push(d);
+  return i;
+}
+pub func mk5(k: int, s: int, e: int, a: int, b: int, c: int, d: int, x: int): int {
+  let i = mk4(k, s, e, a, b, c, d);
+  T.n.push(x);
+  return i;
+}
+pub func mk8(k: int, s: int, e: int, a: int, b: int, c: int, d: int, x: int, y: int, z: int, w: int): int {
+  let i = mk5(k, s, e, a, b, c, d, x);
+  T.n.push(y);
+  T.n.push(z);
+  T.n.push(w);
+  return i;
+}
+pub func mklist(xs: list[int]): int {
+  if (xs.len() == 0) {
+    return 0;
+  }
+  let i = T.n.len();
+  T.n.push(xs.len());
+  for (x in xs) {
+    T.n.push(x);
+  }
+  return i;
+}
+func addl(edits o: list[int], l: int): void {
+  let c = ll(l);
+  for (i in 0..c) {
+    o.push(li(l, i));
+  }
+}
+func add1(edits o: list[int], x: int): void {
+  if (x > 0) {
+    o.push(x);
+  }
+}
+## The parameters of a PARAMS node in the order `f(a, /, b, *c, d, **e)` lists them.
+pub func param_list(p: int): list[int] {
+  var o: list[int] = [];
+  if (p == 0) {
+    return o;
+  }
+  addl(edits: o, f0(p));
+  addl(edits: o, f1(p));
+  add1(edits: o, f2(p));
+  addl(edits: o, f3(p));
+  add1(edits: o, f4(p));
+  return o;
+}
+## The parameters that can have a default, in order.
+pub func plain_params(p: int): list[int] {
+  var o: list[int] = [];
+  if (p == 0) {
+    return o;
+  }
+  addl(edits: o, f0(p));
+  addl(edits: o, f1(p));
+  addl(edits: o, f3(p));
+  return o;
+}
+## Child nodes in evaluation order.
+pub func kids(n: int): list[int] {
+  var o: list[int] = [];
+  let k = kind(n);
+  if (k == NAME or k == NUM or k == STR or k == BYTES or k >= NONE and k <= FLIT) {
+    return o;
+  }
+  if (k == CALL) {
+    o.push(f0(n));
+    addl(edits: o, f1(n));
+    addl(edits: o, f2(n));
+    return o;
+  }
+  if (k == ATTR or k == STARRED or k == UNARY or k == AWAIT or k == YIELDFROM or k == S_EXPR) {
+    o.push(f0(n));
+    return o;
+  }
+  if (k == SUBSCRIPT or k == BINOP) {
+    o.push(f0(n));
+    o.push(f1(n));
+    return o;
+  }
+  if (k == TUPLE or k == LIST or k == SET or k == BOOLOP or k == COMPARE or k == FSTRING or k == TSTRING or k == S_DELETE or k == TYPEPARAMS or k == P_OR or k == P_SEQ) {
+    addl(edits: o, f0(n));
+    return o;
+  }
+  if (k == S_ASSIGN) {
+    o.push(f1(n));
+    addl(edits: o, f0(n));
+    return o;
+  }
+  if (k == S_AUG or k == WALRUS) {
+    o.push(f1(n));
+    o.push(f0(n));
+    return o;
+  }
+  if (k == S_ANN) {
+    add1(edits: o, f2(n));
+    o.push(f1(n));
+    o.push(f0(n));
+    return o;
+  }
+  if (k == DICT or k == SLICE or k == IFEXP or k == S_RETURN or k == YIELD or k == WITHITEM or k == S_RAISE or k == S_ASSERT) {
+    if (k == DICT) {
+      let c = ll(f0(n));
+      for (i in 0..c) {
+        add1(edits: o, li(f0(n), i));
+      }
+      return o;
+    }
+    add1(edits: o, f0(n));
+    if (k == S_RETURN or k == YIELD) {
+      return o;
+    }
+    add1(edits: o, f1(n));
+    if (k == SLICE or k == IFEXP) {
+      add1(edits: o, f2(n));
+    }
+    return o;
+  }
+  if (k == LAMBDA) {
+    add1(edits: o, f0(n));
+    o.push(f1(n));
+    return o;
+  }
+  if (k == PARAMS) {
+    for (p in plain_params(n)) {
+      add1(edits: o, f2(p));
+    }
+    for (p in param_list(n)) {
+      add1(edits: o, f1(p));
+    }
+    return o;
+  }
+  if (k >= LISTCOMP and k <= GENEXP) {
+    addl(edits: o, f1(n));
+    add1(edits: o, f0(n));
+    if (k == DICTCOMP) {
+      o.push(f2(n));
+    }
+    return o;
+  }
+  if (k == GENERATOR) {
+    o.push(f1(n));
+    o.push(f0(n));
+    addl(edits: o, f2(n));
+    return o;
+  }
+  if (k == FINTERP) {
+    o.push(f0(n));
+    if (f3(n) > 0) {
+      addl(edits: o, f3(n));
+    }
+    return o;
+  }
+  if (k == S_IF) {
+    o.push(f0(n));
+    addl(edits: o, f1(n));
+    addl(edits: o, f2(n));
+    return o;
+  }
+  if (k == ELIF) {
+    add1(edits: o, f0(n));
+    addl(edits: o, f1(n));
+    return o;
+  }
+  if (k == S_WHILE) {
+    o.push(f0(n));
+    addl(edits: o, f1(n));
+    addl(edits: o, f2(n));
+    return o;
+  }
+  if (k == S_FOR) {
+    o.push(f1(n));
+    o.push(f0(n));
+    addl(edits: o, f2(n));
+    addl(edits: o, f3(n));
+    return o;
+  }
+  if (k == S_WITH) {
+    addl(edits: o, f0(n));
+    addl(edits: o, f1(n));
+    return o;
+  }
+  if (k == S_TRY) {
+    addl(edits: o, f0(n));
+    addl(edits: o, f1(n));
+    addl(edits: o, f2(n));
+    addl(edits: o, f3(n));
+    return o;
+  }
+  if (k == S_DEF) {
+    addl(edits: o, f3(n));
+    add1(edits: o, f5(n));
+    o.push(f1(n));
+    add1(edits: o, f4(n));
+    addl(edits: o, f2(n));
+    return o;
+  }
+  if (k == S_CLASS) {
+    addl(edits: o, f3(n));
+    add1(edits: o, f5(n));
+    addl(edits: o, f1(n));
+    addl(edits: o, f4(n));
+    addl(edits: o, f2(n));
+    return o;
+  }
+  if (k == S_TYPE) {
+    o.push(f2(n));
+    add1(edits: o, f1(n));
+    o.push(f0(n));
+    return o;
+  }
+  if (k == S_MATCH) {
+    o.push(f0(n));
+    addl(edits: o, f1(n));
+    return o;
+  }
+  if (k == KEYWORD) {
+    o.push(f1(n));
+    return o;
+  }
+  if (k == TYPEVAR or k == TYPEVARTUPLE or k == PARAMSPEC) {
+    add1(edits: o, f1(n));
+    add1(edits: o, f2(n));
+    return o;
+  }
+  if (k == HANDLER) {
+    add1(edits: o, f0(n));
+    addl(edits: o, f2(n));
+    return o;
+  }
+  if (k == CASE) {
+    o.push(f0(n));
+    add1(edits: o, f1(n));
+    addl(edits: o, f2(n));
+    return o;
+  }
+  if (k == P_VALUE) {
+    o.push(f0(n));
+    return o;
+  }
+  if (k == P_AS) {
+    add1(edits: o, f0(n));
+    return o;
+  }
+  if (k == P_MAP) {
+    let c = ll(f0(n));
+    for (i in 0..c) {
+      add1(edits: o, f0(li(f0(n), i)));
+    }
+    for (i in 0..c) {
+      add1(edits: o, f1(li(f0(n), i)));
+    }
+    return o;
+  }
+  if (k == P_CLASS) {
+    o.push(f0(n));
+    addl(edits: o, f1(n));
+    return o;
+  }
+  if (k == P_KW) {
+    o.push(f1(n));
+    return o;
+  }
+  return o;
+}
+## A syntax error at a byte range of the source.
+pub class SynErr : Exception {
+  pub let at: int;
+  pub let size: int;
+  new(at: int, size: int, msg: string) {
+    super(msg);
+    this.at = at;
+    this.size = size;
+  }
+}
