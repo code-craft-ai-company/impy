@@ -48,33 +48,37 @@ def _process(cls, init, repr_, eq, order, uhash, frozen, match_args, kw_only, sl
         if f.default is not MISSING or f.default_factory is not MISSING: seen = f.name
         elif seen: raise TypeError(f"non-default argument {f.name!r} follows default argument {seen!r}")
     if "__slots__" in cls.__dict__ and slots: raise TypeError(f"{cls.__name__} already specifies __slots__")
-    own = cls.__dict__; name = cls.__name__; np = len(pos); setter = object.__setattr__; ord_ = [(f, f.name, f._kind == 0) for f in allf]; post = hasattr(cls, "__post_init__"); simple = not kws and all(f._kind == 0 and f.init for f in allf)
-    names = tuple([f.name for f in pos])
+    own = cls.__dict__; name = cls.__name__; np = len(pos); setter = object.__setattr__ if frozen else setattr; ord_ = [(f, f.name, f._kind == 0) for f in allf]; post = hasattr(cls, "__post_init__"); simple = not kws and all(f._kind == 0 and f.init for f in allf)
+    names = tuple([f.name for f in pos]); tail = [f for f in pos if f.default is not MISSING or f.default_factory is not MISSING]
+    spec = names, tuple([f.default_factory if f.default is MISSING else f.default for f in tail]), frozen, tuple([f.default is MISSING for f in tail]), post
     if init:
         def __init__(self, /, *a, **k):
-            if len(a) > np: raise TypeError(f"{cls.__qualname__}.__init__() takes {np + 1} positional argument{'s' if np else ''} but {len(a) + 1} were given")
-            if simple and len(a) == np and not k:
-                for n, v in zip(names, a): setter(self, n, v)
-                if post: self.__post_init__()
-                return
-            v = dict(zip(names, a)); extra = []; miss = []
+            if simple and _rt.fields_set(self, spec, *a, **k) is None: return
+            v = dict(zip(names, a)); extra = []; todo = []; miss = []
             for n in k:
                 if n in v: raise TypeError(f"{cls.__qualname__}.__init__() got multiple values for argument {n!r}")
                 if n not in fs or not fs[n].init or fs[n]._kind == 1: raise TypeError(f"{cls.__qualname__}.__init__() got an unexpected keyword argument {n!r}")
+            if len(a) > np:
+                least = np - len(tail) + 1; many = f"from {least} to {np + 1}" if tail else np + 1
+                raise TypeError(f"{cls.__qualname__}.__init__() takes {many} positional argument{'s' if np else ''} but {len(a) + 1} were given")
             for f, n, r in ord_:
                 if n in v: x = v[n]
                 elif n in k: x = k[n]
                 elif f.default is not MISSING: x = f.default
-                elif f.default_factory is not MISSING: x = f.default_factory()
+                elif f.default_factory is not MISSING: x = MISSING
                 else:
                     if f.init: miss.append(f)
                     continue
-                if r: setter(self, n, x)
-                else: extra.append(x)
+                todo.append((f, n, r, x))
             if miss:
                 m = [f.name for f in miss if not f.kw_only]; kind = "positional" if m else "keyword-only"; m = m or [f.name for f in miss]
                 raise TypeError(f"{cls.__qualname__}.__init__() missing {len(m)} required {kind} argument{'s' if len(m) > 1 else ''}: " + (" and ".join(map(repr, m)) if len(m) < 3 else ", ".join(map(repr, m[:-1])) + f", and {m[-1]!r}"))
+            for f, n, r, x in todo:
+                if x is MISSING: x = f.default_factory()
+                if r: setter(self, n, x)
+                else: extra.append(x)
             if post: self.__post_init__(*extra)
+        if simple: _rt.fields_mark(__init__, 1, spec)
         cls.__init__ = __init__
     if repr_ and "__repr__" not in own:
         rs = [f.name for f in real if f.repr]
@@ -85,17 +89,17 @@ def _process(cls, init, repr_, eq, order, uhash, frozen, match_args, kw_only, sl
             finally: _active.discard(id(self))
         cls.__repr__ = __repr__
     cs = tuple([f.name for f in real if f.compare])
-    def key(s): return tuple([getattr(s, n) for n in cs])
+    def key(s): return _rt.fields_get(s, cs)
     if eq and "__eq__" not in own:
-        def __eq__(self, o): return key(self) == key(o) if type(o) is type(self) else NotImplemented
-        cls.__eq__ = __eq__
+        def __eq__(self, o): return _rt.fields_eq(self, o, cs) if type(o) is type(self) else NotImplemented
+        _rt.fields_mark(__eq__, 2, cs); cls.__eq__ = __eq__
     if order:
         def mk(op): return lambda self, o: op(key(self), key(o)) if type(o) is type(self) else NotImplemented
         for n, op in (("__lt__", lambda a, b: a < b), ("__le__", lambda a, b: a <= b), ("__gt__", lambda a, b: a > b), ("__ge__", lambda a, b: a >= b)):
             if n in own: raise TypeError(f"Cannot overwrite attribute {n} in class {name}. Consider using functools.total_ordering")
             setattr(cls, n, mk(op))
     hs = [f.name for f in real if (f.compare if f.hash is None else f.hash)]
-    if uhash or eq and frozen and own.get("__hash__") is None: cls.__hash__ = lambda self: hash(tuple([getattr(self, n) for n in hs]))
+    if uhash or eq and frozen and own.get("__hash__") is None: hs = tuple(hs); cls.__hash__ = lambda self: hash(_rt.fields_get(self, hs))
     elif eq and "__hash__" not in own: cls.__hash__ = None
     if frozen:
         def __setattr__(self, n, v): raise FrozenInstanceError(f"cannot assign to field {n!r}")

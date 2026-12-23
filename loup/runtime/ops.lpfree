@@ -2,10 +2,10 @@
 # The object protocol: attributes, truth, equality, hashing, operators, containers, iteration, repr.
 
 from mem import (bits, cmpb, copyb, copyw, eqb, si, stop, ui, unbits, wasm_fill, zerow);
-from hooks import (h_astep, h_bytes_like, h_bytes_percent, h_call, h_force_lazy, h_gen_send, h_percent);
-from names import (C_0, C_COMMA, C_DOT, C_DQUOTE, C_EQUALS, C_GT, C_LBRACE, C_LBRACKET, C_LPAREN, C_LT, C_PLUS, C_QUOTE, C_RBRACE, C_RBRACKET, C_RPAREN, C_b, C_j, S__0slots, S__0tb, S__0typelike, S___abstractmethods__, S___add__, S___and__, S___annotate__, S___annotations__, S___args__, S___base__, S___bases__, S___bool__, S___call__, S___cause__, S___class__, S___class_getitem__, S___closure__, S___code__, S___contains__, S___context__, S___defaults__, S___delattr__, S___delete__, S___delitem__, S___dict__, S___doc__, S___eq__, S___file__, S___floordiv__, S___func__, S___ge__, S___get__, S___getattr__, S___getattribute__, S___getitem__, S___globals__, S___gt__, S___hash__, S___iadd__, S___iand__, S___ifloordiv__, S___ilshift__, S___imatmul__, S___imod__, S___imul__, S___index__, S___init__, S___invert__, S___ior__, S___ipow__, S___irshift__, S___isub__, S___iter__, S___itruediv__, S___ixor__, S___kwdefaults__, S___le__, S___len__, S___lshift__, S___lt__, S___matmul__, S___missing__, S___mod__, S___module__, S___mro__, S___mul__, S___name__, S___ne__, S___neg__, S___new__, S___next__, S___or__, S___origin__, S___parameters__, S___pos__, S___pow__, S___qualname__, S___radd__, S___rand__, S___repr__, S___rfloordiv__, S___rlshift__, S___rmatmul__, S___rmod__, S___rmul__, S___ror__, S___rpow__, S___rrshift__, S___rshift__, S___rsub__, S___rtruediv__, S___rxor__, S___self__, S___set__, S___setattr__, S___setitem__, S___str__, S___sub__, S___suppress_context__, S___traceback__, S___truediv__, S___type_params__, S___wrapped__, S___xor__, S__empty, S_ag_running, S_args, S_builtins, S_cell_contents, S_co_argcount, S_co_filename, S_co_firstlineno, S_co_flags, S_co_kwonlyargcount, S_co_name, S_co_posonlyargcount, S_co_qualname, S_co_varnames, S_code, S_cr_frame, S_cr_running, S_denominator, S_errno, S_exceptions, S_f_code, S_f_lineno, S_fdel, S_fget, S_filename, S_fset, S_gi_frame, S_gi_running, S_imag, S_message, S_name, S_numerator, S_obj, S_path, S_real, S_start, S_step, S_stop, S_strerror, S_tb_frame, S_tb_lineno, S_tb_next, S_value);
-from value import (DBL, ELLIPSIS, FALSE, I_CALL, I_CORO, I_DICT, I_ENUM, I_FILTER, I_GET, I_MAP, I_RANGE, I_REV, I_REVDICT, I_SEQ, I_STR, I_ZIP, K_BIG, K_BOUND, K_BYTES, K_CELL, K_CLASS, K_CLASSM, K_COMPLEX, K_DICT, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_LIST, K_MODULE, K_NATIVE, K_PROPERTY, K_RANGE, K_SET, K_SLICE, K_STATICM, K_STR, K_SUPER, K_TUPLE, K_VIEW, NOLIMIT, NONE, NOTIMPL, TAG, TRUE, T_ALIAS, T_ATTRERR, T_BASEEXC, T_BASEEXCGROUP, T_BYTEARRAY, T_CODET, T_FRAMET, T_IMPORTERR, T_INDEXERR, T_INT, T_KEYERR, T_MEMERR, T_NAMEERR, T_NONETYPE, T_OBJECT, T_OSERR, T_OVERFLOW, T_RANGE, T_RECERR, T_RUNTIMEERR, T_STOPITER, T_SUPER, T_TRACEBACKT, T_TYPE, T_TYPEERR, T_UNION, T_VALUEERR, T_ZERODIV, VNAN, a32, ascii_str, builder, built, by_n, by_p, by_remove, by_room, by_splice, bytes_of, cell2, cell3, char_at, char_len, cls, flags, flt, g_exc, g_nogc, g_sp, g_stack_end, g_stopval, int_of, is_ascii, is_bool, is_f, is_i, is_lit, is_seq, is_str, kind, list_add, list_clear, list_of, list_remove, list_room, list_splice, push, put, putb, putc, puti, putl, puts, putu, putx, schars, seq_at, seq_n, seq_p, sn, sp, starts, str_char, str_cmp, str_eq, str_hash, str_of, str_room, tuple1, tuple2, tuple_of, vb, vbytes, vcomplex, vf, vi32, viter, vlist, vtuple, w1, w2, w3, w4);
-from dict import (FAILED, MISSING, d_copy, d_del, d_free, d_get, d_init, d_key, d_keys, d_len, d_merge, d_n, d_name, d_put, d_set, d_take, d_val, dict_copy, is_dict, set_copy, vdict, vset);
+from hooks import (h_call_native, h_astep, h_bytes_like, h_bytes_percent, h_call, h_force_lazy, h_gen_send, h_percent);
+from names import (S___post_init__, C_UNDER, C_0, C_COMMA, C_DOT, C_DQUOTE, C_EQUALS, C_GT, C_LBRACE, C_LBRACKET, C_LPAREN, C_LT, C_PLUS, C_QUOTE, C_RBRACE, C_RBRACKET, C_RPAREN, C_b, C_j, S__0slots, S__0tb, S__0typelike, S___abstractmethods__, S___add__, S___and__, S___annotate__, S___annotations__, S___args__, S___base__, S___bases__, S___bool__, S___call__, S___cause__, S___class__, S___class_getitem__, S___closure__, S___code__, S___contains__, S___context__, S___defaults__, S___delattr__, S___delete__, S___delitem__, S___dict__, S___doc__, S___eq__, S___file__, S___floordiv__, S___func__, S___ge__, S___get__, S___getattr__, S___getattribute__, S___getitem__, S___globals__, S___gt__, S___hash__, S___iadd__, S___iand__, S___ifloordiv__, S___ilshift__, S___imatmul__, S___imod__, S___imul__, S___index__, S___init__, S___invert__, S___ior__, S___ipow__, S___irshift__, S___isub__, S___iter__, S___itruediv__, S___ixor__, S___kwdefaults__, S___le__, S___len__, S___lshift__, S___lt__, S___matmul__, S___missing__, S___mod__, S___module__, S___mro__, S___mul__, S___name__, S___ne__, S___neg__, S___new__, S___next__, S___or__, S___origin__, S___parameters__, S___pos__, S___pow__, S___qualname__, S___radd__, S___rand__, S___repr__, S___rfloordiv__, S___rlshift__, S___rmatmul__, S___rmod__, S___rmul__, S___ror__, S___rpow__, S___rrshift__, S___rshift__, S___rsub__, S___rtruediv__, S___rxor__, S___self__, S___set__, S___setattr__, S___setitem__, S___str__, S___sub__, S___suppress_context__, S___traceback__, S___truediv__, S___type_params__, S___wrapped__, S___xor__, S__empty, S_ag_running, S_args, S_builtins, S_cell_contents, S_co_argcount, S_co_filename, S_co_firstlineno, S_co_flags, S_co_kwonlyargcount, S_co_name, S_co_posonlyargcount, S_co_qualname, S_co_varnames, S_code, S_cr_frame, S_cr_running, S_denominator, S_errno, S_exceptions, S_f_code, S_f_lineno, S_fdel, S_fget, S_filename, S_fset, S_gi_frame, S_gi_running, S_imag, S_message, S_name, S_numerator, S_obj, S_path, S_real, S_start, S_step, S_stop, S_strerror, S_tb_frame, S_tb_lineno, S_tb_next, S_value);
+from value import (set_flags, DBL, ELLIPSIS, FALSE, I_CALL, I_CORO, I_DICT, I_ENUM, I_FILTER, I_GET, I_MAP, I_RANGE, I_REV, I_REVDICT, I_SEQ, I_STR, I_ZIP, K_BIG, K_BOUND, K_BYTES, K_CELL, K_CLASS, K_CLASSM, K_COMPLEX, K_DICT, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_LIST, K_MODULE, K_NATIVE, K_PROPERTY, K_RANGE, K_SET, K_SLICE, K_STATICM, K_STR, K_SUPER, K_TUPLE, K_VIEW, NOLIMIT, NONE, NOTIMPL, TAG, TRUE, T_ALIAS, T_ATTRERR, T_BASEEXC, T_BASEEXCGROUP, T_BYTEARRAY, T_CODET, T_FRAMET, T_IMPORTERR, T_INDEXERR, T_INT, T_KEYERR, T_MEMERR, T_NAMEERR, T_NONETYPE, T_OBJECT, T_OSERR, T_OVERFLOW, T_RANGE, T_RECERR, T_RUNTIMEERR, T_STOPITER, T_SUPER, T_TRACEBACKT, T_TYPE, T_TYPEERR, T_UNION, T_VALUEERR, T_ZERODIV, VNAN, a32, ascii_str, builder, built, by_n, by_p, by_remove, by_room, by_splice, bytes_of, cell2, cell3, char_at, char_len, cls, flags, flt, g_exc, g_nogc, g_sp, g_stack_end, g_stopval, int_of, is_ascii, is_bool, is_f, is_i, is_lit, is_seq, is_str, kind, list_add, list_clear, list_of, list_remove, list_room, list_splice, push, put, putb, putc, puti, putl, puts, putu, putx, schars, seq_at, seq_n, seq_p, sn, sp, starts, str_char, str_cmp, str_eq, str_hash, str_of, str_room, tuple1, tuple2, tuple_of, vb, vbytes, vcomplex, vf, vi32, viter, vlist, vtuple, w1, w2, w3, w4);
+from dict import (d_quick, FAILED, MISSING, d_copy, d_del, d_free, d_get, d_init, d_key, d_keys, d_len, d_merge, d_n, d_name, d_put, d_set, d_take, d_val, dict_copy, is_dict, set_copy, vdict, vset);
 from types import (GEN_DONE, INFO_GETATTR, INFO_SETATTR, INFO_SIMPLE, c_bases, c_builtin, c_kind, c_meta, c_mro, c_name, c_qualname, classes_changed, code_at, code_flags, code_npos, err, err1, err2, err_str, exc_is, f_annotate, f_closure, f_code, f_defaults, f_kwdefaults, f_module, f_name, f_qualname, g_reprs, g_ver, gen_func, i_cls, i_d, i_payload, is_class, is_exc, is_inst, is_native, is_sub, key_err, lookup, lookup_user, m_file, m_name, m_slots, plural, say, seq_has, tname, type_of, un, user_dunder, vinst);
 from big import (as_i64, as_int, big_i64, g_i, g_quot, g_rem, int_add, int_bitop, int_bits, int_cmp, int_divmod, int_float, int_mul, int_neg, int_negate, int_of_float, int_pow, int_ratio, int_shl, int_shr, int_sub, put_int, vint);
 from unicode import (U_HIDDEN, uis);
@@ -110,6 +110,9 @@ pub func dcall0(v: uint64, f: uint64): uint64 {
 @overflowWrapping
 pub func dcall1(v: uint64, f: uint64, x: uint64): uint64 {
     if (kind(f) == K_FUNC) {
+        if (flags(f) == 2 and type_of(v) == type_of(x)) {
+            return cv3_native(NATIVE_FIELDS_EQ, v, x, d_name(f + 8, S__0slots));
+        }
         return cv2(f, v, x);
     }
     let b = bind(f, v, type_of(v));
@@ -784,6 +787,7 @@ pub func setattr(o: uint64, name: uint64, v: uint64): uint64 {
         }
         if (name == S___dict__) {
             if (is_dict(v)) {
+                set_flags(o, 0);
                 d_free(o + 8);
                 d_copy(o + 8, v + 8);
             }
@@ -885,6 +889,165 @@ pub func object_setattr(o: uint64, name: uint64, v: uint64): uint64 {
     return d_set(d, name, v);
 }
 
+# `getattr` and `setattr`, quicker for what a plain instance has itself. `own`: `object.__setattr__`, whatever the class has.
+@overflowWrapping
+pub func attr(a: uint64, n: uint64): uint64 {
+    if (kind(a) == K_INST) {
+        let c = i_cls(a);
+        if ((info(c) & INFO_GETATTR) == 0 and lookup(c, n) == 0) {
+            let e = d_quick(i_d(a), n);
+            if (e != 0) {
+                return bufGetU64(e, 2);
+            }
+        }
+    }
+    return getattr(a, n);
+}
+
+@overflowWrapping
+pub func attr_set(a: uint64, n: uint64, v: uint64, own: bool): uint64 {
+    if (kind(a) == K_INST and v != 0) {
+        let c = i_cls(a);
+        if ((info(c) & INFO_SETATTR) == 0 and lookup(c, n) == 0) {
+            let e = d_quick(i_d(a), n);
+            if (e != 0) {
+                bufSetU64(e, 2, v);
+                return 1;
+            }
+            let s = info_slots(c);
+            if (not (bufGetU8(sp(n), 0) == C_UNDER and bufGetU8(sp(n), 1) == C_UNDER) and (s == 0 or seq_has(s, n))) {
+                d_put(i_d(a), n, v);
+                return 1;
+            }
+        }
+    }
+    return if (own) {
+        object_setattr(a, n, v)
+    } else {
+        setattr(a, n, v)
+    };
+}
+
+# ---------------------------------------------------------------- dataclasses
+# lib/dataclasses.py gives the functions it makes to `_rt.fields_mark`, which sets a flag on them (1 `__init__`, 2 `__eq__`) and
+# leaves under `__0slots` what the calls that see the flag need to do the function's work without running it. They go by the
+# numbers of the natives, so that a program without dataclasses is compiled without these two.
+pub const NATIVE_FIELDS_SET: uint64 = 381;
+pub const NATIVE_FIELDS_EQ: uint64 = 383;
+
+@overflowWrapping
+func cv3_native(id: uint64, x: uint64, y: uint64, z: uint64): uint64 {
+    let p = g_sp;
+    g_sp = p + 24;
+    bufSetU64(p, 0, x);
+    bufSetU64(p, 1, y);
+    bufSetU64(p, 2, z);
+    let r = h_call_native(id, p, 3, 0);
+    g_sp = p;
+    return r;
+}
+
+# `__init__`. `spec` is a tuple: the names, the defaults of the last of them, whether the class is frozen, which of the defaults
+# are factories to call, and whether there is a `__post_init__`. 1 if the arguments do not fit, which is for Python to explain.
+@overflowWrapping
+pub func fields_set(o: uint64, spec: uint64, a0: uint64, n0: uint64, kw: uint64): uint64 {
+    let names = seq_at(spec, 0);
+    let tail = seq_at(spec, 1);
+    let m = seq_n(names);
+    let first = m - seq_n(tail); # of those that have a default
+    let own = seq_at(spec, 2) == TRUE;
+    let s = g_sp;
+    var a = a0;
+    var n = n0;
+    if (n > m or (kw == 0 and n < first)) {
+        return 1;
+    }
+    if (kw != 0) {
+        a = args_room(m);
+        zerow(a, m);
+        copyw(a, a0, n);
+        for (var j: uint64 = 0; j < seq_n(kw); j = j + 1) {
+            var i: uint64 = 0;
+            while (i < m and seq_at(names, i) != seq_at(kw, j)) {
+                i = i + 1;
+            }
+            if (i == m or bufGetU64(a, i) != 0) {
+                g_sp = s;
+                return 1;
+            }
+            bufSetU64(a, i, bufGetU64(a0, n + j));
+        }
+        for (var i: uint64 = 0; i < first; i = i + 1) {
+            if (bufGetU64(a, i) == 0) {
+                g_sp = s;
+                return 1;
+            }
+        }
+        n = m;
+    }
+    var r: uint64 = NONE;
+    for (var i: uint64 = 0; i < m and r != 0; i = i + 1) {
+        var v = if (i < n) {
+            bufGetU64(a, i)
+        } else {
+            (0 as uint64)
+        };
+        if (v == 0) {
+            v = seq_at(tail, i - first);
+            if (seq_at(seq_at(spec, 3), i - first) == TRUE) {
+                v = cv0(v);
+            }
+        }
+        if (v == 0 or attr_set(o, seq_at(names, i), v, own) == 2) {
+            r = 0;
+        }
+    }
+    g_sp = s;
+    if (r != 0 and seq_at(spec, 4) == TRUE) {
+        let f = getattr(o, S___post_init__);
+        r = if (f == 0 or cv0(f) == 0) {
+            (0 as uint64)
+        } else {
+            NONE
+        };
+    }
+    return r;
+}
+
+# Whether two objects have equal attributes with all these names.
+@overflowWrapping
+pub func fields_eq(p: uint64, q: uint64, names: uint64): uint64 {
+    if (p == q) {
+        return TRUE;
+    }
+    if (not deeper()) {
+        return 0;
+    }
+    let at = args_room(1);
+    var r: uint64 = 1;
+    for (var i: uint64 = 0; i < seq_n(names) and r == 1; i = i + 1) {
+        let x = attr(p, seq_at(names, i));
+        bufSetU64(at, 0, x);
+        let y = if (x == 0) {
+            (0 as uint64)
+        } else {
+            attr(q, seq_at(names, i))
+        };
+        r = if (y == 0) {
+            (2 as uint64)
+        } else {
+            eq(x, y)
+        };
+    }
+    g_sp = at;
+    g_deep = g_deep - 1;
+    return if (r == 2) {
+        (0 as uint64)
+    } else {
+        vb(r == 1)
+    };
+}
+
 @overflowWrapping
 pub func plain_inst(id: uint64): uint64 {
     return vinst(cls(id), 0);
@@ -948,6 +1111,19 @@ pub func or_else(v: uint64, d: uint64): uint64 {
     };
 }
 
+# What `__dict__` of a class or function gives: a copy without the names the runtime keeps for itself.
+@overflowWrapping
+pub func shown_dict(from_: uint64): uint64 {
+    let d = vdict(0);
+    for (var i: uint64 = 0; i < d_n(from_); i = i + 1) {
+        let k = d_key(from_, i);
+        if (k != 0 and not hidden(k)) {
+            d_put(d + 8, k, d_val(from_, i));
+        }
+    }
+    return d;
+}
+
 @overflowWrapping
 pub func class_special(c: uint64, n: uint64): uint64 {
     if (not starts(n, "__")) {
@@ -976,14 +1152,7 @@ pub func class_special(c: uint64, n: uint64): uint64 {
         return c_meta(c);
     }
     if (n == S___dict__) {
-        let d = vdict(0);
-        for (var i: uint64 = 0; i < d_n(c + 8); i = i + 1) {
-            let k = d_key(c + 8, i);
-            if (k != 0 and not hidden(k)) {
-                d_put(d + 8, k, d_val(c + 8, i));
-            }
-        }
-        return d;
+        return shown_dict(c + 8);
     }
     if (n == S___module__) {
         return or_else(d_name(c + 8, n), S_builtins);
@@ -1038,9 +1207,7 @@ pub func special_attr(o: uint64, n: uint64): uint64 {
             return module_name(o);
         }
         if (n == S___dict__) {
-            let d = vdict(0);
-            d_copy(d + 8, o + 8);
-            return d;
+            return shown_dict(o + 8);
         }
         if (n == S___defaults__) {
             return or_else(f_defaults(o), NONE);
@@ -4511,7 +4678,7 @@ pub func put_str_repr(o: uint64, s: uint64): void {
             putl(o, "\\r");
         } else if (c == 9) {
             putl(o, "\\t");
-        } else if (uis(U_HIDDEN, c)) {
+        } else if (uis(U_HIDDEN, c) or (c >= 0xD800 and c < 0xE000)) {
             put_escape(o, c);
         } else {
             putc(o, c);

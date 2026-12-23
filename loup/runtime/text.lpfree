@@ -2680,6 +2680,21 @@ pub func putw(o: uint64, x: uint64, w: uint64, big: bool): void {
 }
 
 @overflowWrapping
+func surrogate(c: uint64): bool {
+    return c >= 0xD800 and c < 0xE000;
+}
+
+# Whether text can go to the outside; if not, there is an exception.
+@overflowWrapping
+pub func writable(s: uint64): bool {
+    if (is_ascii(s) or utf8_valid(sp(s), sn(s)) == sn(s)) {
+        return true;
+    }
+    bufSetU64(g_sp, 0, s);
+    return encode(g_sp, 1, 0) != 0;
+}
+
+@overflowWrapping
 pub func encode(a: uint64, n: uint64, kw: uint64): uint64 {
     let en = argk(a, n, kw, 1, S_encoding);
     let er = argk(a, n, kw, 2, S_errors);
@@ -2713,13 +2728,17 @@ pub func encode(a: uint64, n: uint64, kw: uint64): uint64 {
             putb(o, 0xBB);
             putb(o, 0xBF);
         }
-        put(o, p, m);
-        return o;
+        if (is_ascii(s) or utf8_valid(p, m) == m or is_lit(how, "surrogatepass")) {
+            put(o, p, m);
+            return o;
+        }
     }
     var i: uint64 = 0;
     var at: uint64 = 0;
     if (c <= 4) {
-        let lim: uint64 = if (c == 3) {
+        let lim: uint64 = if (c <= 2) {
+            (0 as uint64) # anything but surrogates
+        } else if (c == 3) {
             (128 as uint64)
         } else {
             (256 as uint64)
@@ -2732,10 +2751,16 @@ pub func encode(a: uint64, n: uint64, kw: uint64): uint64 {
                 at = at + 1;
                 continue;
             }
+            if (lim == 0 and not surrogate(u)) {
+                putc(o, u);
+                i = i + char_len(p + i);
+                at = at + 1;
+                continue;
+            }
             if (how != S_ignore and how != S_replace and how != S_backslashreplace and how != S_xmlcharrefreplace) {
                 var j = i;
                 var k: uint64 = 0;
-                while (j < m and char_at(p + j) >= lim) {
+                while (j < m and char_at(p + j) >= lim and (lim != 0 or surrogate(char_at(p + j)))) {
                     j = j + char_len(p + j);
                     k = k + 1;
                 }
@@ -2754,9 +2779,13 @@ pub func encode(a: uint64, n: uint64, kw: uint64): uint64 {
                     putb(b, C_MINUS);
                     putu(b, at + k - 1);
                 }
-                putl(b, ": ordinal not in range(");
-                putu(b, lim);
-                putb(b, C_RPAREN);
+                if (lim == 0) {
+                    putl(b, ": surrogates not allowed");
+                } else {
+                    putl(b, ": ordinal not in range(");
+                    putu(b, lim);
+                    putb(b, C_RPAREN);
+                }
                 return err_str(T_UNIENCERR, built(b));
             }
             if (how == S_replace) {

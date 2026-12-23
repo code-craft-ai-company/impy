@@ -15,7 +15,7 @@ from big import (as_i64, g_i);
 from num import (fneg, g_from, g_len, trim);
 from host import (eprint, exit_with, g_out, import_names, lossy, read_file);
 from gc import (collect, g_nstatics, g_sources, g_statics, g_threshold);
-from ops import (args_room, bind, binop, cmp, cv0, cv1, cv2, dict_set, eq, getattr, getattr_opt, getitem, hash, info, info_slots, iter, len, mod_dict, next, or_else, repr, set_add, setattr, setitem, to_list, to_seq, to_str, truth, unary);
+from ops import (attr, attr_set, args_room, bind, binop, cmp, cv0, cv1, cv2, dict_set, eq, getattr, getattr_opt, getitem, hash, info, info_slots, iter, len, mod_dict, next, or_else, repr, set_add, setattr, setitem, to_list, to_seq, to_str, truth, unary);
 from text import (bytes_like, bytes_percent, convert, format, percent);
 from call import (astep, awaitable, build_class, call, call_func, force_lazy, g_budget, g_reclimit, g_yfdone, g_ystate, gen_send, import_from, import_module, named, super_new, yf_step);
 from construct import (construct, dict_update, eg_split, isinstance, parse_int, sort_list, to_int);
@@ -760,37 +760,13 @@ pub func rt_truth(a: uint64): uint32 {
 @cexport
 @overflowWrapping
 pub func rt_getattr(a: uint64, n: uint64): uint64 {
-    if (kind(a) == K_INST) {
-        let c = i_cls(a);
-        if ((info(c) & INFO_GETATTR) == 0 and lookup(c, n) == 0) {
-            let e = d_quick(i_d(a), n);
-            if (e != 0) {
-                return bufGetU64(e, 2);
-            }
-        }
-    }
-    return getattr(a, n);
+    return attr(a, n);
 }
 
 @cexport
 @overflowWrapping
 pub func rt_setattr(a: uint64, n: uint64, v: uint64): uint64 {
-    if (kind(a) == K_INST and v != 0) {
-        let c = i_cls(a);
-        if ((info(c) & INFO_SETATTR) == 0 and lookup(c, n) == 0) {
-            let e = d_quick(i_d(a), n);
-            if (e != 0) {
-                bufSetU64(e, 2, v);
-                return NONE;
-            }
-            let s = info_slots(c);
-            if (not (bufGetU8(sp(n), 0) == C_UNDER and bufGetU8(sp(n), 1) == C_UNDER) and (s == 0 or seq_has(s, n))) {
-                d_put(i_d(a), n, v);
-                return NONE;
-            }
-        }
-    }
-    return unit(setattr(a, n, v));
+    return unit(attr_set(a, n, v, false));
 }
 
 @cexport

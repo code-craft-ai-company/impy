@@ -1,4 +1,5 @@
-"""JSON encoder and decoder."""
+"""JSON encoder and decoder. Plain data goes through `_rt.json_write` and `_rt.json_read`; the Python here does everything else and reports errors."""
+import _rt
 class JSONDecodeError(ValueError):
     def __init__(self, msg, doc, pos): self.msg = msg; self.doc = doc; self.pos = pos; self.lineno = doc.count("\n", 0, pos) + 1; self.colno = pos - doc.rfind("\n", 0, pos); super().__init__(f"{msg}: line {self.lineno} column {self.colno} (char {pos})")
 _esc = {'"': '\\"', "\\": "\\\\", "\n": "\\n", "\r": "\\r", "\t": "\\t", "\f": "\\f", "\b": "\\b"}
@@ -12,6 +13,7 @@ def _str(s, asc):
     return '"' + "".join(o) + '"'
 def dumps(o, *, skipkeys=False, ensure_ascii=True, check_circular=True, allow_nan=True, cls=None, indent=None, separators=None, default=None, sort_keys=False):
     isep, ksep = separators or (("," if indent is not None else ", "), ": "); ind = " " * indent if isinstance(indent, int) else indent; act = set()
+    if default is None and not sort_keys and type(isep) is type(ksep) is str and (ind is None or type(ind) is str) and (r := _rt.json_write(o, bool(ensure_ascii), isep, ksep, ind)) is not None: return r
     def num(f):
         if f != f: r = "NaN"
         elif f in (float("inf"), float("-inf")): r = "Infinity" if f > 0 else "-Infinity"
@@ -49,10 +51,17 @@ def dumps(o, *, skipkeys=False, ensure_ascii=True, check_circular=True, allow_na
 def dump(o, f, **k): f.write(dumps(o, **k))
 def loads(s, *, cls=None, object_hook=None, parse_float=None, parse_int=None, parse_constant=None, object_pairs_hook=None):
     if isinstance(s, (bytes, bytearray)): s = s.decode()
+    if not isinstance(s, str): raise TypeError(f"the JSON object must be str, bytes or bytearray, not {type(s).__name__}")
+    if object_hook is parse_float is parse_int is parse_constant is object_pairs_hook is None and (r := _rt.json_read(s)) is not NotImplemented: return r
+    if s.startswith("\ufeff"): raise JSONDecodeError("Unexpected UTF-8 BOM (decode using utf-8-sig)", s, 0)
     n = len(s); pf = parse_float or float; pi = parse_int or int
     def ws(i):
         while i < n and s[i] in " \t\n\r": i += 1
         return i
+    def hex4(i):
+        h = s[i:i+4]
+        if len(h) != 4 or any(c not in "0123456789abcdefABCDEF" for c in h): raise JSONDecodeError("Invalid \\uXXXX escape", s, i - 1)
+        return int(h, 16)
     def string(i):
         o = []; b = i - 1
         while True:
@@ -63,9 +72,10 @@ def loads(s, *, cls=None, object_hook=None, parse_float=None, parse_int=None, pa
             if s[j] == '"': return "".join(o), j + 1
             if s[j] != "\\": raise JSONDecodeError("Invalid control character at", s, j)
             e = s[j+1:j+2]
+            if not e: raise JSONDecodeError("Unterminated string starting at", s, b)
             if e == "u":
-                c = int(s[j+2:j+6], 16); j += 6
-                if 0xd800 <= c < 0xdc00 and s[j:j+2] == "\\u": c = 65536 + (c - 0xd800 << 10) + int(s[j+2:j+6], 16) - 0xdc00; j += 6
+                c = hex4(j + 2); j += 6
+                if 0xd800 <= c < 0xdc00 and s[j:j+2] == "\\u" and 0xdc00 <= (d := hex4(j + 2)) < 0xe000: c = 65536 + (c - 0xd800 << 10) + d - 0xdc00; j += 6
                 o.append(chr(c)); i = j; continue
             if e not in tuple('"\\/bfnrt'): raise JSONDecodeError("Invalid \\escape", s, j)
             o.append({"b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t"}.get(e, e)); i = j + 2
@@ -101,6 +111,7 @@ def loads(s, *, cls=None, object_hook=None, parse_float=None, parse_int=None, pa
             if s.startswith(t, i): return v, i + len(t)
         j = i + (c == "-"); b = j
         while j < n and s[j] in "0123456789": j += 1
+        if s[b:b+1] == "0": j = b + 1
         if j == b: raise JSONDecodeError("Expecting value", s, i)
         f = False
         if s[j:j+1] == "." and s[j+1:j+2].isdigit():

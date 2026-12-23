@@ -156,6 +156,7 @@ pub var S___origin__: uint64 = 0;
 pub var S___package__: uint64 = 0;
 pub var S___parameters__: uint64 = 0;
 pub var S___pos__: uint64 = 0;
+pub var S___post_init__: uint64 = 0;
 pub var S___pow__: uint64 = 0;
 pub var S___qualname__: uint64 = 0;
 pub var S___radd__: uint64 = 0;

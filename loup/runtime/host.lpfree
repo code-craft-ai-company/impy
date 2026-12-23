@@ -64,7 +64,8 @@ pub func emit(s: uint64): void {
 @overflowWrapping
 pub func eprint(s: uint64): void {
     flush();
-    h_eprint(sp(s) as uint32, sn(s) as uint32);
+    let t = lossy(sp(s), sn(s));
+    h_eprint(sp(t) as uint32, sn(t) as uint32);
 }
 
 @overflowWrapping

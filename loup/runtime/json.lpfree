@@ -1,0 +1,462 @@
+@mode(freestanding)
+# JSON of plain data. Whatever is not plain (subclasses, errors, circular or very deep data) ends the attempt with 0, and
+# lib/json.py does all of it again in Python, which knows every case and the text of every error.
+
+from value import (K_BIG, K_DICT, K_LIST, K_STR, K_TUPLE, FALSE, NONE, TRUE, builder, built, char_at, char_len, drop_builder, flags, flt, int_of, is_f, is_i, kind, put, putb, putc, puti, putl, puts, putx, push, seq_at, seq_n, sn, sp, str_of, vf, vlist);
+from dict import (d_key, d_n, d_set, d_val, vdict);
+from big import (int_digits, put_int, vint);
+from num import (finite, g_f, put_float, read_float);
+
+const DEEPEST: uint64 = 900;
+
+# ---------------------------------------------------------------- writing
+var g_ascii_only: bool = false;
+var g_isep: uint64 = 0;
+var g_ksep: uint64 = 0;
+var g_ind: uint64 = 0; # one level of indentation, or NONE
+
+@overflowWrapping
+func put_u(o: uint64, c: uint64): void {
+    putl(o, "\\u");
+    putx(o, c, 4);
+}
+
+@overflowWrapping
+func put_string(o: uint64, s: uint64): void {
+    let p = sp(s);
+    let n = sn(s);
+    putb(o, 34);
+    var i: uint64 = 0;
+    var from_: uint64 = 0; # what has not been written yet starts here
+    while (i < n) {
+        let c = bufGetU8(p, i);
+        if (c >= 32 and c != 34 and c != 92 and (c < 127 or not g_ascii_only)) {
+            i = i + 1;
+            continue;
+        }
+        put(o, p + from_, i - from_);
+        i = i + 1;
+        if (c == 34 or c == 92) {
+            putb(o, 92);
+            putb(o, c);
+        } else if (c == 10) {
+            putl(o, "\\n");
+        } else if (c == 13) {
+            putl(o, "\\r");
+        } else if (c == 9) {
+            putl(o, "\\t");
+        } else if (c == 12) {
+            putl(o, "\\f");
+        } else if (c == 8) {
+            putl(o, "\\b");
+        } else if (c < 128) {
+            put_u(o, c);
+        } else {
+            let d = char_at(p + i - 1);
+            i = i - 1 + char_len(p + i - 1);
+            if (d < 65536) {
+                put_u(o, d);
+            } else {
+                put_u(o, 0xD800 + ((d - 65536) >> 10));
+                put_u(o, 0xDC00 + ((d - 65536) & 1023));
+            }
+        }
+        from_ = i;
+    }
+    put(o, p + from_, n - from_);
+    putb(o, 34);
+}
+
+@overflowWrapping
+func put_line(o: uint64, level: uint64): void {
+    if (g_ind != NONE) {
+        putb(o, 10);
+        for (var i: uint64 = 0; i < level; i = i + 1) {
+            puts(o, g_ind);
+        }
+    }
+}
+
+# None, a boolean or a number.
+@overflowWrapping
+func put_simple(o: uint64, v: uint64): bool {
+    if (is_i(v)) {
+        puti(o, int_of(v));
+    } else if (v == NONE) {
+        putl(o, "null");
+    } else if (v == TRUE) {
+        putl(o, "true");
+    } else if (v == FALSE) {
+        putl(o, "false");
+    } else if (is_f(v)) {
+        if (not finite(flt(v))) {
+            return false;
+        }
+        put_float(o, flt(v));
+    } else if (kind(v) == K_BIG) {
+        put_int(o, v);
+    } else {
+        return false;
+    }
+    return true;
+}
+
+@overflowWrapping
+func put_json(o: uint64, v: uint64, level: uint64): bool {
+    let k = kind(v);
+    if (k == K_STR) {
+        put_string(o, v);
+        return true;
+    }
+    if (k == K_LIST or k == K_TUPLE) {
+        if (level > DEEPEST) {
+            return false;
+        }
+        putb(o, 91);
+        for (var i: uint64 = 0; i < seq_n(v); i = i + 1) {
+            if (i > 0) {
+                puts(o, g_isep);
+            }
+            put_line(o, level + 1);
+            if (not put_json(o, seq_at(v, i), level + 1)) {
+                return false;
+            }
+        }
+        if (seq_n(v) > 0) {
+            put_line(o, level);
+        }
+        putb(o, 93);
+        return true;
+    }
+    if (k == K_DICT and flags(v) == 0) {
+        if (level > DEEPEST) {
+            return false;
+        }
+        let d = v + 8;
+        var some = false;
+        putb(o, 123);
+        for (var i: uint64 = 0; i < d_n(d); i = i + 1) {
+            let key = d_key(d, i);
+            if (key == 0) {
+                continue;
+            }
+            if (some) {
+                puts(o, g_isep);
+            }
+            some = true;
+            put_line(o, level + 1);
+            if (kind(key) == K_STR) {
+                put_string(o, key);
+            } else {
+                putb(o, 34);
+                if (not put_simple(o, key)) {
+                    return false;
+                }
+                putb(o, 34);
+            }
+            puts(o, g_ksep);
+            if (not put_json(o, d_val(d, i), level + 1)) {
+                return false;
+            }
+        }
+        if (some) {
+            put_line(o, level);
+        }
+        putb(o, 125);
+        return true;
+    }
+    return put_simple(o, v);
+}
+
+# The text of `v`, or None if it is not plain. `isep`, `ksep` and `ind` (or None) are strings.
+@overflowWrapping
+pub func json_write(v: uint64, ascii_only: bool, isep: uint64, ksep: uint64, ind: uint64): uint64 {
+    g_ascii_only = ascii_only;
+    g_isep = isep;
+    g_ksep = ksep;
+    g_ind = ind;
+    let o = builder();
+    if (put_json(o, v, 0)) {
+        return built(o);
+    }
+    drop_builder(o);
+    return NONE;
+}
+
+# ---------------------------------------------------------------- reading
+var g_at: uint64 = 0;
+var g_end: uint64 = 0;
+
+# The next byte that is not white space, or 0 at the end.
+@overflowWrapping
+func peek(): uint64 {
+    while (g_at < g_end) {
+        let c = bufGetU8(g_at, 0);
+        if (c != 32 and c != 10 and c != 13 and c != 9) {
+            return c;
+        }
+        g_at = g_at + 1;
+    }
+    return 0;
+}
+
+# Four hex digits at `p`, or 65536.
+@overflowWrapping
+func hex4(p: uint64): uint64 {
+    if (p + 4 > g_end) {
+        return 65536;
+    }
+    var v: uint64 = 0;
+    for (var i: uint64 = 0; i < 4; i = i + 1) {
+        let c = bufGetU8(p, i);
+        let l = c | 32;
+        if (c >= 48 and c <= 57) {
+            v = v * 16 + c - 48;
+        } else if (l >= 97 and l <= 102) {
+            v = v * 16 + l - 87;
+        } else {
+            return 65536;
+        }
+    }
+    return v;
+}
+
+# The string after a `"`.
+@overflowWrapping
+func read_string(): uint64 {
+    let a = g_at;
+    var p = a;
+    while (p < g_end) {
+        let c = bufGetU8(p, 0);
+        if (c == 34) {
+            g_at = p + 1;
+            return str_of(a, p - a);
+        }
+        if (c < 32) {
+            return 0;
+        }
+        if (c == 92) {
+            break;
+        }
+        p = p + 1;
+    }
+    let o = builder();
+    put(o, a, p - a);
+    while (p < g_end) {
+        let c = bufGetU8(p, 0);
+        p = p + 1;
+        if (c == 34) {
+            g_at = p;
+            return built(o);
+        }
+        if (c < 32) {
+            break;
+        }
+        if (c != 92) {
+            putb(o, c);
+            continue;
+        }
+        if (p == g_end) {
+            break;
+        }
+        let e = bufGetU8(p, 0);
+        p = p + 1;
+        if (e == 34 or e == 92 or e == 47) {
+            putb(o, e);
+        } else if (e == 110) {
+            putb(o, 10);
+        } else if (e == 114) {
+            putb(o, 13);
+        } else if (e == 116) {
+            putb(o, 9);
+        } else if (e == 98) {
+            putb(o, 8);
+        } else if (e == 102) {
+            putb(o, 12);
+        } else if (e == 117) {
+            var x = hex4(p);
+            if (x > 65535) {
+                break;
+            }
+            p = p + 4;
+            if (x >= 0xD800 and x < 0xDC00 and p + 6 <= g_end and bufGetU8(p, 0) == 92 and bufGetU8(p, 1) == 117) {
+                let y = hex4(p + 2);
+                if (y >= 0xDC00 and y < 0xE000) {
+                    x = 0x10000 + ((x - 0xD800) << 10) + y - 0xDC00;
+                    p = p + 6;
+                }
+            }
+            putc(o, x);
+        } else {
+            break;
+        }
+    }
+    drop_builder(o);
+    return 0;
+}
+
+@overflowWrapping
+func digits_from(p0: uint64): uint64 {
+    var p = p0;
+    while (p < g_end and bufGetU8(p, 0) >= 48 and bufGetU8(p, 0) <= 57) {
+        p = p + 1;
+    }
+    return p;
+}
+
+@overflowWrapping
+func read_number(): uint64 {
+    let a = g_at;
+    let neg = bufGetU8(a, 0) == 45;
+    let b = if (neg) {
+        a + 1
+    } else {
+        a
+    };
+    var p = digits_from(b);
+    let whole = p - b;
+    if (whole == 0 or whole > 4000 or (whole > 1 and bufGetU8(b, 0) == 48)) {
+        return 0;
+    }
+    var real = false;
+    if (p < g_end and bufGetU8(p, 0) == 46) {
+        let q = digits_from(p + 1);
+        if (q == p + 1) {
+            return 0;
+        }
+        p = q;
+        real = true;
+    }
+    if (p < g_end and (bufGetU8(p, 0) | 32) == 101) {
+        var q = p + 1;
+        if (q < g_end and (bufGetU8(q, 0) == 43 or bufGetU8(q, 0) == 45)) {
+            q = q + 1;
+        }
+        let r = digits_from(q);
+        if (r == q) {
+            return 0;
+        }
+        p = r;
+        real = true;
+    }
+    g_at = p;
+    if (real) {
+        return if (read_float(a, p - a)) {
+            vf(g_f)
+        } else {
+            (0 as uint64)
+        };
+    }
+    if (whole > 18) {
+        return int_digits(b, whole, 10, if (neg) {
+            (1 as uint64)
+        } else {
+            0
+        });
+    }
+    var x: uint64 = 0;
+    for (var i: uint64 = 0; i < whole; i = i + 1) {
+        x = x * 10 + bufGetU8(b, i) - 48;
+    }
+    return vint(if (neg) {
+        0 - x
+    } else {
+        x
+    });
+}
+
+@overflowWrapping
+func word(w: string, v: uint64): uint64 {
+    let n = w.byteLength() as uint64;
+    if (g_at + n > g_end) {
+        return 0;
+    }
+    for (var i: uint64 = 0; i < n; i = i + 1) {
+        if (bufGetU8(g_at, i) != (w.byteAt(i as int) as uint64)) {
+            return 0;
+        }
+    }
+    g_at = g_at + n;
+    return v;
+}
+
+@overflowWrapping
+func read_value(level: uint64): uint64 {
+    let c = peek();
+    if (c == 34) {
+        g_at = g_at + 1;
+        return read_string();
+    }
+    if (c == 91 or c == 123) {
+        if (level > DEEPEST) {
+            return 0;
+        }
+        g_at = g_at + 1;
+        let map = c == 123;
+        let r = if (map) {
+            vdict(0)
+        } else {
+            vlist(0)
+        };
+        if (peek() == c + 2) {
+            g_at = g_at + 1;
+            return r;
+        }
+        while (true) {
+            var k: uint64 = 0;
+            if (map) {
+                if (peek() != 34) {
+                    return 0;
+                }
+                g_at = g_at + 1;
+                k = read_string();
+                if (k == 0 or peek() != 58) {
+                    return 0;
+                }
+                g_at = g_at + 1;
+            }
+            let v = read_value(level + 1);
+            if (v == 0) {
+                return 0;
+            }
+            if (map) {
+                let done = d_set(r + 8, k, v);
+            } else {
+                push(r, v);
+            }
+            let e = peek();
+            g_at = g_at + 1;
+            if (e == c + 2) {
+                return r;
+            }
+            if (e != 44) {
+                return 0;
+            }
+        }
+    }
+    if (c == 45 or (c >= 48 and c <= 57)) {
+        return read_number();
+    }
+    if (c == 110) {
+        return word("null", NONE);
+    }
+    if (c == 116) {
+        return word("true", TRUE);
+    }
+    if (c == 102) {
+        return word("false", FALSE);
+    }
+    return 0;
+}
+
+# The value of a JSON text, or 0 if there is anything unusual in it.
+@overflowWrapping
+pub func json_read(s: uint64): uint64 {
+    g_at = sp(s);
+    g_end = g_at + sn(s);
+    let v = read_value(0);
+    if (v == 0 or peek() != 0 or g_at < g_end) {
+        return 0;
+    }
+    return v;
+}

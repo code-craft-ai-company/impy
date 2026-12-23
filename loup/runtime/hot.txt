@@ -6,6 +6,8 @@ args_room
 as_i64
 as_int
 ascii_str
+attr
+attr_set
 big_class
 big_i64
 big_size
@@ -71,6 +73,7 @@ dict_set
 dict_update
 digit_val
 digits
+digits_from
 drop_builder
 eq
 eqb
@@ -78,6 +81,8 @@ eqi
 exc_from
 f2i
 ffloor
+fields_eq
+fields_set
 find
 finish
 finish_number
@@ -118,12 +123,13 @@ is_word
 isinstance
 iter
 iters
+json_read
+json_write
 key_hash
 known
 kwget
 large_size
 lcmp
-lcmp3
 len
 list_of
 list_room
@@ -173,6 +179,8 @@ mod_slot
 mrealloc
 msize
 msub
+mul64
+mul_odd
 n_baseexc_init_
 n_dict_get
 n_fn_getattr
@@ -184,6 +192,7 @@ n_list_append
 n_object_new_
 n_object_repr_
 n_object_setattr_
+n_rt_fields_get
 n_str_find
 n_str_join
 n_str_lower
@@ -195,6 +204,7 @@ n_str_upper
 names_find
 names_put
 nargs
+near_float
 new_spec
 next
 next_other
@@ -210,7 +220,9 @@ page_end
 param_has
 parse_int
 parse_spec
+peek
 position
+pow10
 prepend
 push
 push_frame
@@ -221,8 +233,11 @@ put_fixed
 put_float
 put_float_as
 put_group
+put_json
 put_mag
 put_repr
+put_simple
+put_string
 putb
 puti
 putl
@@ -231,6 +246,9 @@ puts
 putu
 range_len
 read_float
+read_number
+read_string
+read_value
 replace_all
 repr
 round_up
@@ -275,6 +293,7 @@ seq_has
 set_add
 set_desc
 setitem
+shortest
 slice_end
 slice_ix
 slice_n
@@ -316,6 +335,7 @@ uis
 un
 unary
 user_dunder
+utf8_valid
 vbytes
 vdict
 vinst
@@ -329,4 +349,6 @@ wasm_copy
 wasm_fill
 wasm_round
 wasm_trunc
+whole_times
+writable
 zerow

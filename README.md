@@ -104,7 +104,8 @@ Milliseconds on one 4-core cloud machine, best of five to seven runs:
 | 200k string operations | 22 | 13 |
 
 So Impy is **slower than CPython** at present, by up to 2 times here (level on the integer loop).
-Library code that CPython has in C is further behind: turning floats into text takes 6 times as long, creating and comparing dataclasses 12, `json` 30.
+Turning floats into text and `json` are level with CPython; creating and comparing dataclasses takes twice as long. `json` with `sort_keys`,
+`default`, hooks or subclasses of the plain types runs in Python instead, about 35 times slower.
 
 Start-up is about 0.4 s for a short script and 0.9 s for one that imports seven library modules. Nearly all of it is Loup compiling the
 module, so Impy leaves out the builtins and library functions whose names are nowhere in the program. A program that may use names not in
