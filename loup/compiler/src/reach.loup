@@ -2,15 +2,19 @@
 # What a program can reach, of the runtime's builtins and of the library's functions. The rest is left out: Loup compiles every
 # function before a program starts, and that is nearly all of a short script's run time.
 #
-# Python finds functions by name while it runs, so the rule goes by names: a function is needed if its name stands anywhere in the
-# program's text, in the library code the program needs, or among the names that the runtime itself looks up. Only the body is left
+# Python finds functions by name while it runs, so the rule goes by names. A method is needed if its name stands anywhere in the
+# program's text, in the library code the program needs, or among the names that the runtime itself looks up in objects. A function of a module
+# is needed if its name stands in the needed text of that module, or of one that imports it; the names go on from each module to
+# those it imports, since `os.path.join` finds `join` through `os`. All modules of the program itself count as one. Only the body is left
 # out; the function object is there, so `hasattr` and `repr` work. A program that may use names that are not in its text, such as
 # `getattr(x, input())`, keeps everything. Should such a program slip through, the missing function says so (`rt_left_out`).
+#
+# Modules go the same way: one that only a function left out imports, or a lazy import of names that nothing uses, is not even read.
 from system.text import (toBytes);
 from program import (Program);
 from resource import (resource);
 from source import (Source);
-from tree import (ATTR, NAME, S_ASSIGN, S_CLASS, S_DEF, S_FROM, end, f0, f1, f2, f3, f4, f5, kids, kind, li, ll, start, text);
+from tree import (ATTR, CALL, COMPARE, NAME, S_ASSIGN, S_CLASS, S_DEF, S_EXPR, S_FROM, S_IF, end, f0, f1, f2, f3, f4, f5, kids, kind, li, ll, start, text);
 const REFLECTIVE: string = "vars dir globals locals builtins __builtins__ __dict__ __getattribute__ getattr_static getmembers Formatter _rt eval exec";
 const PLAIN_DECORATORS: string = "property staticmethod classmethod abstractmethod contextmanager asynccontextmanager setter getter deleter final overload wraps lru_cache cache cached_property";
 func part(c: int): bool {
@@ -187,43 +191,375 @@ func split(b: bytes, edits o: dict[string, bool]): void {
     i += 1;
   }
 }
-## Works out what is needed. Library functions are candidates if they stand directly in a module or a class.
+## The names that may be looked up in one module, and what goes by them.
+class Names {
+  pub let has: dict[string, bool];
+  pub let wait: dict[string, list[int]]; # what `Reach.check` is to look at again
+  pub let to: list[int]; # the modules it imports as such, which get all its names
+  pub let to_name: dict[string, list[int]]; # `from m import n`: number in `Reach.from_mod` and `from_name`, by the name it gets here
+  new() {
+    this.has = {};
+    this.wait = {};
+    this.to = [];
+    this.to_name = {};
+  }
+}
+## The same for library code, without comments and triple-quoted strings, which are documentation there, and without prose: strings
+## with spaces in them, but for f-strings and `"some names".split()`.
+func split_code(b: bytes, edits o: dict[string, bool]): void {
+  let n = b.len();
+  var i = 0;
+  var q = 0; # the quote of the string that `i` is in
+  while (i < n) {
+    let c = b[i] as int;
+    if (part(c)) {
+      let a = i;
+      while (i < n and part(b[i] as int)) {
+        i += 1;
+      }
+      o[b.slice(a, i).decode()] = true;
+      continue;
+    }
+    i += 1;
+    if (c == 92) {
+      i += 1;
+    } else if (q > 0) {
+      if (c == q or c == 10) {
+        q = 0;
+      }
+    } else if (c == 35) {
+      while (i < n and (b[i] as int) != 10) {
+        i += 1;
+      }
+    } else if (c == 34 or c == 39) {
+      if (i + 1 < n and (b[i] as int) == c and (b[i + 1] as int) == c) {
+        i += 2;
+        while (i + 2 < n and not ((b[i] as int) == c and (b[i + 1] as int) == c and (b[i + 2] as int) == c)) {
+          i += if ((b[i] as int) == 92) {
+            2
+          } else {
+            1
+          };
+        }
+        i += 3;
+      } else {
+        # the end, and whether there is a space before it
+        var e = i;
+        var prose = false;
+        while (e < n and (b[e] as int) != c and (b[e] as int) != 10) {
+          prose = prose or (b[e] as int) == 32;
+          e += if ((b[e] as int) == 92) {
+            2
+          } else {
+            1
+          };
+        }
+        let before = if (i > 1) {
+          (b[i - 2] as int) | 32
+        } else {
+          32
+        };
+        let format = before == 102 or before == 114 and i > 2 and ((b[i - 3] as int) | 32) == 102;
+        if (prose and not format and not (e + 2 < n and (b[e + 1] as int) == 46 and (b[e + 2] as int) == 115)) {
+          i = e + 1;
+        } else {
+          q = c;
+        }
+      }
+    }
+  }
+}
+## Whether a statement is `Some.register(Other)`, which does not use the first. A small letter would be a module, as in `atexit`.
+func registers(s: int): bool {
+  if (kind(s) != S_EXPR or kind(f0(s)) != CALL) {
+    return false;
+  }
+  let g = f0(f0(s));
+  return kind(g) == ATTR and text(f1(g)) == "register" and kind(f0(g)) == NAME and text(f0(f0(g))).slice(0, 1) < "a";
+}
+## Whether a statement is `if __name__ == "__main__"`, which is never so in the library.
+func only_main(s: int): bool {
+  let c = f0(s);
+  return kind(s) == S_IF and kind(c) == COMPARE and kind(li(f0(c), 0)) == NAME and text(f0(li(f0(c), 0))) == "__name__";
+}
+## Works out what is needed, as the modules come in. Library functions are candidates if they stand directly in a module or a class.
 pub class Reach {
   let srcs: list[Source];
-  let has: dict[string, bool]; # every name that may be looked up
+  let index: dict[string, int];
+  let has: dict[string, bool]; # every name that may be looked up in an object
+  let wait: dict[string, list[int]]; # candidates that wait for one of them
+  let names: list[Names]; # by module; all of the program itself is number 0
+  let node_of: list[int];
+  let fresh_at: list[int]; # names that `run` has not seen: the module, or -1 for `has`
+  let fresh: list[string];
+  let from_mod: list[int];
+  let from_name: list[string];
   let defs: list[int]; # candidates: the function, its source, and its class or 0
   let def_src: list[int];
   let def_class: list[int];
+  let def_imports: list[list[int]]; # the numbers of the imports in it
+  let lazy: list[list[int]]; # lazy imports: the source and the number
+  let inside: dict[string, bool]; # the names that run with the body of a class: its number, a blank and the name
+  let any: dict[string, bool]; # the names of both kinds: a builtin may be either
   pub let left: dict[int, bool]; # the functions left out
-  pub let whole: bool;
-  new(srcs: list[Source], whole: bool) {
-    this.srcs = srcs;
+  pub let wanted: list[list[int]]; # imports that count, each a source and a number, for the caller to take
+  pub var whole: bool;
+  new(whole: bool) {
+    this.srcs = [];
+    this.index = {};
     this.has = {};
+    this.wait = {};
+    this.names = [Names()];
+    this.node_of = [];
+    this.fresh_at = [];
+    this.fresh = [];
+    this.from_mod = [];
+    this.from_name = [];
     this.defs = [];
     this.def_src = [];
     this.def_class = [];
+    this.def_imports = [];
+    this.lazy = [];
+    this.any = {};
+    this.inside = {};
     this.left = {};
-    var all = whole;
-    for (s in srcs) {
-      if (not all and not s.file.startsWith("<impy>")) {
-        all = makes_names(s.src);
+    this.wanted = [];
+    this.whole = whole;
+    for (l in resource("natives.txt").decode().split("\n")) {
+      if (l.startsWith("! ")) {
+        this.name(0 - 1, l.slice(2));
       }
     }
-    this.whole = all;
   }
-  safe modifier func words(i: int, from_: int, to: int): void {
+  ## Note a name for module `at`, or for all objects if that is -1.
+  safe modifier func name(at: int, n: string): void {
+    this.any[n] = true;
+    if (at < 0 and not this.has.containsKey(n)) {
+      this.has[n] = true;
+    } else if (at >= 0 and not this.names[at].has.containsKey(n)) {
+      this.names[at].has[n] = true;
+    } else {
+      return;
+    }
+    this.fresh_at.push(at);
+    this.fresh.push(n);
+  }
+  ## Take in one more module.
+  pub safe modifier func add(s: Source): void {
+    let i = this.srcs.len();
+    this.srcs.push(s);
+    this.index[s.name] = i;
+    let lib = s.file.startsWith("<impy>");
+    if (lib) {
+      this.node_of.push(this.names.len());
+      this.names.push(Names());
+    } else {
+      this.node_of.push(0);
+    }
+    if (not this.whole and not lib and makes_names(s.src)) {
+      this.whole = true;
+      # what waits is needed after all
+      this.left.clear();
+      for (l in this.def_imports) {
+        for (x in l) {
+          this.wanted.push([x / 65536, x % 65536]);
+        }
+      }
+      for (l in this.lazy) {
+        this.wanted.push(l);
+      }
+    }
+    let first = this.defs.len();
+    if (not this.whole) {
+      # generated code calls into the last two by itself
+      if (lib and not ["_typing", "string.templatelib", "annotationlib"].contains(s.name)) {
+        this.stmts(i, s.body, 0);
+      } else {
+        this.words(i, 0, s.src.len());
+      }
+    }
+    for (k in 0..s.scopes.import_at.len()) {
+      let at = s.scopes.import_at[k];
+      var j = this.defs.len() - 1;
+      if (not this.whole and lib) {
+        while (j >= first and not (at[0] >= start(this.defs[j]) and at[0] < end(this.defs[j]))) {
+          j -= 1;
+        }
+        if (j >= first) {
+          this.def_imports[j].push(i * 65536 + k);
+          continue;
+        }
+        if (at.len() > 1) {
+          this.lazy.push([i, k]);
+          for (n in at.slice(1)) {
+            this.after(this.node_of[i], text(n), 0 - this.lazy.len());
+          }
+          continue;
+        }
+      }
+      this.wanted.push([i, k]);
+    }
+    for (j in first..this.defs.len()) {
+      this.left[this.defs[j]] = true;
+      this.check(j);
+    }
+  }
+  ## An import of source `i` that counts: of module `m` as such.
+  pub safe modifier func link(i: int, m: string): void {
+    if (this.whole or not this.index.containsKey(m)) {
+      return;
+    }
+    let a = this.names[this.node_of[i]];
+    let b = this.node_of[this.index[m]];
+    if (b == 0 or b == this.node_of[i] or a.to.contains(b)) {
+      return;
+    }
+    a.to.push(b);
+    for (n in a.has.keys()) {
+      this.name(b, n);
+    }
+  }
+  ## The same for `from m import n as here`.
+  pub safe modifier func link_name(i: int, m: string, n: string, here: string): void {
+    if (this.whole or not this.index.containsKey(m)) {
+      return;
+    }
+    let a = this.names[this.node_of[i]];
+    let b = this.node_of[this.index[m]];
+    if (b == 0) {
+      return;
+    }
+    this.from_mod.push(b);
+    this.from_name.push(n);
+    let k = this.from_mod.len() - 1;
+    if (a.to_name.containsKey(here)) {
+      a.to_name[here].push(k);
+    } else {
+      a.to_name[here] = [k];
+    }
+    if (a.has.containsKey(here)) {
+      this.name(b, n);
+    }
+  }
+  ## Look at a candidate or a lazy import again once the name is used.
+  safe modifier func after(at: int, n: string, j: int): void {
+    if (at < 0) {
+      if (this.has.containsKey(n)) {
+        this.check(j);
+      } else if (this.wait.containsKey(n)) {
+        this.wait[n].push(j);
+      } else {
+        this.wait[n] = [j];
+      }
+      return;
+    }
+    let a = this.names[at];
+    if (a.has.containsKey(n)) {
+      this.check(j);
+    } else if (a.wait.containsKey(n)) {
+      a.wait[n].push(j);
+    } else {
+      a.wait[n] = [j];
+    }
+  }
+  safe modifier func check(j: int): void {
+    if (j < 0) {
+      this.wanted.push(this.lazy[0 - j - 1]);
+      return;
+    }
+    let d = this.defs[j];
+    let c = this.def_class[j];
+    let at = this.node_of[this.def_src[j]];
+    let n = text(f0(d));
+    if (c < 0) {
+      if (not this.names[at].has.containsKey(n)) {
+        this.after(at, n, j);
+      } else if (this.left.containsKey(d)) {
+        this.left.remove(d);
+        this.nodes(this.def_src[j], f1(d));
+      }
+      return;
+    }
+    if (c == 0) {
+      if (not n.startsWith("__") and not this.names[at].has.containsKey(n)) {
+        this.after(at, n, j);
+        return;
+      }
+    } else {
+      if (this.inside.containsKey(i"{$c$} {$n$}")) {
+        this.name(0 - 1, n);
+      } else if (not this.names[at].has.containsKey(text(f0(c)))) {
+        this.after(at, text(f0(c)), j);
+        return;
+      }
+      if (not n.startsWith("__") and not this.has.containsKey(n)) {
+        this.after(0 - 1, n, j);
+        return;
+      }
+    }
+    if (this.left.containsKey(d)) {
+      this.left.remove(d);
+      this.node(this.def_src[j], d);
+      for (x in this.def_imports[j]) {
+        this.wanted.push([x / 65536, x % 65536]);
+      }
+    }
+  }
+  ## Follow the new names.
+  pub safe modifier func run(): void {
+    while (this.fresh.len() > 0) {
+      let n = this.fresh.pop();
+      let at = this.fresh_at.pop();
+      var l: list[int] = [];
+      if (at >= 0) {
+        let a = this.names[at];
+        for (b in a.to) {
+          this.name(b, n);
+        }
+        if (a.to_name.containsKey(n)) {
+          for (k in a.to_name[n]) {
+            this.name(this.from_mod[k], this.from_name[k]);
+          }
+        }
+        if (a.wait.containsKey(n)) {
+          l = a.wait[n];
+          a.wait.remove(n);
+        }
+      } else if (this.wait.containsKey(n)) {
+        l = this.wait[n];
+        this.wait.remove(n);
+      }
+      for (j in l) {
+        this.check(j);
+      }
+    }
+  }
+  safe modifier func words(i: int, from_: int, to: int, class_: int = 0): void {
     if (to > from_) {
-      split(this.srcs[i].src.slice(from_, to), edits: this.has);
+      let o: dict[string, bool] = {};
+      let t = this.srcs[i].src.slice(from_, to);
+      if (this.node_of[i] > 0) {
+        split_code(t, edits: o);
+      } else {
+        split(t, edits: o);
+      }
+      for (n in o.keys()) {
+        this.name(0 - 1, n);
+        this.name(this.node_of[i], n);
+        if (class_ > 0) {
+          this.inside[i"{$class_$} {$n$}"] = true;
+        }
+      }
     }
   }
-  safe modifier func node(i: int, n: int): void {
+  safe modifier func node(i: int, n: int, class_: int = 0): void {
     if (n > 0) {
-      this.words(i, start(n), end(n));
+      this.words(i, start(n), end(n), class_: class_);
     }
   }
-  safe modifier func nodes(i: int, l: int): void {
+  safe modifier func nodes(i: int, l: int, class_: int = 0): void {
     for (j in 0..ll(l)) {
-      this.node(i, li(l, j));
+      this.node(i, li(l, j), class_: class_);
     }
   }
   ## Whether calls of a function with these decorators still go by its own name.
@@ -248,7 +584,7 @@ pub class Reach {
       let s = li(l, j);
       let k = kind(s);
       if (k == S_DEF and this.by_name(f3(s))) {
-        this.nodes(i, f3(s));
+        this.nodes(i, f3(s), class_: class_);
         for (x in kids(f1(s))) {
           this.node(i, x);
         }
@@ -257,74 +593,48 @@ pub class Reach {
         this.defs.push(s);
         this.def_src.push(i);
         this.def_class.push(class_);
+        this.def_imports.push([]);
       } else if (k == S_CLASS) {
         if (ll(f3(s)) > 0 or ll(f4(s)) > 0) {
           # a decorator or a metaclass may keep the class
-          this.has[text(f0(s))] = true;
+          this.name(this.node_of[i], text(f0(s)));
         }
         this.nodes(i, f3(s));
-        this.nodes(i, f1(s));
+        # the bases matter once the class does
+        this.defs.push(s);
+        this.def_src.push(i);
+        this.def_class.push(0 - 1);
+        this.def_imports.push([]);
         this.nodes(i, f4(s));
         this.node(i, f5(s));
         this.stmts(i, f2(s), s);
-      } else if (k == S_FROM) {
-        # an imported name is used under that name, unless it gets another
-        let t = this.srcs[i].src.slice(start(s), end(s)).decode();
-        if (t.contains(" as ")) {
-          this.node(i, s);
-        }
+      } else if (registers(s)) {
+        this.name(0 - 1, "register");
+        this.nodes(i, f1(f0(s)));
+      } else if (k == S_FROM or only_main(s)) {
+        # `link_name` follows the names
+        continue;
       } else if (k == S_ASSIGN and ll(f0(s)) == 1 and kind(li(f0(s), 0)) == NAME and text(f0(li(f0(s), 0))) == "__all__") {
         continue;
       } else {
-        this.node(i, s);
-      }
-    }
-  }
-  pub safe modifier func run(): void {
-    if (this.whole) {
-      return;
-    }
-    for (l in resource("natives.txt").decode().split("\n")) {
-      if (l.startsWith("! ")) {
-        this.has[l.slice(2)] = true;
-      }
-    }
-    for (i in 0..this.srcs.len()) {
-      let s = this.srcs[i];
-      # generated code calls into the last two by itself
-      if (s.file.startsWith("<impy>") and not ["_typing", "string.templatelib", "annotationlib"].contains(s.name)) {
-        this.stmts(i, s.body, 0);
-      } else {
-        this.words(i, 0, s.src.len());
-      }
-    }
-    for (d in this.defs) {
-      this.left[d] = true;
-    }
-    var more = true;
-    while (more) {
-      more = false;
-      for (j in 0..this.defs.len()) {
-        let d = this.defs[j];
-        let c = this.def_class[j];
-        if (not this.left.containsKey(d) or c > 0 and not this.has.containsKey(text(f0(c)))) {
-          continue;
-        }
-        let n = text(f0(d));
-        if (n.startsWith("__") or this.has.containsKey(n)) {
-          this.left.remove(d);
-          this.node(this.def_src[j], d);
-          more = true;
-        }
+        this.node(i, s, class_: class_);
       }
     }
   }
   ## The builtins the program needs, by the name of the runtime function.
+  ## The functions left out, for a look at them.
+  pub func show(): void {
+    for (j in 0..this.defs.len()) {
+      if (this.left.containsKey(this.defs[j])) {
+        print(i"left {$start(this.defs[j])$} {$this.srcs[this.def_src[j]].name$}.{$text(f0(this.defs[j]))$}\n");
+      }
+    }
+  }
   pub func natives(): dict[string, bool] {
     let o: dict[string, bool] = {};
     for (l in resource("natives.txt").decode().split("\n")) {
       let w = l.split(" ");
-      if (w.len() == 2 and w[0] != "!" and this.has.containsKey(w[0])) {
+      if (w.len() == 2 and w[0] != "!" and this.any.containsKey(w[0])) {
         o[w[1]] = true;
       }
     }

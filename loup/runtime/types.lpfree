@@ -13,6 +13,7 @@ pub var g_codes: uint64 = 0; # u32 address of every code object
 pub var g_ncodes: uint64 = 0;
 pub var g_modules: uint64 = 0; # dict objects
 pub var g_builtins: uint64 = 0;
+pub var g_code_objects: uint64 = 0; # by code
 pub var g_reprs: uint64 = 0; # list of what is being printed, to stop at cycles
 
 # Code: u32 function index, slots, positional, positional-only, keyword-only, flags, line, parameters; then
@@ -211,7 +212,7 @@ pub func un(v: uint64): uint64 {
     return v;
 }
 
-# Module: address of its globals, other attributes, then these.
+# Module: address of its globals, other attributes, then these; in the last word the dict that shows its names (mod_dict).
 @overflowWrapping
 pub func m_slots(m: uint64): uint64 {
     return bufGetU64(m, 4);
@@ -234,7 +235,8 @@ pub func m_state(m: uint64): uint64 {
 
 @overflowWrapping
 pub func vmodule(name: uint64, file: uint64, slots: uint64, base: uint64, state: uint64, code: uint64): uint64 {
-    let m = obj(K_MODULE, 64);
+    let m = obj(K_MODULE, 72);
+    bufSetU64(m, 8, 0);
     bufSetU32(m, 1, base);
     d_init(m + 8);
     bufSetU64(m, 4, slots);
@@ -302,7 +304,7 @@ pub func type_id(v: uint64): uint64 {
         return T_TUPLE;
     }
     if (k == K_DICT) {
-        return if (f == 0) {
+        return if (f != 1) {
             T_DICT
         } else {
             T_FROZENDICT

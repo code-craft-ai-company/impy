@@ -115,6 +115,14 @@ func cleandoc(s: string): string {
   return o.join("\n");
 }
 ## The docstring of a body, or -1.
+## Whether an expression is a call such as `gc.collect()`.
+func collects(e: int): bool {
+  if (kind(e) != CALL or ll(f1(e)) > 0) {
+    return false;
+  }
+  let g = f0(e);
+  return kind(g) == ATTR and text(f1(g)).endsWith("collect") or kind(g) == NAME and text(f0(g)).endsWith("collect");
+}
 func doc(b: int): int {
   if (ll(b) == 0) {
     return 0 - 1;
@@ -516,6 +524,11 @@ pub class Gen {
       this.put(i);
     }
   }
+  ## Clear the temporaries that are not in use, for what may be a last reference: an object is then gone at the next collection.
+  safe modifier func forget(): void {
+    this.ptr(this.f.tsp);
+    this.rt("rt_forget");
+  }
   safe modifier func poll(): void {
     this.rt("rt_poll");
     this.op(I32_EQZ);
@@ -544,7 +557,7 @@ pub class Gen {
       } else {
         2
       });
-    } else if (v == V_CLASS) {
+    } else if (v == V_CLASS or v == V_GLOBAL and this.sc.s[this.f.scope].prepared and not this.sc.s[this.f.scope].globals.containsKey(n)) {
       this.get(0);
       this.name(n);
       this.rt("rt_ns_get");
@@ -672,7 +685,7 @@ pub class Gen {
       this.get(0);
       this.name(n);
       this.lget(LX);
-      this.rt("rt_dict_set");
+      this.rt("rt_ns_set");
       this.chkd();
     } else {
       this.lset(LX);
@@ -733,7 +746,7 @@ pub class Gen {
       this.get(0);
       this.name(n);
       this.imm(V_NONE);
-      this.rt("rt_dict_set");
+      this.rt("rt_ns_set");
       this.op(DROP);
       this.get(0);
       this.name(n);
@@ -2380,6 +2393,8 @@ pub class Gen {
     this.at_pos(f7(s));
     if (this.fn_open(s * 8, f1(s), f0(s), doc(f2(s)))) {
       if (this.p.left.containsKey(s)) {
+        # minus the source position, so that the message can be traced
+        this.i32(0 - start(s) - 1);
         this.rt("rt_left_out");
       } else {
         this.stmts(f2(s));
@@ -2406,7 +2421,7 @@ pub class Gen {
     this.get(0);
     this.names(n);
     this.lget(LA);
-    this.rt("rt_dict_set");
+    this.rt("rt_ns_set");
     this.chkd();
     this.safe_();
   }
@@ -2438,13 +2453,20 @@ pub class Gen {
     this.put(b);
     this.safe_();
     let ns = this.temps(1);
-    this.i32(0);
-    this.i32(0);
-    this.rt("rt_dict");
+    this.name(f0(s));
+    this.get(b);
+    if (ll(f4(s)) > 0) {
+      this.get(b + 1);
+    } else {
+      this.imm(0);
+    }
+    this.rt("rt_class_ns");
+    this.chk();
     this.put(ns);
     this.safe_();
     let id = this.scope_of(s * 8);
     let sc = this.sc.s[id];
+    sc.prepared = ll(f1(s)) > 0 or ll(f4(s)) > 0;
     if (not this.f.compiled.containsKey(id)) {
       let q = T.sym(sc.qualname);
       let code = this.open(id, f0(s), q, 16, 1, 1, 0, [Y_DOTNS], 0 - 1);
@@ -2466,11 +2488,11 @@ pub class Gen {
         this.annotate(f2(s), s * 8 + K_CLASSANN);
         this.set_ns("__annotate__");
       }
+      this.stmts(f2(s));
       if (sc.cells.containsKey(Y_CLASS)) {
         this.get(this.slot(id, Y_CLASS));
         this.set_ns("__classcell__");
       }
-      this.stmts(f2(s));
       this.close();
     }
     this.closure(id, this.f.compiled[id], this.nothing, this.nothing, this.nothing);
@@ -2638,6 +2660,9 @@ pub class Gen {
     if (k == S_EXPR) {
       let c = this.constant(f0(s));
       if (c.k == 0) {
+        if (collects(f0(s))) {
+          this.forget();
+        }
         this.expr(f0(s));
         this.op(DROP);
       }
@@ -2770,6 +2795,7 @@ pub class Gen {
         this.delete(li(f0(s), i));
         this.safe_();
       }
+      this.forget();
     } else if (k == S_TYPE) {
       let n = f0(f0(s));
       let v = this.temps(1);

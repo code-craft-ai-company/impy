@@ -6,11 +6,11 @@
 
 from mem import (call_code, copyw, malloc, obj, ui, zerow);
 from hooks import (h_call_native, h_construct, h_sort_list);
-from names import (C_DOT, C_QUOTE, C_s, S__0slots, S___abstractmethods__, S___await__, S___call__, S___cause__, S___class_getitem__, S___classcell__, S___context__, S___dict__, S___eq__, S___hash__, S___init__, S___init_subclass__, S___isabstractmethod__, S___mro_entries__, S___new__, S___orig_bases__, S___origin__, S___qualname__, S___set_name__, S___slots__, S_args, S_close, S_metaclass, S_name, S_replace, S_send, S_sorted, S_throw);
+from names import (S___prepare__, S___getitem__, C_DOT, C_QUOTE, C_s, S__0slots, S___abstractmethods__, S___await__, S___call__, S___cause__, S___class_getitem__, S___classcell__, S___context__, S___dict__, S___eq__, S___hash__, S___init__, S___init_subclass__, S___isabstractmethod__, S___mro_entries__, S___new__, S___orig_bases__, S___origin__, S___qualname__, S___set_name__, S___slots__, S_args, S_close, S_metaclass, S_name, S_replace, S_send, S_sorted, S_throw);
 from value import (g_stack, FALSE, I_ASTEP, I_CORO, K_AGVAL, K_BOUND, K_CELL, K_CLASS, K_CLASSM, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_MODULE, K_NATIVE, K_PROPERTY, K_STATICM, K_SUPER, NONE, TRUE, T_ALIAS, T_BASEEXC, T_BOOL, T_BYTEARRAY, T_DICT, T_ELLIPSIST, T_FEXISTS, T_FNFERR, T_FUNCTION, T_GENERATOR, T_GENEXIT, T_IMPORTERR, T_ISDIRERR, T_LIST, T_MODNOTFOUND, T_NONETYPE, T_NOTDIRERR, T_OBJECT, T_OSERR, T_PERMERR, T_RANGE, T_RECERR, T_RUNTIMEERR, T_SET, T_SLICE, T_STOPASYNC, T_STOPITER, T_TIMEOUTERR, T_TYPE, T_TYPEERR, T_VALUEERR, a32, ascii_str, builder, built, by_n, cell1, cell3, cls, flags, g_exc, g_handled, g_nogc, g_sent, g_sp, g_stack_end, g_stopval, int_of, intern, intern_at, is_i, is_str, kind, list_add, list_of, list_remove, lit, push, putb, putl, puts, putu, seq_at, seq_n, seq_p, set_flags, sn, sp, str_eq, tuple_of, vlist, vtuple, w1, w2, w3, w4);
 from dict import (MISSING, d_del, d_key, d_len, d_n, d_name, d_put, d_room, d_set, d_val, is_dict, vdict);
 from types import (GEN_DONE, INFO_SIMPLE, c_builtin, c_kind, c_meta, c_mro, c_name, cache_clear, code_at, code_flags, code_npos, code_param, code_slots, err, err_str, exc_is, f_code, f_defaults, f_kwdefaults, f_qualname, g_modules, gen_func, i_cls, i_d, i_payload, is_a, is_class, is_inst, is_native, is_sub, lookup, lookup_user, m_name, m_state, make_exc, plural, seq_has, tname, type_of, un, vclass, vfunc, vinst);
-from ops import (call_here, g_depth, g_reclimit, NATIVE_FIELDS_SET, args_room, bind, callk, cv0, cv1, dcall0, dcall2, find, g_returned, getattr, getattr_opt, has, info, info_init, iter, len, next, rfind, setattr, stop_value, to_list, to_seq);
+from ops import (setitem, call_here, g_depth, g_reclimit, NATIVE_FIELDS_SET, args_room, bind, callk, cv0, cv1, dcall0, dcall2, find, g_returned, getattr, getattr_opt, has, info, info_init, iter, len, next, rfind, setattr, stop_value, to_list, to_seq);
 
 pub var g_budget: int = 0; # calls of `rt_poll` left before a program counts as running away
 pub var g_ystate: int = 0; # where the generator that just yielded goes on; -1 when it did not yield
@@ -1280,21 +1280,10 @@ pub func d_copy_items(d: uint64): uint64 {
     return l;
 }
 
+# The metaclass of a class with these bases and keywords, 0 for an error. The other keywords' values go to `vs`, their names to `ks`.
 @overflowWrapping
-pub func build_class(name: uint64, given: uint64, kwd: uint64, ns: uint64): uint64 {
-    var bases = given;
-    let orig = not all_classes(given);
-    if (orig) {
-        let r = resolve_bases(given);
-        if (r == 0) {
-            return 0;
-        }
-        bases = r;
-        d_put(ns + 8, S___orig_bases__, given);
-    }
+func meta_of(bases: uint64, kwd: uint64, ks: uint64, vs: uint64): uint64 {
     var meta: uint64 = 0;
-    let ks = vlist(0);
-    let vs = vlist(0);
     if (kwd != 0 and is_dict(kwd)) {
         let d = kwd + 8;
         for (var i: uint64 = 0; i < d_n(d); i = i + 1) {
@@ -1318,28 +1307,111 @@ pub func build_class(name: uint64, given: uint64, kwd: uint64, ns: uint64): uint
             return err(T_TYPEERR, "metaclass conflict: the metaclass of a derived class must be a (non-strict) subclass of the metaclasses of all its bases");
         }
     }
-    if (meta == 0) {
-        meta = cls(T_TYPE);
-    }
-    let kw = if (seq_n(ks) == 0) {
+    return if (meta == 0) {
+        cls(T_TYPE)
+    } else {
+        meta
+    };
+}
+
+@overflowWrapping
+func names_of(ks: uint64): uint64 {
+    return if (seq_n(ks) == 0) {
         (0 as uint64)
     } else {
         tuple_of(seq_p(ks), seq_n(ks))
     };
+}
+
+# meta(name, bases, namespace, **keywords), or without the namespace if that is 0.
+@overflowWrapping
+func call_meta(f: uint64, name: uint64, bases: uint64, ns: uint64, ks: uint64, vs: uint64): uint64 {
+    let s = g_sp;
+    let m = seq_n(vs);
+    let n = if (ns == 0) {
+        (2 as uint64)
+    } else {
+        (3 as uint64)
+    };
+    let kw = names_of(ks);
+    let p = args_room(n + m);
+    bufSetU64(p, 0, name);
+    bufSetU64(p, 1, tuple_of(seq_p(bases), seq_n(bases)));
+    if (ns != 0) {
+        bufSetU64(p, 2, ns);
+    }
+    copyw(p + n * 8, seq_p(vs), m);
+    let r = call(f, p, n, kw);
+    g_sp = s;
+    return r;
+}
+
+# What the body of a class puts its names in: a new dict unless the metaclass has a `__prepare__` of its own.
+@overflowWrapping
+pub func class_ns(name: uint64, given: uint64, kwd: uint64): uint64 {
+    var bases = given;
+    if (not all_classes(given)) {
+        bases = resolve_bases(given);
+        if (bases == 0) {
+            return 0;
+        }
+    }
+    let ks = vlist(0);
+    let vs = vlist(0);
+    let meta = meta_of(bases, kwd, ks, vs);
+    if (meta == 0) {
+        return 0;
+    }
+    if (meta == cls(T_TYPE)) {
+        return vdict(0);
+    }
+    let f = getattr_opt(meta, S___prepare__);
+    if (f == 1) {
+        return 0;
+    }
+    if (f == 0) {
+        return vdict(0);
+    }
+    g_nogc = g_nogc + 1;
+    let r = call_meta(f, name, bases, 0, ks, vs);
+    g_nogc = g_nogc - 1;
+    if (r != 0 and not is_dict(un(r)) and has(r, S___getitem__) == 0) {
+        return err(T_TYPEERR, "%n.__prepare__() must return a mapping, not %t", if (is_class(meta)) {
+            meta
+        } else {
+            type_of(meta)
+        }, r);
+    }
+    return r;
+}
+
+@overflowWrapping
+pub func build_class(name: uint64, given: uint64, kwd: uint64, ns: uint64): uint64 {
+    var bases = given;
+    let orig = not all_classes(given);
+    if (orig) {
+        let r = resolve_bases(given);
+        if (r == 0) {
+            return 0;
+        }
+        bases = r;
+        let t = setitem(ns, S___orig_bases__, given);
+        if (t > 1) {
+            return 0;
+        }
+    }
+    let ks = vlist(0);
+    let vs = vlist(0);
+    let meta = meta_of(bases, kwd, ks, vs);
+    if (meta == 0) {
+        return 0;
+    }
     g_nogc = g_nogc + 1;
     var r: uint64 = 0;
     if (meta == cls(T_TYPE)) {
-        r = new_type(meta, name, bases, ns + 8, seq_p(vs), kw);
+        r = new_type(meta, name, bases, un(ns) + 8, seq_p(vs), names_of(ks));
     } else {
-        let s = g_sp;
-        let m = seq_n(vs);
-        let p = args_room(3 + m);
-        bufSetU64(p, 0, name);
-        bufSetU64(p, 1, tuple_of(seq_p(bases), seq_n(bases)));
-        bufSetU64(p, 2, ns);
-        copyw(p + 24, seq_p(vs), m);
-        r = call(meta, p, 3, kw);
-        g_sp = s;
+        r = call_meta(meta, name, bases, ns, ks, vs);
     }
     g_nogc = g_nogc - 1;
     return r;

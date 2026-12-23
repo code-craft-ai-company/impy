@@ -1,5 +1,6 @@
 """Builtins written in Python; compiled only when a script uses one."""
 import _rt
+lazy from _memoryview import memoryview
 
 class _File:
     def __init__(self, name, mode, enc):
@@ -60,33 +61,6 @@ class sentinel:
     def __or__(self, o): return _rt.union(self, o)
     def __ror__(self, o): return _rt.union(o, self)
 
-class memoryview:
-    def __init__(self, obj):
-        if isinstance(obj, memoryview): obj = obj.obj
-        if not isinstance(obj, (bytes, bytearray)): raise TypeError(f"memoryview: a bytes-like object is required, not '{type(obj).__name__}'")
-        self.obj = obj; self.readonly = isinstance(obj, bytes); self._r = range(len(obj))
-    @property
-    def nbytes(self): return len(self._r)
-    def __len__(self): return len(self._r)
-    def __iter__(self): return (self.obj[i] for i in self._r)
-    def __getitem__(self, i):
-        if isinstance(i, slice): m = memoryview(self.obj); m._r = self._r[i]; return m
-        return self.obj[self._r[i]]
-    def __setitem__(self, i, v):
-        if self.readonly: raise TypeError("cannot modify read-only memory")
-        if isinstance(i, slice):
-            r = self._r[i]
-            if len(r) != len(v): raise ValueError("memoryview assignment: lvalue and rvalue have different structures")
-            for k, x in zip(r, v): self.obj[k] = x
-        else: self.obj[self._r[i]] = v
-    def tobytes(self): return bytes(list(self))
-    def tolist(self): return list(self)
-    def release(self): pass
-    def __enter__(self): return self
-    def __exit__(self, *a): pass
-    def __eq__(self, o): return self.tobytes() == (o.tobytes() if isinstance(o, memoryview) else o) if isinstance(o, (bytes, bytearray, memoryview)) else NotImplemented
-    def __hash__(self): return hash(self.tobytes())
-
 def breakpoint(*a, **k): raise NotImplementedError("breakpoint() is not supported by Impy")
 def help(*a): print(a[0].__doc__ if a and getattr(a[0], "__doc__", None) else "No documentation.")
 class BlockingIOError(OSError): pass
@@ -106,4 +80,4 @@ class ImportWarning(Warning): pass
 class PendingDeprecationWarning(Warning): pass
 class ResourceWarning(Warning): pass
 class UnicodeWarning(Warning): pass
-for _c in (sentinel, memoryview, BlockingIOError, ChildProcessError, BrokenPipeError, ConnectionAbortedError, ConnectionRefusedError, ConnectionResetError, InterruptedError, ProcessLookupError, PythonFinalizationError, TabError, UnicodeTranslateError, BytesWarning, EncodingWarning, ImportWarning, PendingDeprecationWarning, ResourceWarning, UnicodeWarning): _c.__module__ = "builtins"
+for _c in (sentinel, BlockingIOError, ChildProcessError, BrokenPipeError, ConnectionAbortedError, ConnectionRefusedError, ConnectionResetError, InterruptedError, ProcessLookupError, PythonFinalizationError, TabError, UnicodeTranslateError, BytesWarning, EncodingWarning, ImportWarning, PendingDeprecationWarning, ResourceWarning, UnicodeWarning): _c.__module__ = "builtins"

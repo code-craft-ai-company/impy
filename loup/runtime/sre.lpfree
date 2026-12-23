@@ -1,0 +1,915 @@
+@mode(freestanding)
+# The matcher behind `re`: it runs the code that CPython's re/_compiler.py produces, whose operations are listed in
+# re/_constants.py. lib/_sre.py makes the pattern and match objects around it.
+#
+# Backtracking uses one stack of entries of four words. Some are places to go on from when something fails, the others undo a
+# change (a group's position, a repeat's count, ...) on the way back to one of those.
+
+from mem import (malloc, mfree, mrealloc);
+from value import (K_STR, NONE, TAG, T_KBINT, by_p, char_at, char_len, int_of, is_ascii, is_i, kind, sp, vbytes, vtuple);
+from types import (err);
+from big import (as_i64, g_i);
+from unicode import (TO_LOWER, TO_UPPER, U_DECIMAL, U_SPACE, ualnum, uis, urange);
+from call import (g_budget);
+
+const OP_FAILURE: uint64 = 0;
+const OP_SUCCESS: uint64 = 1;
+const OP_ANY: uint64 = 2;
+const OP_ANY_ALL: uint64 = 3;
+const OP_ASSERT: uint64 = 4;
+const OP_ASSERT_NOT: uint64 = 5;
+const OP_AT: uint64 = 6;
+const OP_BRANCH: uint64 = 7;
+const OP_CATEGORY: uint64 = 8;
+const OP_CHARSET: uint64 = 9;
+const OP_BIGCHARSET: uint64 = 10;
+const OP_GROUPREF: uint64 = 11;
+const OP_GROUPREF_EXISTS: uint64 = 12;
+const OP_IN: uint64 = 13;
+const OP_INFO: uint64 = 14;
+const OP_JUMP: uint64 = 15;
+const OP_LITERAL: uint64 = 16;
+const OP_MARK: uint64 = 17;
+const OP_MAX_UNTIL: uint64 = 18;
+const OP_MIN_UNTIL: uint64 = 19;
+const OP_NOT_LITERAL: uint64 = 20;
+const OP_NEGATE: uint64 = 21;
+const OP_RANGE: uint64 = 22;
+const OP_REPEAT: uint64 = 23;
+const OP_REPEAT_ONE: uint64 = 24;
+const OP_MIN_REPEAT_ONE: uint64 = 26;
+const OP_ATOMIC_GROUP: uint64 = 27;
+const OP_POSSESSIVE_REPEAT: uint64 = 28;
+const OP_POSSESSIVE_REPEAT_ONE: uint64 = 29;
+const OP_GROUPREF_IGNORE: uint64 = 30; # then IN, LITERAL and NOT_LITERAL; the same four for a locale and for Unicode
+const OP_RANGE_UNI_IGNORE: uint64 = 42;
+const MAXREPEAT: uint64 = 0xFFFF_FFFF;
+const UNSET: uint64 = 0xFFFF_FFFF;
+
+# Entries: kind, then three words.
+const B_GOTO: uint64 = 0; # pc, position
+const B_ONE: uint64 = 1; # pc after a repeated character, its least position, position
+const B_MINONE: uint64 = 2; # pc of the lazy repeat, position, how many more it may take
+const B_EXIT: uint64 = 3; # leave the repeat: pc after it, position
+const B_AGAIN: uint64 = 4; # once more through a lazy repeat: position
+const B_SUB: uint64 = 5; # a part matched on its own begins: pc of its operation, position | kept position << 32, the part around it
+const U_MARK: uint64 = 8; # group end, old position
+const U_LAST: uint64 = 9; # old last group
+const U_REP: uint64 = 10; # old current repeat
+const U_COUNT: uint64 = 11; # repeat, old count, old position
+const U_SUB: uint64 = 12; # old part
+const U_TOP: uint64 = 13; # old number of repeats
+
+var g_bt: uint64 = 0; # the stack, its room and height in entries
+var g_btn: uint64 = 0;
+var g_bth: uint64 = 0;
+var g_reps: uint64 = 0; # repeats at work: outer one, pc, count, position of the last round, as u32
+var g_repn: uint64 = 0;
+var g_reph: uint64 = 0;
+var g_marks: uint64 = 0; # u32 positions of the groups
+var g_nmarks: uint64 = 0;
+var g_last: uint64 = 0;
+var g_code: uint64 = 0;
+var g_base: uint64 = 0; # the text
+var g_end: uint64 = 0;
+var g_wide: bool = false; # characters of more than one byte
+
+@overflowWrapping
+func bt(k: uint64, a: uint64, b: uint64, c: uint64): void {
+    if (g_bth == g_btn) {
+        let n = if (g_btn == 0) {
+            (256 as uint64)
+        } else {
+            g_btn * 2
+        };
+        g_bt = mrealloc(g_bt, g_btn * 32, n * 32);
+        g_btn = n;
+    }
+    let e = g_bt + g_bth * 32;
+    bufSetU64(e, 0, k);
+    bufSetU64(e, 1, a);
+    bufSetU64(e, 2, b);
+    bufSetU64(e, 3, c);
+    g_bth = g_bth + 1;
+}
+
+@overflowWrapping
+func op_at(pc: uint64): uint64 {
+    return bufGetU32(g_code, pc);
+}
+
+# Characters: the one at p, the place after it and the place before it.
+@overflowWrapping
+func ch(p: uint64): uint64 {
+    return if (g_wide) {
+        char_at(p)
+    } else {
+        bufGetU8(p, 0)
+    };
+}
+
+@overflowWrapping
+func after(p: uint64): uint64 {
+    return if (g_wide) {
+        p + char_len(p)
+    } else {
+        p + 1
+    };
+}
+
+@overflowWrapping
+func before(p: uint64): uint64 {
+    var q = p - 1;
+    while (g_wide and (bufGetU8(q, 0) & 0xC0) == 0x80) {
+        q = q - 1;
+    }
+    return q;
+}
+
+@overflowWrapping
+pub func simple_case(k: uint64, c: uint64): uint64 {
+    if (c < 128) {
+        if (k == TO_LOWER) {
+            return if (c >= 65 and c < 91) {
+                c + 32
+            } else {
+                c
+            };
+        }
+        return if (c >= 97 and c < 123) {
+            c - 32
+        } else {
+            c
+        };
+    }
+    if (c == 0x130 and k == TO_LOWER) {
+        return 105;
+    }
+    let e = urange(k, c);
+    if (e != 0 and (c - bufGetU32(e, 0)) % (bufGetU32(e, 2) | 0) == 0) {
+        return (c + bufGetU32(e, 3)) & 0xFFFF_FFFF;
+    }
+    return c;
+}
+
+# The character as the operations that ignore case compare it: `how` is 0 ASCII, 1 locale, 2 Unicode.
+@overflowWrapping
+func fold(c: uint64, how: uint64): uint64 {
+    return if (how == 2 or c < 128) {
+        simple_case(TO_LOWER, c)
+    } else {
+        c
+    };
+}
+
+@overflowWrapping
+func word_char(c: uint64): bool {
+    return c < 128 and (c == 95 or ualnum(c));
+}
+
+@overflowWrapping
+func category(k: uint64, c: uint64): bool {
+    # an odd number is the opposite of the one before
+    let t = k & 0xFFFF_FFFE;
+    var r = false;
+    if (t == 0) {
+        r = c >= 48 and c < 58;
+    } else if (t == 2) {
+        r = c == 32 or (c >= 9 and c < 14);
+    } else if (t == 4 or t == 8) {
+        r = word_char(c);
+    } else if (t == 6) {
+        r = c == 10;
+    } else if (t == 10) {
+        r = uis(U_DECIMAL, c);
+    } else if (t == 12) {
+        r = uis(U_SPACE, c);
+    } else if (t == 14) {
+        r = c == 95 or ualnum(c);
+    } else {
+        r = (c >= 10 and c < 14) or (c >= 28 and c < 31) or c == 0x85 or c == 0x2028 or c == 0x2029;
+    }
+    return r == ((k & 1) == 0);
+}
+
+@overflowWrapping
+func at_place(k: uint64, p: uint64): bool {
+    if (k == 0 or k == 2) {
+        return p == g_base;
+    }
+    if (k == 1) {
+        return p == g_base or bufGetU8(p, 0 - 1) == 10;
+    }
+    if (k == 5) {
+        return p == g_end or (p + 1 == g_end and bufGetU8(p, 0) == 10);
+    }
+    if (k == 6) {
+        return p == g_end or bufGetU8(p, 0) == 10;
+    }
+    if (k == 7) {
+        return p == g_end;
+    }
+    let uni = k >= 10;
+    let a = p > g_base and is_word(ch(before(p)), uni);
+    let b = p < g_end and is_word(ch(p), uni);
+    return (a != b) == (k == 3 or k == 8 or k == 10);
+}
+
+@overflowWrapping
+func is_word(c: uint64, uni: bool): bool {
+    return if (uni) {
+        c == 95 or ualnum(c)
+    } else {
+        word_char(c)
+    };
+}
+
+# Whether c is in the set whose code starts at pc.
+@overflowWrapping
+func in_set(pc0: uint64, c: uint64): bool {
+    var pc = pc0;
+    var ok = true;
+    while (true) {
+        let op = op_at(pc);
+        pc = pc + 1;
+        if (op == OP_LITERAL) {
+            if (c == op_at(pc)) {
+                return ok;
+            }
+            pc = pc + 1;
+        } else if (op == OP_RANGE) {
+            if (c >= op_at(pc) and c <= op_at(pc + 1)) {
+                return ok;
+            }
+            pc = pc + 2;
+        } else if (op == OP_CHARSET) {
+            if (c < 256 and ((op_at(pc + (c >> 5)) >> (c & 31)) & 1) != 0) {
+                return ok;
+            }
+            pc = pc + 8;
+        } else if (op == OP_CATEGORY) {
+            if (category(op_at(pc), c)) {
+                return ok;
+            }
+            pc = pc + 1;
+        } else if (op == OP_NEGATE) {
+            ok = not ok;
+        } else if (op == OP_BIGCHARSET) {
+            let n = op_at(pc);
+            pc = pc + 1;
+            if (c < 65536) {
+                let block = bufGetU8(g_code + pc * 4, c >> 8);
+                if (((op_at(pc + 64 + block * 8 + ((c & 255) >> 5)) >> (c & 31)) & 1) != 0) {
+                    return ok;
+                }
+            }
+            pc = pc + 64 + n * 8;
+        } else if (op == OP_RANGE_UNI_IGNORE) {
+            let u = simple_case(TO_UPPER, c);
+            if ((c >= op_at(pc) and c <= op_at(pc + 1)) or (u >= op_at(pc) and u <= op_at(pc + 1))) {
+                return ok;
+            }
+            pc = pc + 2;
+        } else {
+            return not ok;
+        }
+    }
+}
+
+# Whether the operation at pc, one that takes a single character, takes c.
+@overflowWrapping
+func accepts(pc: uint64, c: uint64): bool {
+    let op = op_at(pc);
+    if (op == OP_LITERAL) {
+        return c == op_at(pc + 1);
+    }
+    if (op == OP_IN) {
+        return in_set(pc + 2, c);
+    }
+    if (op == OP_ANY) {
+        return c != 10;
+    }
+    if (op == OP_ANY_ALL) {
+        return true;
+    }
+    if (op == OP_NOT_LITERAL) {
+        return c != op_at(pc + 1);
+    }
+    if (op == OP_CATEGORY) {
+        return category(op_at(pc + 1), c);
+    }
+    if (op > OP_GROUPREF_IGNORE and op < OP_RANGE_UNI_IGNORE) {
+        let how = (op - OP_GROUPREF_IGNORE) >> 2;
+        let what = (op - OP_GROUPREF_IGNORE) & 3;
+        let l = fold(c, how);
+        if (what == 1) {
+            return in_set(pc + 2, l) or (how == 1 and c < 128 and in_set(pc + 2, simple_case(TO_UPPER, c)));
+        }
+        let x = op_at(pc + 1);
+        let same = x == l or (how == 1 and fold(x, 1) == l);
+        return same == (what == 2);
+    }
+    return false;
+}
+
+# How many words such an operation has.
+@overflowWrapping
+func width(pc: uint64): uint64 {
+    let op = op_at(pc);
+    return if (op == OP_ANY or op == OP_ANY_ALL) {
+        (1 as uint64)
+    } else if (op == OP_IN or (op > OP_GROUPREF_IGNORE and ((op - OP_GROUPREF_IGNORE) & 3) == 1)) {
+        op_at(pc + 1) + 1
+    } else {
+        2
+    };
+}
+
+# The place after as many characters as the operation takes, up to `most`; how many into `g_took`.
+var g_took: uint64 = 0;
+
+@overflowWrapping
+func run_of(pc: uint64, p0: uint64, most: uint64): uint64 {
+    var p = p0;
+    var n: uint64 = 0;
+    if (not g_wide and op_at(pc) == OP_ANY_ALL) {
+        n = if (g_end - p < most) {
+            g_end - p
+        } else {
+            most
+        };
+        g_took = n;
+        return p + n;
+    }
+    while (n < most and p < g_end and accepts(pc, ch(p))) {
+        p = after(p);
+        n = n + 1;
+    }
+    g_took = n;
+    return p;
+}
+
+@overflowWrapping
+func set_mark(i: uint64, v: uint64): void {
+    bt(U_MARK, i, bufGetU32(g_marks, i), 0);
+    bufSetU32(g_marks, i, v);
+}
+
+@overflowWrapping
+func rep_at(r: uint64): uint64 {
+    return g_reps + r * 16;
+}
+
+@overflowWrapping
+func new_rep(outer: uint64, pc: uint64): uint64 {
+    if (g_reph == g_repn) {
+        let n = if (g_repn == 0) {
+            (64 as uint64)
+        } else {
+            g_repn * 2
+        };
+        g_reps = mrealloc(g_reps, g_repn * 16, n * 16);
+        g_repn = n;
+    }
+    let r = g_reph;
+    g_reph = r + 1;
+    let e = rep_at(r);
+    bufSetU32(e, 0, outer);
+    bufSetU32(e, 1, pc);
+    bufSetU32(e, 2, 0);
+    bufSetU32(e, 3, 0);
+    return r;
+}
+
+# One round more: count and place of repeat r.
+@overflowWrapping
+func set_rep(r: uint64, count: uint64, p: uint64): void {
+    let e = rep_at(r);
+    bt(U_COUNT, r, bufGetU32(e, 2), bufGetU32(e, 3));
+    bufSetU32(e, 2, count);
+    bufSetU32(e, 3, p);
+}
+
+# Match from p with the code at pc0. The end, 0 if there is no match, or 1 for an exception.
+# `whole`: the match has to end at the end of the text; `not_at`: it must not end there (0: anywhere).
+@overflowWrapping
+func run_code(pc0: uint64, p0: uint64, whole: bool, not_at: uint64): uint64 {
+    var pc = pc0;
+    var p = p0;
+    var rep = UNSET; # the innermost repeat
+    var part = UNSET; # the entry where the innermost part that matches on its own began
+    var fuel: uint64 = 0;
+    g_bth = 0;
+    g_reph = 0;
+    g_last = 0;
+    for (var i: uint64 = 0; i < g_nmarks; i = i + 1) {
+        bufSetU32(g_marks, i, UNSET);
+    }
+    while (true) {
+        fuel = fuel + 1;
+        if (fuel == 1024) {
+            fuel = 0;
+            g_budget = g_budget - 256;
+            if (g_budget < 0) {
+                g_budget = 100000;
+                let x = err(T_KBINT, "runaway script: too many steps in one tic");
+                return 1;
+            }
+        }
+        var failed = false;
+        let op = op_at(pc);
+        if (op == OP_LITERAL) {
+            if (p < g_end and ch(p) == op_at(pc + 1)) {
+                p = after(p);
+                pc = pc + 2;
+            } else {
+                failed = true;
+            }
+        } else if (op == OP_MARK) {
+            let i = op_at(pc + 1);
+            set_mark(i, p);
+            if ((i & 1) != 0) {
+                bt(U_LAST, g_last, 0, 0);
+                g_last = (i >> 1) + 1;
+            }
+            pc = pc + 2;
+        } else if (op == OP_IN or op == OP_ANY or op == OP_ANY_ALL or op == OP_NOT_LITERAL or op == OP_CATEGORY or (op > OP_GROUPREF_IGNORE and op < OP_RANGE_UNI_IGNORE and ((op - OP_GROUPREF_IGNORE) & 3) != 0)) {
+            if (p < g_end and accepts(pc, ch(p))) {
+                p = after(p);
+                pc = pc + width(pc);
+            } else {
+                failed = true;
+            }
+        } else if (op == OP_REPEAT_ONE or op == OP_POSSESSIVE_REPEAT_ONE) {
+            let least = op_at(pc + 2);
+            let q = run_of(pc + 4, p, op_at(pc + 3));
+            if (g_took < least) {
+                failed = true;
+            } else {
+                pc = pc + 1 + op_at(pc + 1);
+                if (op == OP_REPEAT_ONE and g_took > least) {
+                    if (g_wide) {
+                        for (var i: uint64 = 0; i < least; i = i + 1) {
+                            p = after(p);
+                        }
+                    } else {
+                        p = p + least;
+                    }
+                    bt(B_ONE, pc, p, before(q));
+                }
+                p = q;
+            }
+        } else if (op == OP_BRANCH) {
+            # a branch that cannot start here is not worth an entry
+            var at = pc + 1;
+            var one: uint64 = 0;
+            while (op_at(at) != 0) {
+                let first = op_at(at + 1);
+                if (first != OP_LITERAL and first != OP_IN) {
+                    one = at;
+                } else if (p < g_end and accepts(at + 1, ch(p))) {
+                    one = at;
+                }
+                if (one != 0) {
+                    break;
+                }
+                at = at + op_at(at);
+            }
+            if (one == 0) {
+                failed = true;
+            } else {
+                let rest = one + op_at(one);
+                if (op_at(rest) != 0) {
+                    bt(B_GOTO, rest - 1, p, 1);
+                }
+                pc = one + 1;
+            }
+        } else if (op == OP_JUMP) {
+            pc = pc + 1 + op_at(pc + 1);
+        } else if (op == OP_AT) {
+            if (at_place(op_at(pc + 1), p)) {
+                pc = pc + 2;
+            } else {
+                failed = true;
+            }
+        } else if (op == OP_INFO) {
+            pc = pc + 1 + op_at(pc + 1);
+        } else if (op == OP_REPEAT) {
+            bt(U_TOP, g_reph, 0, 0);
+            bt(U_REP, rep, 0, 0);
+            rep = new_rep(rep, pc);
+            # the count starts at one less, for the operation at the end counts the round it finishes
+            bufSetU32(rep_at(rep), 2, UNSET);
+            pc = pc + 1 + op_at(pc + 1);
+        } else if (op == OP_MAX_UNTIL or op == OP_MIN_UNTIL) {
+            let e = rep_at(rep);
+            let body = bufGetU32(e, 1);
+            let count = (bufGetU32(e, 2) + 1) & 0xFFFF_FFFF;
+            let least = op_at(body + 2);
+            let most = op_at(body + 3);
+            let last = bufGetU32(e, 3);
+            if (count < least) {
+                set_rep(rep, count, last);
+                pc = body + 4;
+            } else if (op == OP_MAX_UNTIL) {
+                if ((count < most or most == MAXREPEAT) and p != last) {
+                    bt(B_EXIT, pc + 1, p, 0);
+                    set_rep(rep, count, p);
+                    pc = body + 4;
+                } else {
+                    bt(U_REP, rep, 0, 0);
+                    rep = bufGetU32(e, 0);
+                    pc = pc + 1;
+                }
+            } else {
+                if ((count < most or most == MAXREPEAT) and p != last) {
+                    bt(B_AGAIN, count, p, 0);
+                }
+                bt(U_REP, rep, 0, 0);
+                rep = bufGetU32(e, 0);
+                pc = pc + 1;
+            }
+        } else if (op == OP_MIN_REPEAT_ONE) {
+            let least = op_at(pc + 2);
+            let q = run_of(pc + 4, p, least);
+            if (g_took < least) {
+                failed = true;
+            } else {
+                p = q;
+                let most = op_at(pc + 3);
+                bt(B_MINONE, pc, p, if (most == MAXREPEAT) {
+                    most
+                } else {
+                    most - least
+                });
+                pc = pc + 1 + op_at(pc + 1);
+            }
+        } else if (op == OP_ASSERT or op == OP_ASSERT_NOT) {
+            var q = p;
+            var back = op_at(pc + 2);
+            while (back > 0 and q > g_base) {
+                q = before(q);
+                back = back - 1;
+            }
+            if (back > 0) {
+                if (op == OP_ASSERT) {
+                    failed = true;
+                } else {
+                    pc = pc + 1 + op_at(pc + 1);
+                }
+            } else {
+                bt(B_SUB, pc, p, part);
+                part = g_bth - 1;
+                p = q;
+                pc = pc + 3;
+            }
+        } else if (op == OP_ATOMIC_GROUP) {
+            bt(B_SUB, pc, p, part);
+            part = g_bth - 1;
+            pc = pc + 2;
+        } else if (op == OP_POSSESSIVE_REPEAT) {
+            if (op_at(pc + 3) == 0) {
+                pc = pc + 2 + op_at(pc + 1);
+            } else {
+                bt(B_SUB, pc, p, part | (1 << 32));
+                part = g_bth - 1;
+                pc = pc + 4;
+            }
+        } else if (op == OP_SUCCESS) {
+            if (part == UNSET) {
+                if ((whole and p != g_end) or (not_at != 0 and p == not_at)) {
+                    failed = true;
+                } else {
+                    return p;
+                }
+            } else {
+                let e = g_bt + part * 32;
+                let start = bufGetU64(e, 1);
+                let from_ = bufGetU64(e, 2);
+                let outer = bufGetU64(e, 3) & 0xFFFF_FFFF;
+                let round = bufGetU64(e, 3) >> 32;
+                let what = op_at(start);
+                if (what == OP_ASSERT_NOT) {
+                    # it matched, so this fails: take back what it did, and its entry
+                    while (g_bth > part + 1) {
+                        rep = undo(rep);
+                    }
+                    g_bth = part;
+                    part = outer;
+                    failed = true;
+                } else {
+                    # drop the other ways through the part, but keep what undoes it
+                    var to = part;
+                    bufSetU64(e, 0, U_SUB);
+                    bufSetU64(e, 1, outer);
+                    to = to + 1;
+                    for (var i = to; i < g_bth; i = i + 1) {
+                        let x = g_bt + i * 32;
+                        if (bufGetU64(x, 0) >= U_MARK) {
+                            let y = g_bt + to * 32;
+                            for (var j: uint64 = 0; j < 4; j = j + 1) {
+                                bufSetU64(y, j, bufGetU64(x, j));
+                            }
+                            to = to + 1;
+                        }
+                    }
+                    g_bth = to;
+                    bt(U_SUB, part, 0, 0);
+                    part = outer;
+                    if (what == OP_POSSESSIVE_REPEAT) {
+                        let most = op_at(start + 3);
+                        if (round < op_at(start + 2) or ((round < most or most == MAXREPEAT) and p != from_)) {
+                            bt(B_SUB, start, p, outer | ((round + 1) << 32));
+                            part = g_bth - 1;
+                            pc = start + 4;
+                        } else {
+                            pc = start + 2 + op_at(start + 1);
+                        }
+                    } else {
+                        if (what == OP_ASSERT) {
+                            p = from_;
+                        }
+                        pc = start + 1 + op_at(start + 1);
+                    }
+                }
+            }
+        } else if (op == OP_GROUPREF or (op >= OP_GROUPREF_IGNORE and op < OP_RANGE_UNI_IGNORE)) {
+            let a = bufGetU32(g_marks, op_at(pc + 1) * 2);
+            let b = bufGetU32(g_marks, op_at(pc + 1) * 2 + 1);
+            let how = (op - OP_GROUPREF_IGNORE) >> 2;
+            if (a == UNSET or b == UNSET or b < a) {
+                failed = true;
+            } else {
+                var q = a;
+                while (q < b and not failed) {
+                    if (p < g_end and (ch(q) == ch(p) or (op != OP_GROUPREF and fold(ch(q), how) == fold(ch(p), how)))) {
+                        q = after(q);
+                        p = after(p);
+                    } else {
+                        failed = true;
+                    }
+                }
+                pc = pc + 2;
+            }
+        } else if (op == OP_GROUPREF_EXISTS) {
+            let a = bufGetU32(g_marks, op_at(pc + 1) * 2);
+            let b = bufGetU32(g_marks, op_at(pc + 1) * 2 + 1);
+            pc = if (a == UNSET or b == UNSET or b < a) {
+                pc + 1 + op_at(pc + 2)
+            } else {
+                pc + 3
+            };
+        } else {
+            failed = true;
+        }
+        # back to the last place where there was a choice
+        while (failed) {
+            if (g_bth == 0) {
+                return 0;
+            }
+            let e = g_bt + (g_bth - 1) * 32;
+            let k = bufGetU64(e, 0);
+            let a = bufGetU64(e, 1);
+            let b = bufGetU64(e, 2);
+            let c = bufGetU64(e, 3);
+            if (k == U_SUB) {
+                part = a;
+                g_bth = g_bth - 1;
+            } else if (k >= U_MARK) {
+                rep = undo(rep);
+            } else if (k == B_GOTO) {
+                g_bth = g_bth - 1;
+                pc = a;
+                p = b;
+                # `a` is just before the next branch, as if a BRANCH operation were there
+                let r = next_branch(a + 1, p);
+                if (r != 0) {
+                    pc = r;
+                    failed = false;
+                }
+            } else if (k == B_ONE) {
+                # c is one character shorter than the last try
+                var q = c;
+                if (op_at(a) == OP_LITERAL) {
+                    let x = op_at(a + 1);
+                    while (q > b and (q >= g_end or ch(q) != x)) {
+                        q = before(q);
+                    }
+                }
+                if (q > b) {
+                    bufSetU64(e, 3, before(q));
+                } else {
+                    g_bth = g_bth - 1;
+                }
+                p = q;
+                pc = a;
+                failed = false;
+            } else if (k == B_MINONE) {
+                if (c > 0 and b < g_end and accepts(a + 4, ch(b))) {
+                    p = after(b);
+                    bufSetU64(e, 2, p);
+                    if (c != MAXREPEAT) {
+                        bufSetU64(e, 3, c - 1);
+                    }
+                    pc = a + 1 + op_at(a + 1);
+                    failed = false;
+                } else {
+                    g_bth = g_bth - 1;
+                }
+            } else if (k == B_EXIT) {
+                g_bth = g_bth - 1;
+                p = b;
+                pc = a;
+                bt(U_REP, rep, 0, 0);
+                rep = bufGetU32(rep_at(rep), 0);
+                failed = false;
+            } else if (k == B_AGAIN) {
+                g_bth = g_bth - 1;
+                p = b;
+                set_rep(rep, a, p);
+                pc = bufGetU32(rep_at(rep), 1) + 4;
+                failed = false;
+            } else {
+                # a part did not match
+                g_bth = g_bth - 1;
+                part = c & 0xFFFF_FFFF;
+                let what = op_at(a);
+                if (what == OP_ASSERT_NOT) {
+                    p = b;
+                    pc = a + 1 + op_at(a + 1);
+                    failed = false;
+                } else if (what == OP_POSSESSIVE_REPEAT and (c >> 32) > op_at(a + 2)) {
+                    p = b;
+                    pc = a + 2 + op_at(a + 1);
+                    failed = false;
+                }
+            }
+        }
+    }
+}
+
+# The start of the first branch from `at` on that can begin with what is at p, after leaving an entry for the rest; 0: none.
+@overflowWrapping
+func next_branch(at0: uint64, p: uint64): uint64 {
+    var at = at0;
+    while (op_at(at) != 0) {
+        let first = op_at(at + 1);
+        if ((first != OP_LITERAL and first != OP_IN) or (p < g_end and accepts(at + 1, ch(p)))) {
+            let rest = at + op_at(at);
+            if (op_at(rest) != 0) {
+                bt(B_GOTO, rest - 1, p, 1);
+            }
+            return at + 1;
+        }
+        at = at + op_at(at);
+    }
+    return 0;
+}
+
+# Take back the last entry, which is dropped if it is a choice. Returns the innermost repeat.
+@overflowWrapping
+func undo(rep: uint64): uint64 {
+    g_bth = g_bth - 1;
+    let e = g_bt + g_bth * 32;
+    let k = bufGetU64(e, 0);
+    let a = bufGetU64(e, 1);
+    if (k == U_MARK) {
+        bufSetU32(g_marks, a, bufGetU64(e, 2));
+    } else if (k == U_LAST) {
+        g_last = a;
+    } else if (k == U_REP) {
+        return a;
+    } else if (k == U_COUNT) {
+        bufSetU32(rep_at(a), 2, bufGetU64(e, 2));
+        bufSetU32(rep_at(a), 3, bufGetU64(e, 3));
+    } else if (k == U_TOP) {
+        g_reph = a;
+    }
+    return rep;
+}
+
+# ---------------------------------------------------------------- what lib/_sre.py calls
+# A list of numbers as the bytes object that `sre_match` takes.
+@overflowWrapping
+pub func sre_code(p: uint64, n: uint64): uint64 {
+    let b = vbytes(n * 4 + 4, 0);
+    bufSetU32(b, 1, n * 4);
+    for (var i: uint64 = 0; i < n; i = i + 1) {
+        let v = bufGetU64(p, i);
+        let ok = is_i(v) or as_i64(v);
+        bufSetU32(by_p(b), i, if (is_i(v)) {
+            int_of(v)
+        } else {
+            g_i as uint64
+        });
+    }
+    return b;
+}
+
+# Search for code in a string or bytes object between two places, given in bytes. `how`: 0 anywhere, 1 at the start, 2 all of it.
+# A tuple of the last group and the places of the match and of the groups (-1 if not set), None, or 0 for an exception.
+@overflowWrapping
+pub func sre_match(code: uint64, text: uint64, from_: uint64, to: uint64, how: uint64, groups: uint64, not_empty: bool): uint64 {
+    let str = kind(text) == K_STR;
+    g_code = by_p(code);
+    g_base = if (str) {
+        sp(text)
+    } else {
+        by_p(text)
+    };
+    g_wide = str and not is_ascii(text);
+    g_end = g_base + to;
+    g_nmarks = groups * 2;
+    g_marks = malloc(groups * 8 + 8);
+    var p = g_base + from_;
+    var end: uint64 = 0;
+    var pc: uint64 = 0;
+    var first: uint64 = 0; # what the match starts with: the code of a literal or a set
+    var least: uint64 = 0;
+    if (op_at(0) == OP_INFO) {
+        pc = 1 + op_at(1);
+        least = op_at(3);
+        if (how == 0) {
+            if ((op_at(2) & 1) != 0) {
+                first = 7;
+            } else if ((op_at(2) & 4) != 0) {
+                first = 5;
+            }
+        }
+    }
+    let lit = first == 7;
+    let x = op_at(7); # the first character, if `lit`
+    if (how != 0) {
+        if (least <= g_end - p) {
+            end = run_code(pc, p, how == 2, if (not_empty) {
+                p
+            } else {
+                0
+            });
+        }
+    } else {
+        var not_at = if (not_empty) {
+            p
+        } else {
+            (0 as uint64)
+        };
+        while (p <= g_end and least <= g_end - p) {
+            if (lit) {
+                while (p < g_end and ch(p) != x) {
+                    p = after(p);
+                }
+            } else if (first != 0) {
+                while (p < g_end and not in_set(first, ch(p))) {
+                    p = after(p);
+                }
+            }
+            if (first != 0 and p == g_end) {
+                break;
+            }
+            end = run_code(pc, p, false, not_at);
+            if (end != 0 or p == g_end) {
+                break;
+            }
+            p = after(p);
+            not_at = 0;
+        }
+    }
+    var r = NONE;
+    if (end > 1) {
+        r = vtuple(3 + groups * 2);
+        bufSetU64(r, 1, TAG | g_last);
+        bufSetU64(r, 2, TAG | (p - g_base));
+        bufSetU64(r, 3, TAG | (end - g_base));
+        for (var i: uint64 = 0; i < groups; i = i + 1) {
+            let a = bufGetU32(g_marks, i * 2);
+            let b = bufGetU32(g_marks, i * 2 + 1);
+            let set = a != UNSET and b != UNSET and a <= b;
+            bufSetU64(r, 4 + i * 2, if (set) {
+                TAG | (a - g_base)
+            } else {
+                TAG | 0xFFFF_FFFF
+            });
+            bufSetU64(r, 5 + i * 2, if (set) {
+                TAG | (b - g_base)
+            } else {
+                TAG | 0xFFFF_FFFF
+            });
+        }
+    }
+    mfree(g_marks, groups * 8 + 8);
+    if (g_btn > 65536) {
+        mfree(g_bt, g_btn * 32);
+        g_bt = 0;
+        g_btn = 0;
+    }
+    if (g_repn > 65536) {
+        mfree(g_reps, g_repn * 16);
+        g_reps = 0;
+        g_repn = 0;
+    }
+    return if (end == 1) {
+        (0 as uint64)
+    } else {
+        r
+    };
+}

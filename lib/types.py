@@ -25,9 +25,35 @@ class MappingProxyType:
     def __eq__(self, o): return self._m == (o._m if isinstance(o, MappingProxyType) else o)
     def __or__(self, o): return self._m | o
     def __repr__(self): return f"mappingproxy({self._m!r})"
-def new_class(name, bases=(), kwds=None, exec_body=None):
-    ns = {}; k = dict(kwds or {}); m = k.pop("metaclass", type)
-    if exec_body: exec_body(ns)
-    return m(name, bases, ns, **k)
 def coroutine(f): return f
 DynamicClassAttribute = property
+CodeType = type(_f.__code__); BuiltinMethodType = type(len); MethodWrapperType = WrapperDescriptorType = MethodDescriptorType = ClassMethodDescriptorType = type(str.join)
+def _tb():
+    try: raise ValueError
+    except ValueError as e: return e.__traceback__
+TracebackType = type(_tb()); FrameType = type(_tb().tb_frame); GetSetDescriptorType = MemberDescriptorType = type("getset_descriptor", (), {}); CellType = type("cell", (), {}); CapsuleType = type("PyCapsule", (), {}); AsyncGeneratorType = type(_a())
+def prepare_class(name, bases=(), kwds=None):
+    k = dict(kwds or {}); m = k.pop("metaclass") if "metaclass" in k else type(bases[0]) if bases else type
+    if isinstance(m, type):
+        for b in bases:
+            t = type(b)
+            if issubclass(m, t): continue
+            if issubclass(t, m): m = t; continue
+            raise TypeError("metaclass conflict: the metaclass of a derived class must be a (non-strict) subclass of the metaclasses of all its bases")
+    return m, m.__prepare__(name, bases, **k) if hasattr(m, "__prepare__") else {}, k
+def resolve_bases(bases):
+    new = list(bases); changed = False; shift = 0
+    for i, b in enumerate(bases):
+        if isinstance(b, type) or not hasattr(b, "__mro_entries__"): continue
+        e = b.__mro_entries__(bases); changed = True
+        if not isinstance(e, tuple): raise TypeError("__mro_entries__ must return a tuple")
+        new[i + shift:i + shift + 1] = e; shift += len(e) - 1
+    return tuple(new) if changed else bases
+def new_class(name, bases=(), kwds=None, exec_body=None):
+    r = resolve_bases(bases); m, ns, k = prepare_class(name, r, kwds)
+    if exec_body is not None: exec_body(ns)
+    if r is not bases: ns["__orig_bases__"] = bases
+    return m(name, r, ns, **k)
+def get_original_bases(cls, /):
+    try: return cls.__dict__.get("__orig_bases__", cls.__bases__)
+    except AttributeError: raise TypeError(f"Expected an instance of type, not {type(cls).__name__!r}") from None

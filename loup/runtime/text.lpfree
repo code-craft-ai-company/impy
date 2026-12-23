@@ -13,7 +13,7 @@ from big import (as_i64, as_int, g_i, int_float, int_neg, put_mag);
 from unicode import (TO_LOWER, TO_TITLE, TO_UPPER, U_HIDDEN, U_IDMORE, U_IDSTART, U_LOWER, U_SPACE, U_TITLE, U_UPPER, put_case, put_lower, str_case, ualnum, uis);
 from num import (digits, fabs, finite, fsign, g_dexp, g_f, is_digit, is_inf, is_nan, put_digits, put_exp, put_expo, put_fixed, put_float, put_general);
 from host import (g_bad, utf8_valid);
-from ops import (args_room, as_float, char_off, dcall0, dcall1, find, getattr, getitem, has, has_dunders, index, iter, len, put_escape, repr, rfind, to_list, to_seq, to_str, truth);
+from ops import (own_native, args_room, as_float, char_off, dcall0, dcall1, find, getattr, getitem, has, has_dunders, index, iter, len, put_escape, repr, rfind, to_list, to_seq, to_str, truth);
 
 # A keyword argument, or 0.
 @overflowWrapping
@@ -1681,7 +1681,7 @@ pub func format(v: uint64, spec: uint64): uint64 {
             }
             return un(r);
         }
-        if (sn(spec) == 0) {
+        if (sn(spec) == 0 and (un(v) == v or not own_native(v, S___format__))) {
             return to_str(v);
         }
         if (un(v) != v) {

@@ -106,3 +106,29 @@ def lgamma(x): return log(abs(gamma(x))) if x < 100 else (x - 0.5) * log(x) - x 
 def signbit(x): return copysign(1.0, x) < 0
 def fmax(a, b): return float(b) if a != a else float(a) if b != b else float(max(a, b))
 def fmin(a, b): return float(b) if a != a else float(a) if b != b else float(min(a, b))
+def _erf(x, b):
+    """erf(x) times 2**b, by its series in whole numbers."""
+    n, d = x.as_integer_ratio(); g = 64 + int(3 * x * x); b += g; X = (n << b) // d; q = X * X >> b; t = s = X; k = 0
+    while t: k += 1; t = -(t * q >> b) // k; s += t // (2 * k + 1)
+    return (2 * s << b) // isqrt(_pi(b) << b) >> g
+def _pi(b):
+    b += 16; f = lambda x: _atan_inv(x, b); return 4 * (4 * f(5) - f(239)) >> 16
+def _atan_inv(x, b):
+    t = s = (1 << b) // x; k = 1; x *= x
+    while t: t = -(t // x) if t > 0 else -t // x; k += 2; s += t // k if t > 0 else -(-t // k)
+    return s
+def erf(x, /):
+    x = float(x)
+    if x != x: return x
+    if abs(x) > 6: return copysign(1.0, x)
+    if abs(x) < 1e-8: return x * 1.1283791670955126
+    b = 70 if abs(x) > 0.001 else 100; return _erf(x, b) / (1 << b)
+def erfc(x, /):
+    x = float(x)
+    if x != x: return x
+    if x > 27.3: return 0.0
+    if x < -6: return 2.0
+    b = 70 + int(max(x, 0) ** 2 * 1.5); return ((1 << b) - _erf(x, b)) / (1 << b)
+def exp2(x, /): return pow(2.0, x)
+def isnormal(x, /): x = abs(float(x)); return 2.2250738585072014e-308 <= x < inf
+def issubnormal(x, /): return 0 < abs(float(x)) < 2.2250738585072014e-308

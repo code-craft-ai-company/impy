@@ -39,6 +39,7 @@ pub class Scope {
   pub var is_gen: bool;
   pub var is_async: bool;
   pub var annotated: bool;
+  pub var prepared: bool; # a class whose metaclass may have names ready for the body
   new(kind: int, parent: int, private: int, qualname: string) {
     this.kind = kind;
     this.parent = parent;
@@ -57,6 +58,7 @@ pub class Scope {
     this.is_gen = false;
     this.is_async = false;
     this.annotated = false;
+    this.prepared = false;
   }
   pub func bind(n: int): void {
     if (not this.binds.containsKey(n)) {
@@ -111,6 +113,8 @@ pub class Scopes {
   pub var star_import: bool;
   pub let lazy: dict[int, bool];
   pub let imports: list[list[int]]; # [-1, module] or [level, module or -1, names...]
+  pub let import_at: list[list[int]]; # for each of them, where it stands and, if it is lazy, the names it makes
+  pub let import_as: list[list[int]]; # for each `from` import, the names it makes
   pub let needs: dict[string, bool];
   pub let inlined: list[list[int]]; # by host scope: the scopes that live in its frame, itself included
   # Result of the last `lookup`: the scope, and for V_CLASSDICT the class.
@@ -122,6 +126,8 @@ pub class Scopes {
     this.star_import = false;
     this.lazy = {};
     this.imports = [];
+    this.import_at = [];
+    this.import_as = [];
     this.needs = {};
     this.inlined = [];
     this.at = 0;
@@ -751,16 +757,23 @@ class Builder {
         this.bind(y);
         if (f1(n) == 1) {
           this.t.lazy[y] = true;
+          this.t.import_at.push([start(n), y]);
+        } else {
+          this.t.import_at.push([start(n)]);
         }
+        this.t.import_as.push([]);
       }
       return true;
     } else if (k == S_FROM) {
       var l = [f2(n), f3(n)];
+      var at = [start(n)];
+      let here: list[int] = [];
       for (i in 0..ll(f0(n))) {
         let a = li(f0(n), i);
         l.push(f0(a));
         if (f0(a) == Y_STAR) {
           this.t.star_import = true;
+          here.push(Y_STAR);
           continue;
         }
         let y = if (f1(a) >= 0) {
@@ -769,11 +782,15 @@ class Builder {
           f0(a)
         };
         this.bind(y);
+        here.push(y);
         if (f1(n) == 1) {
           this.t.lazy[y] = true;
+          at.push(y);
         }
       }
       this.t.imports.push(l);
+      this.t.import_at.push(at);
+      this.t.import_as.push(here);
       return true;
     } else if (k == S_ANN) {
       if (f3(n) == 1) {

@@ -5,19 +5,19 @@
 # Conventions of the exports: a value of 0 means an exception is pending (`rt_pending`) or, where that can
 # happen, that there is nothing; tests answer 1, 0 or, for an exception, -1.
 
-from mem import (copyb, copyw, g_box, g_nalloc, malloc, mem_init, mfree, mrealloc, si, sys, unbits);
+from mem import (zerow, copyb, copyw, g_box, g_nalloc, malloc, mem_init, mfree, mrealloc, si, sys, unbits);
 from hooks import (h_astep, h_bytes_like, h_bytes_percent, h_call, h_call_native, h_construct, h_eq, h_fneg, h_force_lazy, h_format_exc, h_gen_send, h_hash, h_percent, h_repr, h_sort_list, h_to_int);
-from names import (C_DOT, C_LT, C_UNDER, S_ForwardRef, S__0mapping, S__0sequence, S__0tb, S___all__, S___builtins__, S___cause__, S___contains__, S___context__, S___delitem__, S___dict__, S___doc__, S___file__, S___getitem__, S___hash__, S___init_subclass__, S___iter__, S___len__, S___main__, S___match_args__, S___module__, S___name__, S___notes__, S___package__, S___setitem__, S___spec__, S___suppress_context__, S__empty, S_builtins, S_code, S_exceptions, S_exit, S_from_bytes, S_fromhex, S_fromkeys, S_keys, S_maketrans);
-from value import (ELLIPSIS, FALSE, K_AGVAL, K_BOUND, K_CELL, K_CLASS, K_CLASSM, K_DICT, K_FUNC, K_INST, K_LAZY, K_LIST, K_MODULE, K_NATIVE, K_RANGE, K_SLICE, K_STATICM, K_SUPER, K_TUPLE, NONE, NOTIMPL, TAG, TRUE, T_ALIAS, T_ARITH, T_ASYNCGEN, T_BASEEXC, T_BASEEXCGROUP, T_BUILTINFN, T_BYTEARRAY, T_BYTES, T_CELL, T_CODET, T_COMPLEX, T_COROUTINE, T_COROWRAP, T_DICT, T_DITEMS, T_DKEYS, T_DVALUES, T_ELLIPSIST, T_EXC, T_EXCGROUP, T_FLOAT, T_FROZENDICT, T_FROZENSET, T_FUNCTION, T_GENERATOR, T_IMPORTERR, T_INT, T_ITERATOR, T_KBINT, T_KEYERR, T_LIST, T_LOOKUPERR, T_MAPT, T_METHOD, T_MODULE, T_NAMEERR, T_NONETYPE, T_NOTIMPLT, T_OBJECT, T_OSERR, T_RANGE, T_REVT, T_RUNTIMEERR, T_SET, T_STOPASYNC, T_STR, T_SYNTAXERR, T_SYSEXIT, T_TUPLE, T_TYPE, T_TYPEERR, T_UNBOUNDERR, T_UNICODEERR, T_UNION, T_VALUEERR, T_WARNING, a32, builder, built, by_free, by_n, by_p, bytes_of, cell1, cell2, cell3, cls, ends, flags, g_argv, g_exc, g_handled, g_nogc, g_sent, g_sp, g_stack, g_stack_end, g_stopval, g_types, init_names, int_of, intern, intern_at, intern_lit, is_i, is_seq, is_str, kind, known, list_add, list_of, lit, names_grow, push, put, putb, putl, puts, putu, schars, seq_at, seq_n, seq_p, set_flags, sn, sp, starts, str_eq, str_of, str_room, tuple1, tuple2, tuple_of, vcomplex, vlist, vtuple, w1);
+from names import (S___subclasshook__, S___prepare__, C_DOT, C_LT, C_UNDER, S_ForwardRef, S__0mapping, S__0sequence, S__0tb, S___all__, S___builtins__, S___cause__, S___contains__, S___context__, S___delitem__, S___dict__, S___doc__, S___file__, S___getitem__, S___hash__, S___init_subclass__, S___iter__, S___len__, S___main__, S___match_args__, S___module__, S___name__, S___notes__, S___package__, S___setitem__, S___spec__, S___suppress_context__, S__empty, S_builtins, S_code, S_exceptions, S_exit, S_from_bytes, S_fromhex, S_fromkeys, S_keys, S_maketrans);
+from value import (puti, ELLIPSIS, FALSE, K_AGVAL, K_BOUND, K_CELL, K_CLASS, K_CLASSM, K_DICT, K_FUNC, K_INST, K_LAZY, K_LIST, K_MODULE, K_NATIVE, K_RANGE, K_SLICE, K_STATICM, K_SUPER, K_TUPLE, NONE, NOTIMPL, TAG, TRUE, T_ALIAS, T_ARITH, T_ASYNCGEN, T_BASEEXC, T_BASEEXCGROUP, T_BUILTINFN, T_BYTEARRAY, T_BYTES, T_CELL, T_CODET, T_COMPLEX, T_COROUTINE, T_COROWRAP, T_DICT, T_DITEMS, T_DKEYS, T_DVALUES, T_ELLIPSIST, T_EXC, T_EXCGROUP, T_FLOAT, T_FROZENDICT, T_FROZENSET, T_FUNCTION, T_GENERATOR, T_IMPORTERR, T_INT, T_ITERATOR, T_KBINT, T_KEYERR, T_LIST, T_LOOKUPERR, T_MAPT, T_METHOD, T_MODULE, T_NAMEERR, T_NONETYPE, T_NOTIMPLT, T_OBJECT, T_OSERR, T_RANGE, T_REVT, T_RUNTIMEERR, T_SET, T_STOPASYNC, T_STR, T_SYNTAXERR, T_SYSEXIT, T_TUPLE, T_TYPE, T_TYPEERR, T_UNBOUNDERR, T_UNICODEERR, T_UNION, T_VALUEERR, T_WARNING, a32, builder, built, by_free, by_n, by_p, bytes_of, cell1, cell2, cell3, cls, ends, flags, g_argv, g_exc, g_handled, g_nogc, g_sent, g_sp, g_stack, g_stack_end, g_stopval, g_types, init_names, int_of, intern, intern_at, intern_lit, is_i, is_seq, is_str, kind, known, list_add, list_of, lit, names_grow, push, put, putb, putl, puts, putu, schars, seq_at, seq_n, seq_p, set_flags, sn, sp, starts, str_eq, str_of, str_room, tuple1, tuple2, tuple_of, vcomplex, vlist, vtuple, w1);
 from dict import (d_lacks, d_copy, d_del, d_get, d_key, d_keys, d_len, d_n, d_name, d_put, d_quick, d_set, d_val, is_dict, vdict, vset);
 from types import (INFO_GETATTR, INFO_SETATTR, c_bases, c_kind, c_mro, c_name, c_qualname, code_at, err, err2, exc_is, f_closure, g_builtins, g_codes, g_mcache, g_modules, g_ncodes, g_reprs, g_ver, i_cls, i_d, is_a, is_class, is_exc, is_inst, is_sub, lookup, m_file, m_name, seq_has, type_of, un, vclass, vfunc, vmodule);
 from big import (as_i64, g_i);
 from num import (fneg, g_from, g_len, trim);
 from host import (eprint, exit_with, g_out, import_names, lossy, read_file);
-from gc import (collect, g_nstatics, g_sources, g_statics, g_threshold);
-from ops import (g_reclimit, call_here, attr, attr_set, args_room, bind, binop, cmp, cv0, cv1, cv2, dict_set, eq, getattr, getattr_opt, getitem, hash, info, info_slots, iter, len, mod_dict, next, or_else, repr, set_add, setattr, setitem, to_list, to_seq, to_str, truth, unary);
+from gc import (g_atexit, g_weak_gone, g_weak_hook, collect, g_nstatics, g_sources, g_statics, g_threshold);
+from ops import (mod_get, delitem, g_reclimit, call_here, attr, attr_set, args_room, bind, binop, cmp, cv0, cv1, cv2, dict_set, eq, getattr, getattr_opt, getitem, hash, info, info_slots, iter, len, mod_dict, next, or_else, repr, set_add, setattr, setitem, to_list, to_seq, to_str, truth, unary);
 from text import (bytes_like, bytes_percent, convert, format, percent);
-from call import (astep, awaitable, build_class, call, call_func, force_lazy, g_budget, g_yfdone, g_ystate, gen_send, import_from, import_module, named, super_new, yf_step);
+from call import (class_ns, astep, awaitable, build_class, call, call_func, force_lazy, g_budget, g_yfdone, g_ystate, gen_send, import_from, import_module, named, super_new, yf_step);
 from construct import (construct, dict_update, eg_split, isinstance, parse_int, sort_list, to_int);
 from natives import (call_native, def_natives, g_rtmod, set_fill);
 
@@ -236,6 +236,8 @@ pub func init_methods(): void {
     wrap_native(T_BYTEARRAY, S_fromhex, K_CLASSM);
     wrap_native(T_FLOAT, S_fromhex, K_CLASSM);
     wrap_native(T_OBJECT, S___init_subclass__, K_CLASSM);
+    wrap_native(T_TYPE, S___prepare__, K_CLASSM);
+    wrap_native(T_OBJECT, S___subclasshook__, K_CLASSM);
     unmethod(T_STR);
     unmethod(T_BYTES);
     unmethod(T_BYTEARRAY);
@@ -520,6 +522,9 @@ pub func rt_main(argv: uint64, name: uint64): void {
             eprint(format_exc(e, true));
         }
     }
+    if (g_atexit != 0) {
+        let x = call(g_atexit, g_sp, 0, 0);
+    }
     exit_with(code);
 }
 
@@ -690,9 +695,18 @@ pub func format_exc(e: uint64, src: bool): uint64 {
 # The linker leaves out builtins that the program cannot name, and has them come here (compiler/src/reach.loup).
 @cexport
 @overflowWrapping
-pub func rt_left_out(): void {
+pub func rt_left_out(n: int32): void {
     let o = builder();
-    puts(o, lit("impy: this program calls a builtin whose name is not in its text. Please report it; IMPY_WHOLE=1 avoids it.\n"));
+    puts(o, lit("impy: this program calls "));
+    if (n < 0) {
+        puts(o, lit("a library function (at "));
+        puti(o, (0 - n - 1) as uint32 as uint64);
+        puts(o, lit(")"));
+    } else {
+        puts(o, lit("builtin number "));
+        puti(o, n as uint32 as uint64);
+    }
+    puts(o, lit(", whose name is not in its text. Please report it; IMPY_WHOLE=1 avoids it.\n"));
     eprint(built(o));
     exit_with(70);
 }
@@ -704,6 +718,12 @@ pub func rt_left_out(): void {
 pub func rt_poll(): uint32 {
     if (g_nalloc >= g_threshold and g_nogc == 0) {
         collect();
+        if (g_weak_gone and g_weak_hook != 0) {
+            g_weak_gone = false;
+            if (call(g_weak_hook, g_sp, 0, 0) == 0) {
+                return 1;
+            }
+        }
     }
     g_budget = g_budget - 1;
     if (g_budget < 0) {
@@ -1225,6 +1245,12 @@ pub func rt_cell_set(c: uint64, v: uint64): void {
 
 @cexport
 @overflowWrapping
+pub func rt_class_ns(name: uint64, bases: uint64, kw: uint64): uint64 {
+    return class_ns(name, bases, kw);
+}
+
+@cexport
+@overflowWrapping
 pub func rt_build_class(name: uint64, bases: uint64, kw: uint64, ns: uint64): uint64 {
     return build_class(name, bases, kw, ns);
 }
@@ -1631,6 +1657,20 @@ pub func rt_global(slot_at32: uint32, module: uint64, name: uint64): uint64 {
             return NONE;
         }
     }
+    if (d_name(g_builtins + 8, name) == 0) {
+        # after a star import: a builtin that is written in Python
+        let b = intern_lit("_builtins");
+        if (d_name(g_modules + 8, b) != 0) {
+            let m = import_module(b);
+            if (m == 0) {
+                return 0;
+            }
+            let x = mod_get(m, name);
+            if (x > 1 and not starts(name, "_")) {
+                return x;
+            }
+        }
+    }
     return rt_builtin(name);
 }
 
@@ -1688,9 +1728,36 @@ pub func rt_lazy(m: uint64, n: uint64): uint64 {
     return cell2(K_LAZY, m, n);
 }
 
+# Clear the old temporaries of the caller, up from `p`, so that they keep nothing alive.
+@cexport
+@overflowWrapping
+pub func rt_forget(p32: uint32): void {
+    let p = p32 as uint64;
+    if (p >= g_stack and p < g_sp) {
+        zerow(p, (g_sp - p) >> 3);
+    }
+}
+
+@cexport
+@overflowWrapping
+pub func rt_ns_set(ns: uint64, n: uint64, v: uint64): uint64 {
+    return unit(if (kind(ns) == K_DICT) {
+        dict_set(ns, n, v)
+    } else {
+        setitem(ns, n, v)
+    });
+}
+
 @cexport
 @overflowWrapping
 pub func rt_ns_get(ns: uint64, n: uint64): uint64 {
+    if (kind(ns) != K_DICT) {
+        let v = getitem(ns, n);
+        if (v == 0 and exc_is(T_KEYERR)) {
+            g_exc = 0;
+        }
+        return v;
+    }
     let r = d_get(ns + 8, n);
     return if (r == 1) {
         (0 as uint64)
@@ -1702,6 +1769,18 @@ pub func rt_ns_get(ns: uint64, n: uint64): uint64 {
 @cexport
 @overflowWrapping
 pub func rt_ns_del(ns: uint64, n: uint64): uint64 {
+    if (kind(ns) != K_DICT) {
+        let t = delitem(ns, n);
+        if (t > 1 and exc_is(T_KEYERR)) {
+            g_exc = 0;
+            return unbound(n);
+        }
+        return if (t > 1) {
+            (0 as uint64)
+        } else {
+            NONE
+        };
+    }
     let r = d_del(ns + 8, n);
     return if (r > 1) {
         NONE

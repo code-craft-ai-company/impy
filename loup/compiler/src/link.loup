@@ -1,5 +1,6 @@
 @mode(host.dual)
 # Combine the prebuilt object runtime with freshly generated functions, on top of Loup's host ABI.
+from system.env import (env);
 from tree import (text);
 from reach import (Reach);
 from program import (C_BYTES, C_COMPLEX, C_MODULE, C_TUPLE, Module, Program);
@@ -295,6 +296,9 @@ pub class ObjectRuntime {
       for (f in this.exports.keys()) {
         let i = this.exports[f] - first;
         if (f.startsWith("n_")) {
+          if (env("IMPY_MODULES").is_some()) {
+            print(i"native {$i$} {$f$}\n");
+          }
           native[i] = not need.containsKey(f);
         }
         if (p.used.containsKey(f) or need.containsKey(f) or ["rt_init", "rt_load", "rt_main", "rt_tb", "rt_left_out"].contains(f)) {
@@ -328,14 +332,17 @@ pub class ObjectRuntime {
       }
     }
     let o: list[int] = [];
-    let missing: list[int] = [0, CALL];
-    uleb(edits: missing, this.exports["rt_left_out"]);
-    append(edits: missing, [0, END]);
     for (i in 0..n) {
       if (live[i]) {
         uleb(edits: o, code[i].len());
         append(edits: o, code[i]);
       } else if (native[i]) {
+        # says which it was: 65 is `i32.const`
+        let missing: list[int] = [0, 65];
+        sleb(edits: missing, i);
+        missing.push(CALL);
+        uleb(edits: missing, this.exports["rt_left_out"]);
+        append(edits: missing, [0, END]);
         uleb(edits: o, missing.len());
         append(edits: o, missing);
       } else {

@@ -146,36 +146,13 @@ pub func compile(main: Source, argv: list[string], opt: Options): bytes {
   }
   let srcs = [main];
   let seen: dict[string, bool] = {};
+  let reach = Reach(env("IMPY_WHOLE").is_some());
+  let show = env("IMPY_MODULES").is_some(); # to see why a program is large
+  let library: list[int] = []; # sources that use builtins written in Python
   var i = 0;
   var want = opt.preload;
-  while (i < srcs.len()) {
-    let s = srcs[i];
-    let pkg = s.package();
-    for (m in s.scopes.imports) {
-      if (m[0] < 0) {
-        want.push(text(m[1]));
-        continue;
-      }
-      let r = resolve(pkg, m[0], if (m[1] >= 0) {
-        text(m[1])
-      } else {
-        ""
-      });
-      if (r.is_some()) {
-        for (j in 2..m.len()) {
-          want.push(r.unwrap() + "." + text(m[j]));
-        }
-        want.push(r.unwrap());
-      }
-    }
-    for (n in ["_typing", "string.templatelib"]) {
-      if (s.scopes.needs.containsKey(n)) {
-        want.push(n);
-      }
-    }
-    if (uses_library(s.scopes, libnames)) {
-      want.push("_builtins");
-    }
+  var links: list[list[int]] = []; # the imports taken in the last round
+  while (true) {
     for (w in want) {
       if (w.contains("*")) {
         continue;
@@ -197,13 +174,89 @@ pub func compile(main: Source, argv: list[string], opt: Options): bytes {
       }
     }
     want = [];
-    i += 1;
+    while (i < srcs.len()) {
+      let s = srcs[i];
+      for (n in ["_typing", "string.templatelib"]) {
+        if (s.scopes.needs.containsKey(n)) {
+          want.push(n);
+        }
+      }
+      safe {
+        reach.add(s);
+      }
+      if (uses_library(s.scopes, libnames)) {
+        if (show) {
+          print(i"{$s.name$} uses builtins of the library\n");
+        }
+        want.push("_builtins");
+        library.push(i);
+      }
+      i += 1;
+    }
+    if (seen.containsKey("_builtins")) {
+      safe {
+        while (library.len() > 0) {
+          reach.link(library.pop(), "_builtins");
+        }
+      }
+    }
+    safe {
+      for (k in links) {
+        let s = srcs[k[0]];
+        let m = s.scopes.imports[k[1]];
+        let r = target(s, m);
+        if (show) {
+          print(i"{$s.name$} imports {$r$}\n");
+        }
+        var n = "";
+        for (part in r.split(".")) {
+          n = if (n == "") {
+            part
+          } else {
+            n + "." + part
+          };
+          if (m[0] < 0 or n != r) {
+            reach.link(k[0], n);
+          }
+        }
+        if (m[0] >= 0) {
+          let here = s.scopes.import_as[k[1]];
+          for (j in 2..m.len()) {
+            if (text(m[j]) == "*") {
+              reach.link(k[0], r);
+            } else {
+              reach.link_name(k[0], r, text(m[j]), text(here[j - 2]));
+              reach.link(k[0], r + "." + text(m[j]));
+            }
+          }
+        }
+      }
+      links = [];
+      reach.run();
+      while (reach.wanted.len() > 0) {
+        let k = reach.wanted.pop();
+        links.push(k);
+        let s = srcs[k[0]];
+        let m = s.scopes.imports[k[1]];
+        let r = target(s, m);
+        if (r != "") {
+          for (j in 2..m.len()) {
+            want.push(r + "." + text(m[j]));
+          }
+          want.push(r);
+        }
+      }
+    }
+    if (want.len() == 0 and links.len() == 0) {
+      break;
+    }
   }
   safe {
     let rt = ObjectRuntime(resource("rt.wasm"));
     rt.read();
-    let reach = Reach(srcs, env("IMPY_WHOLE").is_some());
-    reach.run();
+    if (show) {
+      reach.show();
+    }
     let p = Program(rt.pages * 65536, rt.table, rt.exports, builtins, libnames, reach.left);
     let mods: list[Module] = [];
     for (i in 0..srcs.len()) {
@@ -235,7 +288,18 @@ pub func compile(main: Source, argv: list[string], opt: Options): bytes {
     }
     for (m in mods) {
       let g = Gen(p, m);
+      let first = p.codes.len();
       m.code = g.module();
+      if (show) {
+        var n = 0;
+        for (c in p.codes.slice(first)) {
+          n += c.body.len();
+          if (c.body.len() > 4000) {
+            print(i"{$c.body.len()$} {$text(m.name)$}.{$text(c.qualname)$}\n");
+          }
+        }
+        print(i"{$n$} {$text(m.name)$}\n");
+      }
     }
     let av: list[int] = [];
     for (a in argv) {
@@ -247,6 +311,22 @@ pub func compile(main: Source, argv: list[string], opt: Options): bytes {
     let t = table(p, mods);
     return rt.link(p, t, mn, argt, reach);
   }
+}
+## The module that an import of this source names, or "".
+func target(s: Source, m: list[int]): string {
+  if (m[0] < 0) {
+    return text(m[1]);
+  }
+  let r = resolve(s.package(), m[0], if (m[1] >= 0) {
+    text(m[1])
+  } else {
+    ""
+  });
+  return if (r.is_some()) {
+    r.unwrap()
+  } else {
+    ""
+  };
 }
 func uses_library(s: Scopes, libnames: dict[int, bool]): bool {
   for (x in s.s) {

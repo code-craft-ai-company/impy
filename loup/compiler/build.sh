@@ -32,6 +32,9 @@ awk '
 add natives.txt "$natives"
 add unicode.txt "$here/data/unicode.txt"
 add names.txt "$here/data/names.txt"
-while read -r f; do add "lib/$f" "$root/lib/$f"; done < <(cd "$root/lib" && find . -name '*.py' | sed 's,^\./,,' | LC_ALL=C sort)
+# The library: our own modules, and those taken from CPython (cpython/README.md)
+for d in lib cpython; do
+  while read -r f; do add "lib/$f" "$root/$d/$f"; done < <(cd "$root/$d" && find . -name '*.py' | sed 's,^\./,,' | LC_ALL=C sort)
+done
 printf '%s%16d%s' "$index" "${#index}" IMPYRES1 >>"$out.new"
 mv "$out.new" "$out"; echo "Built $out"

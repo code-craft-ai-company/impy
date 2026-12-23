@@ -15,12 +15,16 @@ class _Std:
     def writable(self): return True
     def fileno(self): return 1 if self.name == "<stdout>" else 2
 class _Err(_Std):
-    _b = ""
+    """The host writes whole lines only, so the start of a line waits for its end, or for the end of the program."""
+    _b = ""; _hooked = False
     def write(self, s):
         self._b += s; i = self._b.rfind("\n")
         if i >= 0: _rt.eprint(self._b[:i + 1]); self._b = self._b[i + 1:]
+        if self._b and not self._hooked: self._hooked = True; self._next = _rt.at_exit(self._finish)
         return len(s)
-    def flush(self):
+    def flush(self): pass
+    def _finish(self):
+        if self._next: self._next()
         if self._b: _rt.eprint(self._b); self._b = ""
 class _In:
     name = "<stdin>"
@@ -47,3 +51,45 @@ def getsizeof(o, d=0): return 16
 def getrefcount(o): return 2
 def is_finalizing(): return False
 def set_lazy_imports(mode): pass
+class _Info(tuple):
+    _names = ()
+    def __getattr__(self, n):
+        try: return self[self._names.index(n)]
+        except ValueError: raise AttributeError(f"'{self._title}' object has no attribute {n!r}") from None
+    def __repr__(self): return f"{self._title}({', '.join(f'{n}={v!r}' for n, v in zip(self._names, self))})"
+def _info(title, **k): return type(title.rpartition(".")[2], (_Info,), {"_names": tuple(k), "_title": title, "__match_args__": tuple(k), "n_fields": len(k), "n_sequence_fields": len(k), "n_unnamed_fields": 0})(k.values())
+float_info = _info("sys.float_info", max=1.7976931348623157e+308, max_exp=1024, max_10_exp=308, min=2.2250738585072014e-308, min_exp=-1021, min_10_exp=-307, dig=15, mant_dig=53, epsilon=2.220446049250313e-16, radix=2, rounds=1)
+int_info = _info("sys.int_info", bits_per_digit=30, sizeof_digit=4, default_max_str_digits=4300, str_digits_check_threshold=640)
+hash_info = _info("sys.hash_info", width=64, modulus=2305843009213693951, inf=314159, nan=0, imag=1000003, algorithm="siphash13", hash_bits=64, seed_bits=128, cutoff=0)
+thread_info = _info("sys.thread_info", name=None, lock=None, version=None)
+flags = _info("sys.flags", debug=0, inspect=0, interactive=0, optimize=0, dont_write_bytecode=1, no_user_site=0, no_site=0, ignore_environment=0, verbose=0, bytes_warning=0, quiet=0, hash_randomization=0, isolated=0, dev_mode=False, utf8_mode=1, warn_default_encoding=0, safe_path=False, int_max_str_digits=4300, gil=1, thread_inherit_context=0, context_aware_warnings=0)
+float_repr_style = "short"; api_version = 1013; abiflags = ""; copyright = "Copyright (c) 2001 Python Software Foundation.\nAll Rights Reserved."; dont_write_bytecode = True; platlibdir = "lib"; pycache_prefix = None
+prefix = exec_prefix = base_prefix = base_exec_prefix = ""; executable = ""; orig_argv = list(argv); warnoptions = []; _xoptions = {}; meta_path = []; path_hooks = []; path_importer_cache = {}; builtin_module_names = ("_rt", "builtins"); ps1 = ">>> "; ps2 = "... "
+def getdefaultencoding(): return "utf-8"
+getfilesystemencoding = getdefaultencoding
+def getfilesystemencodeerrors(): return "surrogateescape"
+def getswitchinterval(): return 0.005
+def setswitchinterval(n): pass
+def gettrace(): return None
+getprofile = gettrace
+def settrace(f): pass
+setprofile = settrace
+def audit(event, *args): pass
+def addaudithook(hook): pass
+_digits = 4300
+def get_int_max_str_digits(): return _digits
+def set_int_max_str_digits(maxdigits):
+    global _digits
+    if maxdigits and maxdigits < 640: raise ValueError("maxdigits must be 0 or larger than 640")
+    _digits = maxdigits
+def displayhook(value):
+    if value is not None: import builtins; builtins._ = None; stdout.write(repr(value) + "\n"); builtins._ = value
+def excepthook(t, value, tb): stderr.write(_rt.tb_lines(value) if value is not None else "NoneType: None\n")
+def unraisablehook(u): stderr.write(f"{getattr(u, 'err_msg', None) or 'Exception ignored in'}: {getattr(u, 'object', None)!r}\n{_rt.tb_lines(getattr(u, 'exc_value', None) or u)}")
+__displayhook__ = displayhook; __excepthook__ = excepthook; __unraisablehook__ = unraisablehook
+def _clear_type_cache(): pass
+_clear_internal_caches = _clear_type_cache
+def _is_gil_enabled(): return True
+def _is_interned(s): return _rt.intern(s) is s
+def is_stack_trampoline_active(): return False
+def get_lazy_imports(): return "normal"

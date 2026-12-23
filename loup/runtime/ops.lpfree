@@ -1,12 +1,12 @@
 @mode(freestanding)
 # The object protocol: attributes, truth, equality, hashing, operators, containers, iteration, repr.
 
-from mem import (call_code, bits, cmpb, copyb, copyw, eqb, si, stop, ui, unbits, wasm_fill, zerow);
+from mem import (obj, call_code, bits, cmpb, copyb, copyw, eqb, si, stop, ui, unbits, wasm_fill, zerow);
 from hooks import (h_call_native, h_astep, h_bytes_like, h_bytes_percent, h_call, h_force_lazy, h_gen_send, h_percent);
-from names import (S___post_init__, C_UNDER, C_0, C_COMMA, C_DOT, C_DQUOTE, C_EQUALS, C_GT, C_LBRACE, C_LBRACKET, C_LPAREN, C_LT, C_PLUS, C_QUOTE, C_RBRACE, C_RBRACKET, C_RPAREN, C_b, C_j, S__0slots, S__0tb, S__0typelike, S___abstractmethods__, S___add__, S___and__, S___annotate__, S___annotations__, S___args__, S___base__, S___bases__, S___bool__, S___call__, S___cause__, S___class__, S___class_getitem__, S___closure__, S___code__, S___contains__, S___context__, S___defaults__, S___delattr__, S___delete__, S___delitem__, S___dict__, S___doc__, S___eq__, S___file__, S___floordiv__, S___func__, S___ge__, S___get__, S___getattr__, S___getattribute__, S___getitem__, S___globals__, S___gt__, S___hash__, S___iadd__, S___iand__, S___ifloordiv__, S___ilshift__, S___imatmul__, S___imod__, S___imul__, S___index__, S___init__, S___invert__, S___ior__, S___ipow__, S___irshift__, S___isub__, S___iter__, S___itruediv__, S___ixor__, S___kwdefaults__, S___le__, S___len__, S___lshift__, S___lt__, S___matmul__, S___missing__, S___mod__, S___module__, S___mro__, S___mul__, S___name__, S___ne__, S___neg__, S___new__, S___next__, S___or__, S___origin__, S___parameters__, S___pos__, S___pow__, S___qualname__, S___radd__, S___rand__, S___repr__, S___rfloordiv__, S___rlshift__, S___rmatmul__, S___rmod__, S___rmul__, S___ror__, S___rpow__, S___rrshift__, S___rshift__, S___rsub__, S___rtruediv__, S___rxor__, S___self__, S___set__, S___setattr__, S___setitem__, S___str__, S___sub__, S___suppress_context__, S___traceback__, S___truediv__, S___type_params__, S___wrapped__, S___xor__, S__empty, S_ag_running, S_args, S_builtins, S_cell_contents, S_co_argcount, S_co_filename, S_co_firstlineno, S_co_flags, S_co_kwonlyargcount, S_co_name, S_co_posonlyargcount, S_co_qualname, S_co_varnames, S_code, S_cr_frame, S_cr_running, S_denominator, S_errno, S_exceptions, S_f_code, S_f_lineno, S_fdel, S_fget, S_filename, S_fset, S_gi_frame, S_gi_running, S_imag, S_message, S_name, S_numerator, S_obj, S_path, S_real, S_start, S_step, S_stop, S_strerror, S_tb_frame, S_tb_lineno, S_tb_next, S_value);
-from value import (g_stack, set_flags, DBL, ELLIPSIS, FALSE, I_CALL, I_CORO, I_DICT, I_ENUM, I_FILTER, I_GET, I_MAP, I_RANGE, I_REV, I_REVDICT, I_SEQ, I_STR, I_ZIP, K_BIG, K_BOUND, K_BYTES, K_CELL, K_CLASS, K_CLASSM, K_COMPLEX, K_DICT, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_LIST, K_MODULE, K_NATIVE, K_PROPERTY, K_RANGE, K_SET, K_SLICE, K_STATICM, K_STR, K_SUPER, K_TUPLE, K_VIEW, NOLIMIT, NONE, NOTIMPL, TAG, TRUE, T_ALIAS, T_ATTRERR, T_BASEEXC, T_BASEEXCGROUP, T_BYTEARRAY, T_CODET, T_FRAMET, T_IMPORTERR, T_INDEXERR, T_INT, T_KEYERR, T_MEMERR, T_NAMEERR, T_NONETYPE, T_OBJECT, T_OSERR, T_OVERFLOW, T_RANGE, T_RECERR, T_RUNTIMEERR, T_STOPITER, T_SUPER, T_TRACEBACKT, T_TYPE, T_TYPEERR, T_UNION, T_VALUEERR, T_ZERODIV, VNAN, a32, ascii_str, builder, built, by_n, by_p, by_remove, by_room, by_splice, bytes_of, cell2, cell3, char_at, char_len, cls, flags, flt, g_exc, g_nogc, g_sp, g_stack_end, g_stopval, int_of, is_ascii, is_bool, is_f, is_i, is_lit, is_seq, is_str, kind, list_add, list_clear, list_of, list_remove, list_room, list_splice, push, put, putb, putc, puti, putl, puts, putu, putx, schars, seq_at, seq_n, seq_p, sn, sp, starts, str_char, str_cmp, str_eq, str_hash, str_of, str_room, tuple1, tuple2, tuple_of, vb, vbytes, vcomplex, vf, vi32, viter, vlist, vtuple, w1, w2, w3, w4);
+from names import (S___spec__, S___package__, S___post_init__, C_UNDER, C_0, C_COMMA, C_DOT, C_DQUOTE, C_EQUALS, C_GT, C_LBRACE, C_LBRACKET, C_LPAREN, C_LT, C_PLUS, C_QUOTE, C_RBRACE, C_RBRACKET, C_RPAREN, C_b, C_j, S__0slots, S__0tb, S__0typelike, S___abstractmethods__, S___add__, S___and__, S___annotate__, S___annotations__, S___args__, S___base__, S___bases__, S___bool__, S___call__, S___cause__, S___class__, S___class_getitem__, S___closure__, S___code__, S___contains__, S___context__, S___defaults__, S___delattr__, S___delete__, S___delitem__, S___dict__, S___doc__, S___eq__, S___file__, S___floordiv__, S___func__, S___ge__, S___get__, S___getattr__, S___getattribute__, S___getitem__, S___globals__, S___gt__, S___hash__, S___iadd__, S___iand__, S___ifloordiv__, S___ilshift__, S___imatmul__, S___imod__, S___imul__, S___index__, S___init__, S___invert__, S___ior__, S___ipow__, S___irshift__, S___isub__, S___iter__, S___itruediv__, S___ixor__, S___kwdefaults__, S___le__, S___len__, S___lshift__, S___lt__, S___matmul__, S___missing__, S___mod__, S___module__, S___mro__, S___mul__, S___name__, S___ne__, S___neg__, S___new__, S___next__, S___or__, S___origin__, S___parameters__, S___pos__, S___pow__, S___qualname__, S___radd__, S___rand__, S___repr__, S___rfloordiv__, S___rlshift__, S___rmatmul__, S___rmod__, S___rmul__, S___ror__, S___rpow__, S___rrshift__, S___rshift__, S___rsub__, S___rtruediv__, S___rxor__, S___self__, S___set__, S___setattr__, S___setitem__, S___str__, S___sub__, S___suppress_context__, S___traceback__, S___truediv__, S___type_params__, S___wrapped__, S___xor__, S__empty, S_ag_running, S_args, S_builtins, S_cell_contents, S_co_argcount, S_co_filename, S_co_firstlineno, S_co_flags, S_co_kwonlyargcount, S_co_name, S_co_posonlyargcount, S_co_qualname, S_co_varnames, S_code, S_cr_frame, S_cr_running, S_denominator, S_errno, S_exceptions, S_f_code, S_f_lineno, S_fdel, S_fget, S_filename, S_fset, S_gi_frame, S_gi_running, S_imag, S_message, S_name, S_numerator, S_obj, S_path, S_real, S_start, S_step, S_stop, S_strerror, S_tb_frame, S_tb_lineno, S_tb_next, S_value);
+from value import (intern_lit, intern, g_stack, set_flags, DBL, ELLIPSIS, FALSE, I_CALL, I_CORO, I_DICT, I_ENUM, I_FILTER, I_GET, I_MAP, I_RANGE, I_REV, I_REVDICT, I_SEQ, I_STR, I_ZIP, K_BIG, K_BOUND, K_BYTES, K_CELL, K_CLASS, K_CLASSM, K_COMPLEX, K_DICT, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_LIST, K_MODULE, K_NATIVE, K_PROPERTY, K_RANGE, K_SET, K_SLICE, K_STATICM, K_STR, K_SUPER, K_TUPLE, K_VIEW, NOLIMIT, NONE, NOTIMPL, TAG, TRUE, T_ALIAS, T_ATTRERR, T_BASEEXC, T_BASEEXCGROUP, T_BYTEARRAY, T_CODET, T_FRAMET, T_IMPORTERR, T_INDEXERR, T_INT, T_KEYERR, T_MEMERR, T_NAMEERR, T_NONETYPE, T_OBJECT, T_OSERR, T_OVERFLOW, T_RANGE, T_RECERR, T_RUNTIMEERR, T_STOPITER, T_SUPER, T_TRACEBACKT, T_TYPE, T_TYPEERR, T_UNION, T_VALUEERR, T_ZERODIV, VNAN, a32, ascii_str, builder, built, by_n, by_p, by_remove, by_room, by_splice, bytes_of, cell2, cell3, char_at, char_len, cls, flags, flt, g_exc, g_nogc, g_sp, g_stack_end, g_stopval, int_of, is_ascii, is_bool, is_f, is_i, is_lit, is_seq, is_str, kind, list_add, list_clear, list_of, list_remove, list_room, list_splice, push, put, putb, putc, puti, putl, puts, putu, putx, schars, seq_at, seq_n, seq_p, sn, sp, starts, str_char, str_cmp, str_eq, str_hash, str_of, str_room, tuple1, tuple2, tuple_of, vb, vbytes, vcomplex, vf, vi32, viter, vlist, vtuple, w1, w2, w3, w4);
 from dict import (d_quick, FAILED, MISSING, d_copy, d_del, d_free, d_get, d_init, d_key, d_keys, d_len, d_merge, d_n, d_name, d_put, d_set, d_take, d_val, dict_copy, is_dict, set_copy, vdict, vset);
-from types import (code_slots, GEN_DONE, INFO_GETATTR, INFO_SETATTR, INFO_SIMPLE, c_bases, c_builtin, c_kind, c_meta, c_mro, c_name, c_qualname, classes_changed, code_at, code_flags, code_npos, err, err1, err2, err_str, exc_is, f_annotate, f_closure, f_code, f_defaults, f_kwdefaults, f_module, f_name, f_qualname, g_reprs, g_ver, gen_func, i_cls, i_d, i_payload, is_class, is_exc, is_inst, is_native, is_sub, key_err, lookup, lookup_user, m_file, m_name, m_slots, plural, say, seq_has, tname, type_of, un, user_dunder, vinst);
+from types import (g_modules, g_code_objects, code_slots, GEN_DONE, INFO_GETATTR, INFO_SETATTR, INFO_SIMPLE, c_bases, c_builtin, c_kind, c_meta, c_mro, c_name, c_qualname, classes_changed, code_at, code_flags, code_npos, err, err1, err2, err_str, exc_is, f_annotate, f_closure, f_code, f_defaults, f_kwdefaults, f_module, f_name, f_qualname, g_reprs, g_ver, gen_func, i_cls, i_d, i_payload, is_class, is_exc, is_inst, is_native, is_sub, key_err, lookup, lookup_user, m_file, m_name, m_slots, plural, say, seq_has, tname, type_of, un, user_dunder, vinst);
 from big import (as_i64, as_int, big_i64, g_i, g_quot, g_rem, int_add, int_bitop, int_bits, int_cmp, int_divmod, int_float, int_mul, int_neg, int_negate, int_of_float, int_pow, int_ratio, int_shl, int_shr, int_sub, put_int, vint);
 from unicode import (U_HIDDEN, uis);
 from num import (copysign, f2i, fabs, fatan2, fcos, fexp, ffloor, fhypot, finite, flog, fmod, fneg, fpow, fsign, fsin, g_f, is_inf, is_nan, is_whole, put_float, py_fmod);
@@ -334,6 +334,9 @@ pub func getattr_opt(o: uint64, name: uint64): uint64 {
                 return x;
             }
         }
+        if (r == 0 and c == cls(T_FRAMET)) {
+            return special_attr(o, name);
+        }
         return r;
     }
     if (k == K_CLASS) {
@@ -398,6 +401,12 @@ pub func getattr_opt(o: uint64, name: uint64): uint64 {
         if (name == S___dict__) {
             return mod_dict(o);
         }
+        if (name == S___doc__ and m_file(o) != NONE) {
+            return or_else(bufGetU64(code_at(bufGetU32(o, 15)), 7), NONE);
+        }
+        if (name == S___doc__ or name == S___spec__ or name == S___package__) {
+            return NONE;
+        }
         if (starts(name, "__")) {
             return 0;
         }
@@ -432,7 +441,7 @@ pub func getattr_opt(o: uint64, name: uint64): uint64 {
         while (i < n) {
             let a = d_name(seq_at(mro, i) + 8, name);
             if (a != 0) {
-                let r = bind(a, if (ob == oc) {
+                let r = bind(a, if (ob == oc or name == S___new__) {
                     (0 as uint64)
                 } else {
                     ob
@@ -556,6 +565,47 @@ pub func inst_getattr(o: uint64, name: uint64): uint64 {
     };
 }
 
+# After a change to a dict that shows the names of a module: change them there too.
+@overflowWrapping
+pub func mod_sync(d: uint64): void {
+    if ((flags(d) & 2) == 0) {
+        return;
+    }
+    let m = bufGetU64(d, 4);
+    for (var i: uint64 = 0; i < d_n(d + 8); i = i + 1) {
+        if (d_key(d + 8, i) != 0 and is_str(d_key(d + 8, i))) {
+            mod_set(m, d_key(d + 8, i), d_val(d + 8, i));
+        }
+    }
+    let s = m_slots(m) + 8;
+    for (var i: uint64 = 0; i < d_n(s); i = i + 1) {
+        if (d_key(s, i) != 0 and d_name(d + 8, d_key(s, i)) == 0) {
+            bufSetU64(bufGetU32(m, 1) + int_of(d_val(s, i)) * 8, 0, 0);
+        }
+    }
+    let more = m + 8;
+    for (var i: uint64 = 0; i < d_n(more); i = i + 1) {
+        let k = d_key(more, i);
+        if (k != 0 and d_get(d + 8, k) == 0) {
+            let x = d_del(more, k);
+        }
+    }
+}
+
+# Give a name of a module a value; 0 takes it away.
+@overflowWrapping
+pub func mod_set(m: uint64, name0: uint64, v: uint64): void {
+    let name = intern(name0);
+    let p = mod_slot(m, name);
+    if (p != 0) {
+        bufSetU64(p, 0, v);
+    } else if (v == 0) {
+        let x = d_del(m + 8, name);
+    } else if (name != S___name__) {
+        let x = d_set(m + 8, name, v);
+    }
+}
+
 # `obj.__dict__`: the attributes move into a dict object that both sides then use.
 @overflowWrapping
 pub func share_dict(o: uint64): uint64 {
@@ -602,7 +652,16 @@ pub func mod_get(m: uint64, name: uint64): uint64 {
 
 @overflowWrapping
 pub func mod_dict(m: uint64): uint64 {
-    let d = vdict(0);
+    var d = bufGetU64(m, 8);
+    if (d == 0) {
+        d = obj(K_DICT, 40);
+        set_flags(d, 2);
+        bufSetU64(d, 4, m);
+        d_init(d + 8);
+        bufSetU64(m, 8, d);
+    } else {
+        d_free(d + 8);
+    }
     let s = m_slots(m) + 8;
     d_put(d + 8, S___name__, m_name(m));
     for (var i: uint64 = 0; i < d_n(s); i = i + 1) {
@@ -924,8 +983,12 @@ pub func object_setattr(o: uint64, name: uint64, v: uint64): uint64 {
         if (name == S___context__ and not ok) {
             return err2(T_TYPEERR, "exception context must be None or derive from BaseException");
         }
-        if (name == S___traceback__ and v != NONE and type_of(v) != cls(T_TRACEBACKT)) {
-            return err2(T_TYPEERR, "__traceback__ must be a traceback or None");
+        if (name == S___traceback__) {
+            return if (set_traceback(o, v)) {
+                (1 as uint64)
+            } else {
+                (2 as uint64)
+            };
         }
     }
     if (c == cls(T_OBJECT) or c == cls(T_ALIAS) or c == cls(T_UNION)) {
@@ -1124,6 +1187,68 @@ pub func plain_inst(id: uint64): uint64 {
     return vinst(cls(id), 0);
 }
 
+# The code object of a function; there is one for each, made when it is asked for.
+
+@overflowWrapping
+pub func code_object(c: uint64): uint64 {
+    if (g_code_objects == 0) {
+        g_code_objects = vdict(0);
+    }
+    let key = TAG | (c >> 3);
+    let old = d_get(g_code_objects + 8, key);
+    if (old != 0) {
+        return old;
+    }
+    let o = plain_inst(T_CODET);
+    let d = o + 8;
+    let none = tuple_of(0, 0);
+    let x = d_set(g_code_objects + 8, key, o);
+    d_put(d, S_co_name, bufGetU64(c, 4));
+    d_put(d, S_co_qualname, bufGetU64(c, 5));
+    d_put(d, S_co_filename, bufGetU64(c, 6));
+    d_put(d, S_co_firstlineno, vi32(bufGetU32(c, 6)));
+    d_put(d, S_co_argcount, vi32(code_npos(c)));
+    d_put(d, S_co_posonlyargcount, vi32(bufGetU32(c, 3)));
+    d_put(d, S_co_kwonlyargcount, vi32(bufGetU32(c, 4)));
+    d_put(d, S_co_varnames, tuple_of(c + 64, bufGetU32(c, 7)));
+    d_put(d, intern_lit("co_nlocals"), vi32(bufGetU32(c, 7)));
+    let fl = code_flags(c);
+    let g = fl & 12;
+    d_put(d, S_co_flags, TAG | 3 | ((fl & 3) << 2) | (if (g == 4) {
+        (32 as uint64)
+    } else if (g == 8) {
+        (128 as uint64)
+    } else if (g == 12) {
+        (512 as uint64)
+    } else {
+        (0 as uint64)
+    }));
+    d_put(d, intern_lit("co_consts"), tuple1(or_else(bufGetU64(c, 7), NONE)));
+    d_put(d, intern_lit("co_names"), none);
+    d_put(d, intern_lit("co_freevars"), none);
+    d_put(d, intern_lit("co_cellvars"), none);
+    d_put(d, intern_lit("co_stacksize"), TAG | 1);
+    d_put(d, intern_lit("co_code"), bytes_of(0, 0, 0));
+    return o;
+}
+
+# The names of a frame's module, which is the one that comes from the same file.
+@overflowWrapping
+func frame_globals(f: uint64): uint64 {
+    let code = d_name(f + 8, S_f_code);
+    let file = d_name(code + 8, S_co_filename);
+    var e = bufGetU32(g_modules + 8, 0);
+    let end = e + bufGetU32(g_modules + 8, 1) * 24;
+    while (e != end) {
+        let m = bufGetU64(e, 2);
+        if (kind(m) == K_MODULE and m_file(m) == file) {
+            return mod_dict(m);
+        }
+        e = e + 24;
+    }
+    return vdict(0);
+}
+
 # Traceback objects, outermost frame first, built on demand from the recorded (code, line) pairs.
 @overflowWrapping
 pub func traceback(o: uint64): uint64 {
@@ -1135,21 +1260,49 @@ pub func traceback(o: uint64): uint64 {
     for (var i: uint64 = 0; i + 1 < seq_n(l); i = i + 2) {
         let c = code_at(int_of(seq_at(l, i)));
         let line = seq_at(l, i + 1);
-        let code = plain_inst(T_CODET);
+        let code = code_object(c);
         let f = plain_inst(T_FRAMET);
         let t = plain_inst(T_TRACEBACKT);
-        d_put(code + 8, S_co_name, bufGetU64(c, 4));
-        d_put(code + 8, S_co_qualname, bufGetU64(c, 5));
-        d_put(code + 8, S_co_filename, bufGetU64(c, 6));
-        d_put(code + 8, S_co_firstlineno, vi32(bufGetU32(c, 6)));
         d_put(f + 8, S_f_code, code);
         d_put(f + 8, S_f_lineno, line);
+        d_put(f + 8, S__0tb, seq_at(l, i));
+        d_put(f + 8, intern_lit("f_back"), NONE);
+        d_put(f + 8, intern_lit("f_lasti"), TAG);
+        d_put(t + 8, intern_lit("tb_lasti"), TAG);
         d_put(t + 8, S_tb_next, nxt);
         d_put(t + 8, S_tb_lineno, line);
         d_put(t + 8, S_tb_frame, f);
         nxt = t;
     }
     return nxt;
+}
+
+# Record a traceback object, or None, as that of an exception. False if it is something else.
+@overflowWrapping
+pub func set_traceback(e: uint64, v: uint64): bool {
+    if (v != NONE and type_of(v) != cls(T_TRACEBACKT)) {
+        let x = err(T_TYPEERR, "__traceback__ must be a traceback or None");
+        return false;
+    }
+    let l = vlist(4);
+    var t = v;
+    while (t != NONE and t != 0 and type_of(t) == cls(T_TRACEBACKT)) {
+        let f = or_else(d_name(t + 8, S_tb_frame), NONE);
+        if (type_of(f) == cls(T_FRAMET)) {
+            push(l, or_else(d_name(t + 8, S_tb_lineno), TAG));
+            push(l, or_else(d_name(f + 8, S__0tb), TAG));
+        }
+        t = d_name(t + 8, S_tb_next);
+    }
+    # outermost first in a traceback, innermost first in the record
+    let n = seq_n(l);
+    for (var i: uint64 = 0; i < n / 2; i = i + 1) {
+        let a = seq_at(l, i);
+        bufSetU64(seq_p(l), i, seq_at(l, n - 1 - i));
+        bufSetU64(seq_p(l), n - 1 - i, a);
+    }
+    d_put(i_d(e), S__0tb, l);
+    return true;
 }
 
 # ---------------------------------------------------------------- attributes that are not stored as such
@@ -1256,6 +1409,15 @@ pub func module_name(f: uint64): uint64 {
 
 @overflowWrapping
 pub func special_attr(o: uint64, n: uint64): uint64 {
+    if (kind(o) == K_INST and i_cls(o) == cls(T_FRAMET)) {
+        if (is_lit(n, "f_globals")) {
+            return frame_globals(o);
+        }
+        if (is_lit(n, "f_locals")) {
+            return vdict(0);
+        }
+        return 0;
+    }
     if (n == S___class__) {
         return type_of(o);
     }
@@ -1313,31 +1475,7 @@ pub func special_attr(o: uint64, n: uint64): uint64 {
             return or_else(f_closure(o), NONE);
         }
         if (n == S___code__) {
-            return o;
-        }
-        if (n == S_co_name) {
-            return bufGetU64(c, 4);
-        }
-        if (n == S_co_argcount) {
-            return vi32(code_npos(c));
-        }
-        if (n == S_co_varnames) {
-            return tuple_of(c + 64, bufGetU32(c, 7));
-        }
-        if (n == S_co_firstlineno) {
-            return vi32(bufGetU32(c, 6));
-        }
-        if (n == S_co_flags) {
-            return vi32(code_flags(c));
-        }
-        if (n == S_co_filename) {
-            return bufGetU64(c, 6);
-        }
-        if (n == S_co_kwonlyargcount) {
-            return vi32(bufGetU32(c, 4));
-        }
-        if (n == S_co_posonlyargcount) {
-            return vi32(bufGetU32(c, 3));
+            return code_object(c);
         }
         return 0;
     }
@@ -2260,7 +2398,7 @@ pub func hash(v: uint64): uint64 {
         return h;
     }
     if (k == K_SET or k == K_DICT) {
-        if (flags(v) == 0) {
+        if ((flags(v) & 1) == 0) {
             return unhashable(v);
         }
         if (not deeper()) {
@@ -3064,12 +3202,13 @@ pub func binop_any(op: uint64, a: uint64, b: uint64, inplace: bool): uint64 {
         return set_op(op, a, b, inplace);
     }
     if (op == 9 and ka == K_DICT and kb == K_DICT) {
-        let d = if (inplace and flags(a) == 0) {
+        let d = if (inplace and (flags(a) & 1) == 0) {
             a
         } else {
-            dict_copy(a, flags(a))
+            dict_copy(a, flags(a) & 1)
         };
         let t8 = d_merge(d + 8, b + 8);
+        mod_sync(d);
         if (t8 > 1) {
             return 0;
         }
@@ -3967,6 +4106,12 @@ pub func setitem(o: uint64, i: uint64, v: uint64): uint64 {
     if (k == K_DICT and flags(u) == 0) {
         return dict_set(u, i, v);
     }
+    if (k == K_DICT and (flags(u) & 2) != 0) {
+        if (is_str(i)) {
+            mod_set(bufGetU64(u, 4), i, v);
+        }
+        return dict_set(u, i, v);
+    }
     if (k == K_LIST) {
         if (sl) {
             let t = to_list(v);
@@ -4068,8 +4213,11 @@ pub func delitem(o: uint64, i: uint64): uint64 {
     let u = un(o);
     let k = kind(u);
     let bytes_too = k == K_BYTES and flags(u) != 0;
-    if (k == K_DICT and flags(u) == 0) {
+    if (k == K_DICT and (flags(u) & 1) == 0) {
         let r = d_del(u + 8, i);
+        if (r > 1 and flags(u) != 0 and is_str(i)) {
+            mod_set(bufGetU64(u, 4), i, 0);
+        }
         if (r == 1) {
             unhashable_as(i, "a dict key");
             return 2;
@@ -4890,7 +5038,7 @@ pub func put_keys(o: uint64, d: uint64, vals: bool): uint64 {
 # Everything whose repr names its elements, with a guard against containing itself.
 @overflowWrapping
 pub func put_container(o: uint64, v: uint64, k: uint64): uint64 {
-    let fz = flags(v) != 0;
+    let fz = (flags(v) & 1) != 0;
     if (k == K_LIST) {
         putb(o, C_LBRACKET);
         let t15 = put_items(o, v);
@@ -5219,6 +5367,13 @@ pub func put_exc_repr(o: uint64, v: uint64): uint64 {
     return 1;
 }
 
+# Whether an instance has this method from a builtin type other than `object`.
+@overflowWrapping
+pub func own_native(v: uint64, name: uint64): bool {
+    let f = lookup(i_cls(v), name);
+    return f != 0 and is_native(f) and bufGetU32(f, 6) > T_OBJECT;
+}
+
 # str(), as a string object (which may be v itself).
 @overflowWrapping
 pub func to_str(v: uint64): uint64 {
@@ -5246,8 +5401,13 @@ pub func to_str(v: uint64): uint64 {
         if (is_exc(v)) {
             return exc_str(v);
         }
-        if (user_dunder(v, S___repr__) == 0 and is_str(i_payload(v))) {
-            return i_payload(v);
+        if (i_payload(v) != 0 and own_native(v, S___str__)) {
+            # the class has taken `__str__` or `__repr__` from a builtin type
+            return if (is_str(i_payload(v)) and bufGetU32(lookup(i_cls(v), S___str__), 1) != 2) {
+                i_payload(v)
+            } else {
+                repr(i_payload(v))
+            };
         }
     }
     return repr(v);
