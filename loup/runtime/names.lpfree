@@ -324,6 +324,7 @@ pub var S_upper: uint64 = 0;
 pub var S_value: uint64 = 0;
 pub var S_write: uint64 = 0;
 pub var S___annotations_cache__: uint64 = 0;
+pub var S___weakref__: uint64 = 0;
 pub var S___unpacked__: uint64 = 0;
 pub var S___orig_class__: uint64 = 0;
 pub var S_register: uint64 = 0;

@@ -451,7 +451,15 @@ pub class Gen {
     for (i in 0..npos + nkw) {
       ps.push(p.name(params[i]));
     }
-    p.codes.push(Code(n0, q, fl, d, ps, npos, nposonly, nkw, flags, this.f.line, qual));
+    let nfree = if (flags >= 0 and sc.s[scope].free.len() > 0) {
+      sc.s[scope].free.len() / 2
+    } else {
+      0
+    };
+    for (i in 0..nfree) {
+      ps.push(p.name(sc.s[scope].free[2 * i + 1]));
+    }
+    p.codes.push(Code(n0, q, fl, d, ps, npos, nposonly, nkw, flags, this.f.line, qual, nfree));
     let f = Frame(scope, id);
     f.line = this.f.line;
     f.gen_ = (flags & 12) != 0;

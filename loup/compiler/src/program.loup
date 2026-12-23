@@ -18,7 +18,8 @@ pub class Code {
   pub let qual: int;
   pub let file: int;
   pub let doc: int;
-  pub let params: list[int]; # constant slots; doc -1 if there is none
+  pub let params: list[int]; # constant slots, first of the parameters and then of the free variables; doc -1 if there is none
+  pub let nfree: int;
   pub let npos: int;
   pub let nposonly: int;
   pub let nkw: int;
@@ -27,7 +28,7 @@ pub class Code {
   pub var nslots: int;
   pub var body: bytes;
   pub let qualname: int;
-  new(name: int, qual: int, file: int, doc: int, params: list[int], npos: int, nposonly: int, nkw: int, flags: int, line: int, qualname: int) {
+  new(name: int, qual: int, file: int, doc: int, params: list[int], npos: int, nposonly: int, nkw: int, flags: int, line: int, qualname: int, nfree: int) {
     this.name = name;
     this.qual = qual;
     this.file = file;
@@ -41,6 +42,7 @@ pub class Code {
     this.nslots = 0;
     this.body = b"";
     this.qualname = qualname;
+    this.nfree = nfree;
   }
 }
 pub class Module {

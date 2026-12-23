@@ -3,6 +3,7 @@ def _f(): yield
 async def _c(): pass
 async def _a(): yield
 FunctionType = LambdaType = type(_f); GeneratorType = type(_f()); _co = _c(); CoroutineType = type(_co); _co.close(); AsyncGeneratorType = type(_a()); BuiltinFunctionType = BuiltinMethodType = type(len); ModuleType = type(_rt); NoneType = type(None); EllipsisType = type(...); NotImplementedType = type(NotImplemented); GenericAlias = type(list[int]); UnionType = type(int | str)
+def _cell(): x = 1; return type((lambda: x).__closure__[0])
 class _M:
     def m(self): pass
 MethodType = type(_M().m)
@@ -12,7 +13,9 @@ class SimpleNamespace:
     def __eq__(self, o): return self.__dict__ == o.__dict__ if isinstance(o, SimpleNamespace) else NotImplemented
     def __replace__(self, /, **k): return SimpleNamespace(**{**self.__dict__, **k})
 class mappingproxy:
-    def __init__(self, m): self._m = m
+    def __init__(self, mapping):
+        if not hasattr(mapping, "__getitem__") or isinstance(mapping, (list, tuple, str, bytes, bytearray)): raise TypeError(f"mappingproxy() argument must be a mapping, not {type(mapping).__name__}")
+        self._m = mapping
     def __getitem__(self, k): return self._m[k]
     def __iter__(self): return iter(self._m)
     def __len__(self): return len(self._m)
@@ -39,7 +42,7 @@ CodeType = type(_f.__code__); BuiltinMethodType = type(len); MethodWrapperType =
 def _tb():
     try: raise ValueError
     except ValueError as e: return e.__traceback__
-TracebackType = type(_tb()); FrameType = type(_tb().tb_frame); GetSetDescriptorType = MemberDescriptorType = type("getset_descriptor", (), {}); CellType = type("cell", (), {}); CapsuleType = type("PyCapsule", (), {}); AsyncGeneratorType = type(_a())
+TracebackType = type(_tb()); FrameType = type(_tb().tb_frame); GetSetDescriptorType = MemberDescriptorType = type("getset_descriptor", (), {}); CellType = _cell(); CapsuleType = type("PyCapsule", (), {}); AsyncGeneratorType = type(_a())
 def prepare_class(name, bases=(), kwds=None):
     k = dict(kwds or {}); m = k.pop("metaclass") if "metaclass" in k else type(bases[0]) if bases else type
     if isinstance(m, type):

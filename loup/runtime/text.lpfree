@@ -6,7 +6,7 @@
 from mem import (copyb, eqb, si, stop, ui, unbits, zerow);
 from hooks import (h_call, h_to_int);
 from names import (C_0, C_1, C_9, C_BANG, C_CARET, C_COLON, C_COMMA, C_DOT, C_EQUALS, C_GT, C_HASH, C_LBRACE, C_LBRACKET, C_LPAREN, C_LT, C_MINUS, C_PERCENT, C_PLUS, C_QUERY, C_QUOTE, C_RBRACE, C_RBRACKET, C_RPAREN, C_SEMI, C_STAR, C_UE, C_UF, C_UG, C_UL, C_UNDER, C_UX, C_a, C_b, C_c, C_d, C_e, C_f, C_g, C_h, C_i, C_j, C_l, C_n, C_o, C_r, C_s, C_u, C_x, C_z, S___float__, S___format__, S___getitem__, S___index__, S___int__, S___missing__, S__empty, S_backslashreplace, S_count, S_encoding, S_errors, S_ignore, S_keepends, S_maxsplit, S_replace, S_sep, S_strict, S_tabsize, S_xmlcharrefreplace);
-from value import (tuple2, FALSE, K_BYTES, K_COMPLEX, K_LIST, K_STR, K_TUPLE, NOLIMIT, NONE, TAG, TRUE, T_INDEXERR, T_LOOKUPERR, T_OVERFLOW, T_STR, T_TYPEERR, T_UNIDECERR, T_UNIENCERR, T_VALUEERR, ascii_str, builder, built, by_n, by_p, char_at, char_len, cls, count_chars, drop_builder, ends, flags, flt, g_exc, g_sp, intern, intern_at, is_ascii, is_f, is_lit, is_seq, is_str, kind, known, lit, push, put, putb, putc, putl, putn, puts, putu, putx, reverse, schars, seq_at, seq_n, seq_p, sn, sp, str_char, str_of, str_room, tuple3, vb, vbytes, vi32, vlist, vtuple, w1, w2);
+from value import (T_MEMERR, MOST, tuple2, FALSE, K_BYTES, K_COMPLEX, K_LIST, K_STR, K_TUPLE, NOLIMIT, NONE, TAG, TRUE, T_INDEXERR, T_LOOKUPERR, T_OVERFLOW, T_STR, T_TYPEERR, T_UNIDECERR, T_UNIENCERR, T_VALUEERR, ascii_str, builder, built, by_n, by_p, char_at, char_len, cls, count_chars, drop_builder, ends, flags, flt, g_exc, g_sp, intern, intern_at, is_ascii, is_f, is_lit, is_seq, is_str, kind, known, lit, push, put, putb, putc, putl, putn, puts, putu, putx, reverse, schars, seq_at, seq_n, seq_p, sn, sp, str_char, str_of, str_room, tuple3, vb, vbytes, vi32, vlist, vtuple, w1, w2);
 from dict import (MISSING, d_get, d_key, d_n, d_set, d_val, is_dict, vdict);
 from types import (err, err_str, exc_is, key_err, lookup, tname, un, user_dunder);
 from big import (as_i64, as_int, g_i, int_float, int_neg, put_mag);
@@ -655,6 +655,9 @@ pub func str_just(a: uint64, n: uint64, al: uint64): uint64 {
     if (m >= w) {
         return s;
     }
+    if (w > MOST) {
+        return err(T_MEMERR, "");
+    }
     let k = w - m;
     let l = if (al == C_LT) {
         (0 as uint64)
@@ -681,6 +684,9 @@ pub func str_zfill(a: uint64): uint64 {
     if (m >= w) {
         return s;
     }
+    if (w > MOST) {
+        return err(T_MEMERR, "");
+    }
     let o = builder();
     let signed = sn(s) > 0 and (bufGetU8(s, 16) == C_PLUS or bufGetU8(s, 16) == C_MINUS);
     let k: uint64 = if (signed) {
@@ -704,6 +710,9 @@ pub func str_expandtabs(a: uint64, n: uint64, kw: uint64): uint64 {
             return 0;
         }
         w = k;
+        if (w > MOST) {
+            return err(T_OVERFLOW, "Python int too large to convert to C int");
+        }
     }
     let s = bufGetU64(a, 0);
     let o = builder();
@@ -2179,6 +2188,9 @@ pub func percent(fs: uint64, arg: uint64): uint64 {
             if (g_exc != 0) {
                 return 0;
             }
+            if (k > si(MOST) or k < 0 - si(MOST)) {
+                return err(T_OVERFLOW, "too big for width");
+            }
             if (k < 0) {
                 bufSetU64(w, 1, C_LT);
                 bufSetU64(w, 0, 32);
@@ -2213,6 +2225,9 @@ pub func percent(fs: uint64, arg: uint64): uint64 {
                 let k = si(star_arg(v, key, tup, used));
                 if (g_exc != 0) {
                     return 0;
+                }
+                if (k > si(MOST)) {
+                    return err(T_OVERFLOW, "too big for precision");
                 }
                 bufSetU64(w, 7, if (k < 0) {
                     (1 as uint64)

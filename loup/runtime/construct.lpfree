@@ -3,13 +3,13 @@
 
 from mem import (copyw, malloc, mfree, si);
 from names import (C_0, C_LPAREN, C_MINUS, C_PLUS, C_RPAREN, C_UNDER, C_b, C_e, C_j, C_o, C_x, S__0tb, S___args__, S___bytes__, S___cause__, S___complex__, S___context__, S___float__, S___getitem__, S___index__, S___instancecheck__, S___int__, S___notes__, S___reversed__, S___subclasscheck__, S___traceback__, S___trunc__, S__empty, S_base, S_derive, S_doc, S_encoding, S_errors, S_exceptions, S_fdel, S_fget, S_fset, S_imag, S_iterable, S_keys, S_object, S_real, S_source, S_start, S_strict);
-from value import (T_ALIAS, FALSE, I_ENUM, I_FILTER, I_MAP, I_REV, I_REVDICT, I_ZIP, K_BOUND, K_BYTES, K_CLASS, K_CLASSM, K_COMPLEX, K_DICT, K_INST, K_LIST, K_MODULE, K_PROPERTY, K_RANGE, K_SET, K_SLICE, K_STATICM, K_STR, K_TUPLE, K_VIEW, NONE, TAG, T_BASEEXCGROUP, T_BOOL, T_BYTEARRAY, T_BYTES, T_CLASSMETHOD, T_COMPLEX, T_DICT, T_ENUMT, T_FILTERT, T_FLOAT, T_FROZENDICT, T_FROZENSET, T_INT, T_LIST, T_MAPT, T_MEMERR, T_METHOD, T_MODULE, T_NONETYPE, T_OBJECT, T_OVERFLOW, T_PROPERTY, T_RANGE, T_REVT, T_SET, T_SLICE, T_STATICMETHOD, T_STR, T_SUPER, T_TUPLE, T_TYPE, T_TYPEERR, T_UNION, T_VALUEERR, T_ZIPT, VNAN, a32, builder, built, by_n, by_p, bytes_of, cell1, cell2, cell3, cell4, cls, flags, flt, g_exc, g_nogc, int_of, is_f, is_i, is_seq, is_str, kind, push, putl, putn, puts, putu, seq_at, seq_n, seq_p, sn, sp, str_cmp, tuple2, vb, vbytes, vcomplex, vf, viter, vlist, vtuple, w1);
+from value import (K_CELL, T_CELL, T_ALIAS, FALSE, I_ENUM, I_FILTER, I_MAP, I_REV, I_REVDICT, I_ZIP, K_BOUND, K_BYTES, K_CLASS, K_CLASSM, K_COMPLEX, K_DICT, K_INST, K_LIST, K_MODULE, K_PROPERTY, K_RANGE, K_SET, K_SLICE, K_STATICM, K_STR, K_TUPLE, K_VIEW, NONE, TAG, T_BASEEXCGROUP, T_BOOL, T_BYTEARRAY, T_BYTES, T_CLASSMETHOD, T_COMPLEX, T_DICT, T_ENUMT, T_FILTERT, T_FLOAT, T_FROZENDICT, T_FROZENSET, T_INT, T_LIST, T_MAPT, T_MEMERR, T_METHOD, T_MODULE, T_NONETYPE, T_OBJECT, T_OVERFLOW, T_PROPERTY, T_RANGE, T_REVT, T_SET, T_SLICE, T_STATICMETHOD, T_STR, T_SUPER, T_TUPLE, T_TYPE, T_TYPEERR, T_UNION, T_VALUEERR, T_ZIPT, VNAN, a32, builder, built, by_n, by_p, bytes_of, cell1, cell2, cell3, cell4, cls, flags, flt, g_exc, g_nogc, int_of, is_f, is_i, is_seq, is_str, kind, push, putl, putn, puts, putu, seq_at, seq_n, seq_p, sn, sp, str_cmp, tuple2, vb, vbytes, vcomplex, vf, viter, vlist, vtuple, w1);
 from dict import (d_copy, d_key, d_keys, d_merge, d_n, d_name, d_put, d_set, is_dict, vdict, vset);
 from types import (c_meta, c_mro, c_name, err, err2, err_str, exc_is, i_cls, i_d, is_a, is_class, is_exc, is_inst, is_sub, plural, type_of, un, user_dunder, vinst, vmodule);
-from big import (int_zero, as_i64, as_int, digit_val, g_i, int_digits, int_float, int_of_float, vint);
+from big import (int_negate, int_sub, int_mul, int_add, int_zero, as_i64, as_int, digit_val, g_i, int_digits, int_float, int_of_float, vint);
 from num import (f2i, fabs, g_f, g_from, g_len, is_inf, is_nan, read_float, trim);
 from host import (lossy);
-from ops import (make_range, index_obj, make_alias, call_method, cmp, cv0, cv1, dcall0, dcall1, g_cim, g_cre, getattr_opt, getitem, has, has_dunders, hidden, index, iter, len, mod_dict, num_float, or_else, set_add, to_c, to_list, to_seq, to_str, to_tuple, truth);
+from ops import (range_size, range_part, make_range, index_obj, make_alias, call_method, cmp, cv0, cv1, dcall0, dcall1, g_cim, g_cre, getattr_opt, getitem, has, has_dunders, hidden, index, iter, len, mod_dict, num_float, or_else, set_add, to_c, to_list, to_seq, to_str, to_tuple, truth);
 from text import (argk, argor, bytes_like, decode, encode, kwget, sarg);
 from call import (call, new_type, super_new);
 
@@ -642,6 +642,12 @@ pub func construct(k: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
         }
         return cell1(K_CLASSM, x);
     }
+    if (k == T_CELL) {
+        if (n > 1) {
+            return err(T_TYPEERR, "cell expected at most 1 argument, got %d", TAG | n);
+        }
+        return cell1(K_CELL, x);
+    }
     if (k == T_SUPER) {
         let t56 = nargs(name, n, 2, 2);
         if (t56 == 0) {
@@ -692,6 +698,17 @@ pub func construct(k: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
             return err(T_TYPEERR, "enumerate() missing required argument 'iterable'");
         }
         let st = argk(a, n, kw, 1, S_start);
+        let given = n + if (kw == 0) {
+            (0 as uint64)
+        } else {
+            seq_n(kw)
+        };
+        if (given > 2) {
+            return err(T_TYPEERR, "enumerate() takes at most 2 arguments (%d given)", TAG | given);
+        }
+        if (given == 2 and st == 0 or given == 1 and n == 0 and kwget(a, n, kw, S_iterable) == 0) {
+            return err(T_TYPEERR, "enumerate() got an unexpected keyword argument");
+        }
         let i = if (st == 0) {
             TAG
         } else {
@@ -902,6 +919,11 @@ pub func reversed(v: uint64): uint64 {
     }
     if (not (is_seq(u) or k == K_STR or k == K_BYTES or k == K_RANGE) and user_dunder(v, S___getitem__) == 0) {
         return err(T_TYPEERR, "'%t' object is not reversible", v);
+    }
+    if (k == K_RANGE) {
+        let s = range_part(u, 3);
+        let last = int_add(range_part(u, 1), int_mul(int_sub(range_size(u), TAG | 1), s));
+        return iter(make_range(last, int_sub(range_part(u, 1), s), int_negate(s)));
     }
     let m = len(v);
     if (m == 0) {

@@ -5,7 +5,7 @@
 from mem import (PAGE, g_cbump, g_cells, g_cend, g_large, g_large_n, g_nalloc, g_pages, mfree, mrealloc, si, stop);
 from value import (I_BIGRANGE, K_RANGE, vbytes, flags, I_RANGE, K_AGVAL, K_BIG, K_BOUND, K_BYTES, K_CELL, K_CLASS, K_CLASSM, K_COMPLEX, K_DICT, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_LIST, K_MODULE, K_NATIVE, K_PROPERTY, K_SET, K_SLICE, K_STATICM, K_STR, K_SUPER, K_TUPLE, K_VIEW, a32, g_argv, g_exc, g_handled, g_names, g_names_cap, g_sent, g_sp, g_stack, g_stopval, g_types, is_obj, push, vlist);
 from dict import (d_free);
-from types import (g_loaded, g_code_objects, c_bases, cache_clear, code_at, g_builtins, g_modules, g_ncodes, g_reprs, seq_has);
+from types import (code_nnames, g_loaded, g_code_objects, c_bases, cache_clear, code_at, g_builtins, g_modules, g_ncodes, g_reprs, seq_has);
 from num import (g_pio2);
 from host import (g_fault, g_input, g_out);
 
@@ -202,7 +202,7 @@ pub func collect(): void {
     }
     for (var i: uint64 = 0; i < g_ncodes; i = i + 1) {
         let c = code_at(i);
-        mark_range(c + 32, 4 + bufGetU32(c, 7));
+        mark_range(c + 32, 4 + code_nnames(c));
     }
     mark(g_exc);
     mark(g_handled);

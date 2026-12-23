@@ -10,7 +10,7 @@ from hooks import (h_set_bases, h_astep, h_bytes_like, h_bytes_percent, h_call, 
 from names import (S__0slots, S___subclasshook__, S___prepare__, C_DOT, C_LT, C_UNDER, S_ForwardRef, S__0mapping, S__0sequence, S__0tb, S___all__, S___builtins__, S___cause__, S___contains__, S___context__, S___delitem__, S___dict__, S___doc__, S___file__, S___getitem__, S___hash__, S___init_subclass__, S___iter__, S___len__, S___main__, S___match_args__, S___module__, S___name__, S___notes__, S___package__, S___setitem__, S___spec__, S___suppress_context__, S__empty, S_builtins, S_code, S_exceptions, S_exit, S_from_bytes, S_fromhex, S_fromkeys, S_keys, S_maketrans);
 from value import (puti, ELLIPSIS, FALSE, K_AGVAL, K_BOUND, K_CELL, K_CLASS, K_CLASSM, K_DICT, K_FUNC, K_INST, K_LAZY, K_LIST, K_MODULE, K_NATIVE, K_RANGE, K_SLICE, K_STATICM, K_SUPER, K_TUPLE, NONE, NOTIMPL, TAG, TRUE, T_ALIAS, T_ARITH, T_ASYNCGEN, T_BASEEXC, T_BASEEXCGROUP, T_BUILTINFN, T_BYTEARRAY, T_BYTES, T_CELL, T_CODET, T_COMPLEX, T_COROUTINE, T_COROWRAP, T_DICT, T_DITEMS, T_DKEYS, T_DVALUES, T_ELLIPSIST, T_EXC, T_EXCGROUP, T_FLOAT, T_FROZENDICT, T_FROZENSET, T_FUNCTION, T_GENERATOR, T_IMPORTERR, T_INT, T_ITERATOR, T_KBINT, T_KEYERR, T_LIST, T_LOOKUPERR, T_MAPT, T_METHOD, T_MODULE, T_NAMEERR, T_NONETYPE, T_NOTIMPLT, T_OBJECT, T_OSERR, T_RANGE, T_REVT, T_RUNTIMEERR, T_SET, T_STOPASYNC, T_STR, T_SYNTAXERR, T_SYSEXIT, T_TUPLE, T_TYPE, T_TYPEERR, T_UNBOUNDERR, T_UNICODEERR, T_UNION, T_VALUEERR, T_WARNING, a32, builder, built, by_free, by_n, by_p, bytes_of, cell1, cell2, cell3, cls, ends, flags, g_argv, g_exc, g_handled, g_nogc, g_sent, g_sp, g_stack, g_stack_end, g_stopval, g_types, init_names, int_of, intern, intern_at, intern_lit, is_i, is_seq, is_str, kind, known, list_add, list_of, lit, names_grow, push, put, putb, putl, puts, putu, schars, seq_at, seq_n, seq_p, set_flags, sn, sp, starts, str_eq, str_of, str_room, tuple1, tuple2, tuple_of, vcomplex, vlist, vtuple, w1);
 from dict import (d_lacks, d_copy, d_del, d_get, d_key, d_keys, d_len, d_n, d_name, d_put, d_quick, d_set, d_val, is_dict, vdict, vset);
-from types import (g_caller, g_loaded, INFO_GETATTR, INFO_SETATTR, c_bases, c_kind, c_mro, c_name, c_qualname, code_at, err, err2, exc_is, f_closure, g_builtins, g_codes, g_mcache, g_modules, g_ncodes, g_reprs, g_ver, i_cls, i_d, is_a, is_class, is_exc, is_inst, is_sub, lookup, m_file, m_name, seq_has, type_of, un, vclass, vfunc, vmodule);
+from types import (code_nnames, g_caller, g_loaded, INFO_GETATTR, INFO_SETATTR, c_bases, c_kind, c_mro, c_name, c_qualname, code_at, err, err2, exc_is, f_closure, g_builtins, g_codes, g_mcache, g_modules, g_ncodes, g_reprs, g_ver, i_cls, i_d, is_a, is_class, is_exc, is_inst, is_sub, lookup, m_file, m_name, seq_has, type_of, un, vclass, vfunc, vmodule);
 from big import (as_i64, g_i);
 from num import (fneg, g_from, g_len, trim);
 from host import (eprint, exit_with, g_out, import_names, lossy, read_file);
@@ -385,13 +385,13 @@ pub func rt_complex(a: float, b: float): uint64 {
 var g_codes_cap: uint64 = 0;
 
 # A code object: 8 words and a 9th unused one at p (see `code_slots` and on), then at v its name, qualified name,
-# file, doc string and parameter names.
+# file, doc string, parameter names and names of free variables. The numbers of the last two share word 7.
 @cexport
 @overflowWrapping
 pub func rt_code(p32: uint32, v32: uint32): void {
     let p = p32 as uint64;
     let v = v32 as uint64;
-    let m = 4 + bufGetU32(p, 7);
+    let m = 4 + code_nnames(p);
     let c = malloc(32 + m * 8);
     copyw(c, p, 4);
     copyw(c + 32, v, m);
@@ -479,7 +479,7 @@ pub func rt_load(p032: uint32): void {
     let nk = bufGetU32(p, 0);
     p = p + 4;
     for (var j: uint64 = 0; j < nk; j = j + 1) {
-        let m = 4 + bufGetU32(p, 7);
+        let m = 4 + code_nnames(p);
         let v = malloc(m * 8);
         for (var i: uint64 = 0; i < m; i = i + 1) {
             let x = bufGetU32(p, 8 + i);

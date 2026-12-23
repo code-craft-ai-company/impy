@@ -1864,6 +1864,8 @@ def _signature_from_callable(obj, *,
         else:
             return sig
 
+    if "dataclasses" in sys.modules and (make := sys.modules["dataclasses"]._signature_of(obj)): return make()  # Impy
+
     # Was this function wrapped by a decorator?
     if follow_wrapper_chains:
         # Unwrap until we find an explicit signature or a MethodType (which will be

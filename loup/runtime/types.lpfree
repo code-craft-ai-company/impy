@@ -26,6 +26,11 @@ pub func code_slots(c: uint64): uint64 {
 }
 
 @overflowWrapping
+pub func code_nnames(c: uint64): uint64 {
+    return (bufGetU32(c, 7) & 65535) + (bufGetU32(c, 7) >> 16);
+}
+
+@overflowWrapping
 pub func code_npos(c: uint64): uint64 {
     return bufGetU32(c, 2);
 }
