@@ -1,15 +1,15 @@
 @mode(freestanding)
 # Calling the builtin types, and what several builtins share: sorting, isinstance, updating dicts.
 
-from mem import (copyw, malloc, mfree, si);
-from names import (S___bases__, S___class__, C_0, C_LPAREN, C_MINUS, C_PLUS, C_RPAREN, C_UNDER, C_b, C_e, C_j, C_o, C_x, S__0tb, S___args__, S___bytes__, S___cause__, S___complex__, S___context__, S___float__, S___getitem__, S___index__, S___instancecheck__, S___int__, S___notes__, S___reversed__, S___subclasscheck__, S___traceback__, S___trunc__, S__empty, S_base, S_derive, S_doc, S_encoding, S_errors, S_exceptions, S_fdel, S_fget, S_fset, S_imag, S_iterable, S_keys, S_object, S_real, S_source, S_start, S_strict);
-from value import (intern_lit, char_len, putc, putb, is_ascii, char_at, list_of, T_ATTRERR, T_RECERR, K_CELL, T_CELL, T_ALIAS, FALSE, I_ENUM, I_FILTER, I_MAP, I_REV, I_REVDICT, I_ZIP, K_BOUND, K_BYTES, K_CLASS, K_CLASSM, K_COMPLEX, K_DICT, K_INST, K_LIST, K_MODULE, K_PROPERTY, K_RANGE, K_SET, K_SLICE, K_STATICM, K_STR, K_TUPLE, K_VIEW, NONE, TAG, T_BASEEXCGROUP, T_BOOL, T_BYTEARRAY, T_BYTES, T_CLASSMETHOD, T_COMPLEX, T_DICT, T_ENUMT, T_FILTERT, T_FLOAT, T_FROZENDICT, T_FROZENSET, T_INT, T_LIST, T_MAPT, T_MEMERR, T_METHOD, T_MODULE, T_NONETYPE, T_OBJECT, T_OVERFLOW, T_PROPERTY, T_RANGE, T_REVT, T_SET, T_SLICE, T_STATICMETHOD, T_STR, T_SUPER, T_TUPLE, T_TYPE, T_TYPEERR, T_UNION, T_VALUEERR, T_ZIPT, VNAN, a32, builder, built, by_n, by_p, bytes_of, cell1, cell2, cell3, cell4, cls, flags, flt, g_exc, g_nogc, int_of, is_f, is_i, is_seq, is_str, kind, push, putl, putn, puts, putu, seq_at, seq_n, seq_p, sn, sp, str_cmp, tuple2, vb, vbytes, vcomplex, vf, viter, vlist, vtuple, w1);
+from mem import (g_box, copyw, malloc, mfree, si);
+from names import (S___module__, S___bases__, S___class__, C_0, C_LPAREN, C_MINUS, C_PLUS, C_RPAREN, C_UNDER, C_b, C_e, C_j, C_o, C_x, S__0tb, S___args__, S___bytes__, S___cause__, S___complex__, S___context__, S___float__, S___getitem__, S___index__, S___instancecheck__, S___int__, S___notes__, S___reversed__, S___subclasscheck__, S___traceback__, S___trunc__, S__empty, S_base, S_derive, S_doc, S_encoding, S_errors, S_exceptions, S_fdel, S_fget, S_fset, S_imag, S_iterable, S_keys, S_object, S_real, S_source, S_start, S_strict);
+from value import (g_sp, NOTIMPL, ELLIPSIS, lit, T_NOTIMPLT, T_ELLIPSIST, intern_lit, char_len, putc, putb, is_ascii, char_at, list_of, T_ATTRERR, T_RECERR, K_CELL, T_CELL, T_ALIAS, FALSE, I_ENUM, I_FILTER, I_MAP, I_REV, I_REVDICT, I_ZIP, K_BOUND, K_BYTES, K_CLASS, K_CLASSM, K_COMPLEX, K_DICT, K_INST, K_LIST, K_MODULE, K_PROPERTY, K_RANGE, K_SET, K_SLICE, K_STATICM, K_STR, K_TUPLE, K_VIEW, NONE, TAG, T_BASEEXCGROUP, T_BOOL, T_BYTEARRAY, T_BYTES, T_CLASSMETHOD, T_COMPLEX, T_DICT, T_ENUMT, T_FILTERT, T_FLOAT, T_FROZENDICT, T_FROZENSET, T_INT, T_LIST, T_MAPT, T_MEMERR, T_METHOD, T_MODULE, T_NONETYPE, T_OBJECT, T_OVERFLOW, T_PROPERTY, T_RANGE, T_REVT, T_SET, T_SLICE, T_STATICMETHOD, T_STR, T_SUPER, T_TUPLE, T_TYPE, T_TYPEERR, T_UNION, T_VALUEERR, T_ZIPT, VNAN, a32, builder, built, by_n, by_p, bytes_of, cell1, cell2, cell3, cell4, cls, flags, flt, g_exc, g_nogc, int_of, is_f, is_i, is_seq, is_str, kind, push, putl, putn, puts, putu, seq_at, seq_n, seq_p, sn, sp, str_cmp, tuple2, vb, vbytes, vcomplex, vf, viter, vlist, vtuple, w1);
 from dict import (d_copy, d_key, d_keys, d_merge, d_n, d_name, d_put, d_set, is_dict, vdict, vset);
-from types import (lookup, c_meta, c_mro, c_name, err, err2, err_str, exc_is, i_cls, i_d, is_a, is_class, is_exc, is_inst, is_sub, plural, type_of, un, user_dunder, vinst, vmodule);
+from types import (m_name, g_caller, lookup, c_meta, c_mro, c_name, err, err2, err_str, exc_is, i_cls, i_d, is_a, is_class, is_exc, is_inst, is_sub, plural, type_of, un, user_dunder, vinst, vmodule);
 from big import (int_negate, int_sub, int_mul, int_add, int_zero, as_i64, as_int, digit_val, g_i, int_digits, int_float, int_of_float, vint);
 from num import (f2i, fabs, g_f, g_from, g_len, is_inf, is_nan, read_float, trim);
 from host import (lossy);
-from ops import (g_reclimit, g_depth, range_size, range_part, make_range, index_obj, make_alias, call_method, cmp, cv0, cv1, dcall0, dcall1, g_cim, g_cre, getattr_opt, getitem, has, has_dunders, hidden, index, iter, len, mod_dict, num_float, or_else, set_add, to_c, to_list, to_seq, to_str, to_tuple, truth);
+from ops import (may_collect, is_lazy_seq, gather, args_room, g_reclimit, g_depth, range_size, range_part, make_range, index_obj, make_alias, call_method, cmp, cv0, cv1, dcall0, dcall1, g_cim, g_cre, getattr_opt, getitem, has, has_dunders, hidden, index, iter, len, mod_dict, num_float, or_else, set_add, to_c, to_list, to_seq, to_str, to_tuple, truth);
 from text import (argk, argor, bytes_like, decode, encode, kwget, sarg);
 from unicode import (U_DECIMAL, U_SPACE, uis);
 from call import (call, new_type, super_new);
@@ -415,7 +415,7 @@ pub func nargs(name: uint64, n: uint64, lo: uint64, hi: uint64): uint64 {
 
 @overflowWrapping
 pub func takes_keywords(k: uint64): bool {
-    return k == T_DICT or k == T_FROZENDICT or k == T_INT or k == T_STR or k == T_COMPLEX or k == T_PROPERTY or k == T_ENUMT or k == T_ZIPT or k == T_BYTES or k == T_BYTEARRAY or k == T_TYPE;
+    return k == T_DICT or k == T_FROZENDICT or k == T_INT or k == T_STR or k == T_COMPLEX or k == T_PROPERTY or k == T_ENUMT or k == T_ZIPT or k == T_MAPT or k == T_BYTES or k == T_BYTEARRAY or k == T_TYPE;
 }
 
 # Call the builtin type k.
@@ -570,7 +570,7 @@ pub func construct(k: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
         return if (n == 0) {
             vlist(0)
         } else {
-            to_list(x)
+            gather_list(x)
         };
     }
     if (k == T_TUPLE) {
@@ -581,7 +581,7 @@ pub func construct(k: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
         return if (n == 0) {
             vtuple(0)
         } else {
-            to_tuple(x)
+            gather_tuple(x)
         };
     }
     if (k == T_SET) {
@@ -589,7 +589,12 @@ pub func construct(k: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
         if (t46 == 0) {
             return 0;
         }
-        return to_set(x, 0);
+        let g = gather_arg(x);
+        return if (x != 0 and g == 0) {
+            (0 as uint64)
+        } else {
+            to_set(g, 0)
+        };
     }
     if (k == T_FROZENSET) {
         let t47 = nargs(name, n, 0, 1);
@@ -599,12 +604,30 @@ pub func construct(k: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
         if (kind(x) == K_SET and flags(x) != 0) {
             return x;
         }
-        return to_set(x, 1);
+        let g = gather_arg(x);
+        return if (x != 0 and g == 0) {
+            (0 as uint64)
+        } else {
+            to_set(g, 1)
+        };
     }
     if (k == T_DICT) {
         let t48 = nargs(name, n, 0, 1);
         if (t48 == 0) {
             return 0;
+        }
+        if (n == 1 and kw == 0 and is_lazy_seq(x)) {
+            let g = gather(x, 0);
+            if (g == 0) {
+                return 0;
+            }
+            let d = vdict(0);
+            bufSetU64(addressOf(g_box), 1, g);
+            return if (dict_update(d + 8, addressOf(g_box) + 8, 1, 0) > 1) {
+                (0 as uint64)
+            } else {
+                d
+            };
         }
         let d = vdict(0);
         let t49 = dict_update(d + 8, a, n, kw);
@@ -703,7 +726,18 @@ pub func construct(k: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
         if (l == 0) {
             return 0;
         }
-        return viter(I_MAP, x, l, 0, 0);
+        let st = kwget(a, n, kw, S_strict);
+        var s: uint64 = 0;
+        if (kw != 0 and seq_n(kw) > 0) {
+            if (seq_n(kw) > 1 or st == 0) {
+                return err(T_TYPEERR, "map() got an unexpected keyword argument '%s'", seq_at(kw, 0));
+            }
+            s = truth(st);
+            if (s > 1) {
+                return 0;
+            }
+        }
+        return viter(I_MAP, x, l, s, 0);
     }
     if (k == T_FILTERT) {
         let t57 = nargs(name, n, 2, 2);
@@ -770,8 +804,21 @@ pub func construct(k: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
         }
         return reversed(x);
     }
-    if (k == T_NONETYPE) {
-        return NONE;
+    if (k == T_NONETYPE or k == T_ELLIPSIST or k == T_NOTIMPLT) {
+        if (n > 0 or kw != 0 and seq_n(kw) > 0) {
+            return err(T_TYPEERR, "%s takes no arguments", if (k == T_ELLIPSIST) {
+                lit("EllipsisType")
+            } else {
+                name
+            });
+        }
+        return if (k == T_NONETYPE) {
+            NONE
+        } else if (k == T_ELLIPSIST) {
+            ELLIPSIS
+        } else {
+            NOTIMPL
+        };
     }
     if (k == T_METHOD) {
         let t59 = nargs(name, n, 2, 2);
@@ -829,7 +876,40 @@ pub func type_call(meta: uint64, a: uint64, kv: uint64, kw: uint64): uint64 {
     if (not is_dict(ns)) {
         return err(T_TYPEERR, "type.__new__() argument 3 must be dict, not %t", bufGetU64(a, 2));
     }
-    return new_type(meta, name, bases, ns + 8, kv, kw);
+    let c = new_type(meta, name, bases, ns + 8, kv, kw);
+    if (c > NONE and is_class(c) and g_caller != 0 and d_name(c + 8, S___module__) == 0) {
+        d_put(c + 8, S___module__, m_name(g_caller));
+    }
+    return c;
+}
+
+@overflowWrapping
+func gather_arg(x: uint64): uint64 {
+    return if (x == 0) {
+        x
+    } else {
+        gather(x, 0)
+    };
+}
+
+@overflowWrapping
+func gather_list(x: uint64): uint64 {
+    let g = gather(x, 0);
+    return if (g == x) {
+        to_list(x)
+    } else {
+        g
+    };
+}
+
+@overflowWrapping
+func gather_tuple(x: uint64): uint64 {
+    let g = gather(x, 0);
+    return if (g == 0) {
+        (0 as uint64)
+    } else {
+        to_tuple(g)
+    };
 }
 
 @overflowWrapping
@@ -1399,14 +1479,26 @@ pub func sort_list(l: uint64, key: uint64, rev: bool): bool {
     var ints = true;
     var nums = true;
     var strs = true;
-    g_nogc = g_nogc + 1;
+    # the collector sees the list, the keys and `key`
+    let ks = vlist(if (key == NONE) {
+        (0 as uint64)
+    } else {
+        n
+    });
+    let held = args_room(3);
+    bufSetU64(held, 0, l);
+    bufSetU64(held, 1, ks);
+    bufSetU64(held, 2, key);
     for (var i: uint64 = 0; i < n; i = i + 1) {
         let v = seq_at(l, i);
-        let k = if (key == NONE) {
-            v
-        } else {
-            cv1(key, v)
-        };
+        var k = v;
+        if (key != NONE) {
+            may_collect();
+            k = cv1(key, v);
+            if (k != 0) {
+                push(ks, k);
+            }
+        }
         if (k == 0) {
             ok = false;
             break;
@@ -1423,6 +1515,7 @@ pub func sort_list(l: uint64, key: uint64, rev: bool): bool {
         bufSetU64(p, i * 2, k);
         bufSetU64(p, i * 2 + 1, v);
     }
+    g_nogc = g_nogc + 1;
     if (ok) {
         if (rev) {
             reverse_pairs(p, n);
@@ -1446,6 +1539,7 @@ pub func sort_list(l: uint64, key: uint64, rev: bool): bool {
         }
     }
     g_nogc = g_nogc - 1;
+    g_sp = held;
     mfree(p, size);
     mfree(q, size);
     return ok;

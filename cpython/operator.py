@@ -93,9 +93,7 @@ def floordiv(a, b):
     "Same as a // b."
     return a // b
 
-def index(a):
-    "Same as a.__index__()."
-    return a.__index__()
+from _rt import index # Impy: with the checks of the C version
 
 def inv(a):
     "Same as ~a."

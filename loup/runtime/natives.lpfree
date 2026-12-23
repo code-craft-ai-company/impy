@@ -14,9 +14,9 @@ from types import (lookup_user, c_name, is_a, c_bases, cache_clear, user_dunder,
 from big import (as_i64, as_int, bobj, digit_val, g_i, g_ln, g_lp, g_quot, g_rem, int_abs, int_add, int_bits, int_cmp, int_digits, int_divmod, int_float, int_gcd, int_mod, int_modpow, int_mul, int_neg, int_negate, int_odd, int_popcount, int_pow, int_ratio, int_shl, int_shr, int_sqrt, int_sub, load, norm, put_mag, vint, vu64);
 from unicode import (TO_FOLD, TO_LOWER, TO_UPPER, U_ALPHA, U_DECIMAL, U_DIGIT, U_LOWER, U_NUMERIC, U_SPACE, U_UPPER, str_case, str_title);
 from num import (copysign, dec_float, digits, fabs, facos, facosh, fasin, fasinh, fatan, fatan2, fatanh, fcbrt, fceil, fcos, fcosh, fexp, fexpm1, ffloor, fhypot, finite, float_text, flog, flog10, flog1p, flog2, fmod, fnear, fneg, fpow, fsin, fsinh, fsqrt, ftan, ftanh, ftrunc, g_dexp, g_f, g_from, g_len, is_inf, is_nan, is_whole, pow2, read_float, spells, trim);
-from host import (clock, emit, env_var, eprint, file_exists, flush, g_fault, g_out, lossy, read_file, read_line, read_packed, remove_file, sleep_ns, write_file);
+from host import (utf8_valid, clock, emit, env_var, eprint, file_exists, flush, g_fault, g_out, lossy, read_file, read_line, read_packed, remove_file, sleep_ns, write_file);
 from gc import (weak_new, g_weak_hook, g_atexit, count_objects, g_threshold, subclasses);
-from ops import (set_key, uni_fields, inst_item, syntax_field, is_word, eq, alias_repr, note, alias_class, index_obj, range_len, set_traceback, mod_sync, char_off, g_reclimit, attr, fields_eq, fields_set, args_room, as_float, bind, binop, call_method, callv, cmp, contains, cv0, cv1, cv2, dcall0, dcall1, dcall2, delitem, dict_set, eqi, exc_str, find, g_from_ix, g_returned, g_step, g_to_ix, getattr, getattr_opt, getitem, group_str, has, has_dunders, hash, index, inst_getattr, iter, len, make_alias, make_union, mod_get, next, no_attr, num_float, object_setattr, or_else, put_exc_repr, put_object_repr, put_repr, repr, set_add, set_op, setattr, setitem, slice_ix, to_list, to_seq, to_str, to_tuple, truth, type_setattr, unary, unhashable_as);
+from ops import (gather_some, may_collect, gather, buffer_of, set_key, uni_fields, inst_item, syntax_field, is_word, eq, alias_repr, note, alias_class, index_obj, range_len, set_traceback, mod_sync, char_off, g_reclimit, attr, fields_eq, fields_set, args_room, as_float, bind, binop, call_method, callv, cmp, contains, cv0, cv1, cv2, dcall0, dcall1, dcall2, delitem, dict_set, eqi, exc_str, find, g_from_ix, g_returned, g_step, g_to_ix, getattr, getattr_opt, getitem, group_str, has, has_dunders, hash, index, inst_getattr, iter, len, make_alias, make_union, mod_get, next, no_attr, num_float, object_setattr, or_else, put_exc_repr, put_object_repr, put_repr, repr, set_add, set_op, setattr, setitem, slice_ix, to_list, to_seq, to_str, to_tuple, truth, type_setattr, unary, unhashable_as);
 from text import (g_codec_hook, writable, argk, argor, ascii, byte_of, bytes_down, bytes_like, bytes_up, bytes_via, decode, encode, format, format_builtin, has_affix, kwget, sarg, str_affix, str_all, str_capitalize, str_count, str_expandtabs, str_find, str_format, str_format_map, str_index, str_iscase, str_isident, str_isprintable, str_istitle, str_join, str_just, str_maketrans, str_partition, str_replace, str_split, str_splitlines, str_strip, str_swapcase, str_translate, str_zfill);
 from json import (json_read, json_write);
 from sre import (simple_case, sre_code, sre_match);
@@ -252,7 +252,7 @@ pub func n_object_hash_(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_object_setattr_(a: uint64, n: uint64, kw: uint64): uint64 {
-    let s = sarg(bufGetU64(a, 1), "attribute name");
+    let s = attr_name(bufGetU64(a, 1));
     if (s == 0) {
         return 0;
     }
@@ -268,7 +268,7 @@ pub func n_object_setattr_(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_object_delattr_(a: uint64, n: uint64, kw: uint64): uint64 {
-    let s = sarg(bufGetU64(a, 1), "attribute name");
+    let s = attr_name(bufGetU64(a, 1));
     if (s == 0) {
         return 0;
     }
@@ -284,7 +284,7 @@ pub func n_object_delattr_(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_object_getattribute_(a: uint64, n: uint64, kw: uint64): uint64 {
-    let s0 = sarg(bufGetU64(a, 1), "attribute name");
+    let s0 = attr_name(bufGetU64(a, 1));
     if (s0 == 0) {
         return 0;
     }
@@ -446,7 +446,7 @@ pub func n_type_mro(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_type_setattr_(a: uint64, n: uint64, kw: uint64): uint64 {
-    let s = sarg(bufGetU64(a, 1), "attribute name");
+    let s = attr_name(bufGetU64(a, 1));
     if (s == 0) {
         return 0;
     }
@@ -459,7 +459,7 @@ pub func n_type_setattr_(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_type_delattr_(a: uint64, n: uint64, kw: uint64): uint64 {
-    let s = sarg(bufGetU64(a, 1), "attribute name");
+    let s = attr_name(bufGetU64(a, 1));
     if (s == 0) {
         return 0;
     }
@@ -771,7 +771,15 @@ pub func n_list_extend(a: uint64, n: uint64, kw: uint64): uint64 {
         list_add(l, seq_p(v), seq_n(v));
         return NONE;
     }
-    let t = to_list(v);
+    let g = gather(v, l);
+    if (g == 0) {
+        return 0;
+    }
+    let t = if (g == v) {
+        to_list(v)
+    } else {
+        g
+    };
     if (t == 0) {
         return 0;
     }
@@ -967,7 +975,11 @@ pub func n_list_sort(a: uint64, n: uint64, kw: uint64): uint64 {
 @overflowWrapping
 pub func n_list_init_(a: uint64, n: uint64, kw: uint64): uint64 {
     if (n > 1) {
-        let c = to_list(bufGetU64(a, 1));
+        let g = gather(bufGetU64(a, 1), bufGetU64(a, 0));
+        if (g == 0) {
+            return 0;
+        }
+        let c = to_list(g);
         if (c == 0) {
             return 0;
         }
@@ -1211,7 +1223,11 @@ pub func n_frozenset_copy(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func set_fill(s: uint64, x: uint64): uint64 {
-    let l = to_seq(x);
+    let g = gather(x, s);
+    if (g == 0) {
+        return 0;
+    }
+    let l = to_seq(g);
     if (l == 0) {
         return 0;
     }
@@ -2892,13 +2908,20 @@ pub func n_bytes_fromhex(a: uint64, n: uint64, kw: uint64): uint64 {
 @overflowWrapping
 pub func n_bytes_join(a: uint64, n: uint64, kw: uint64): uint64 {
     let sep = bufGetU64(a, 0);
-    let r = vbytes(0, flags(sep));
-    let l = to_seq(bufGetU64(a, 1));
+    let g = gather(bufGetU64(a, 1), sep);
+    if (g == 0) {
+        return 0;
+    }
+    let l = to_seq(g);
     if (l == 0) {
         return 0;
     }
+    let r = vbytes(0, flags(sep));
     for (var i: uint64 = 0; i < seq_n(l); i = i + 1) {
-        let x = un(seq_at(l, i));
+        let x = buffer_of(seq_at(l, i));
+        if (x == 0) {
+            return 0;
+        }
         if (kind(x) != K_BYTES) {
             return err(T_TYPEERR, "sequence item %d: expected a bytes-like object, %t found", i, seq_at(l, i));
         }
@@ -3285,7 +3308,11 @@ pub func minmax(a: uint64, n: uint64, kw: uint64, op: uint64, name: string): uin
     }
     var l: uint64 = 0;
     if (n == 1) {
-        let t = to_seq(bufGetU64(a, 0));
+        let g = gather(bufGetU64(a, 0), key);
+        if (g == 0) {
+            return 0;
+        }
+        let t = to_seq(g);
         if (t == 0) {
             return 0;
         }
@@ -3302,11 +3329,18 @@ pub func minmax(a: uint64, n: uint64, kw: uint64, op: uint64, name: string): uin
             err(T_VALUEERR, "max() iterable argument is empty")
         };
     }
+    # what has to stay while `key` runs
+    let from_sp = g_sp;
+    let held = args_room(3);
+    bufSetU64(held, 0, l);
+    bufSetU64(held, 1, key);
+    bufSetU64(held, 2, 0);
     var best = bufGetU64(p, 0);
     var bk = best;
     if (key != NONE) {
         bk = cv1(key, best);
         if (bk == 0) {
+            g_sp = from_sp;
             return 0;
         }
     }
@@ -3315,6 +3349,10 @@ pub func minmax(a: uint64, n: uint64, kw: uint64, op: uint64, name: string): uin
     } else {
         seq_n(l)
     }); i = i + 1) {
+        if (key != NONE) {
+            bufSetU64(held, 2, tuple2(best, bk));
+            may_collect();
+        }
         let x = bufGetU64(if (l == 0) {
             p
         } else {
@@ -3324,7 +3362,8 @@ pub func minmax(a: uint64, n: uint64, kw: uint64, op: uint64, name: string): uin
         if (key != NONE) {
             k = cv1(key, x);
             if (k == 0) {
-                return 0;
+                g_sp = from_sp;
+            return 0;
             }
         }
         if (is_i(k) and is_i(bk)) {
@@ -3340,10 +3379,12 @@ pub func minmax(a: uint64, n: uint64, kw: uint64, op: uint64, name: string): uin
         }
         let c = cmp(op, k, bk);
         if (c == 0) {
+            g_sp = from_sp;
             return 0;
         }
         let t = truth(c);
         if (t > 1) {
+            g_sp = from_sp;
             return 0;
         }
         if (t == 1) {
@@ -3351,6 +3392,7 @@ pub func minmax(a: uint64, n: uint64, kw: uint64, op: uint64, name: string): uin
             bk = k;
         }
     }
+    g_sp = from_sp;
     return best;
 }
 
@@ -3373,52 +3415,94 @@ pub func n_fn_sum(a: uint64, n: uint64, kw: uint64): uint64 {
     if (kind(un(s)) == K_BYTES) {
         return err(T_TYPEERR, "sum() can't sum bytes [use b''.join(seq) instead]");
     }
-    let l = to_seq(bufGetU64(a, 0));
-    if (l == 0) {
-        return 0;
-    }
-    var i: uint64 = 0;
-    while (i < seq_n(l)) {
-        let x = seq_at(l, i);
-        if ((is_f(s) and (is_f(x) or is_i(x))) or (is_f(x) and is_i(s))) {
-            # floats: keep what rounding loses in c
-            var t = num_float(s);
-            var c: float = 0.0;
-            while (i < seq_n(l)) {
-                let y = seq_at(l, i);
-                if (not is_f(y) and not is_i(y)) {
-                    break;
-                }
-                let z = num_float(y);
-                let u = t + z;
-                if (fabs(t) >= fabs(z)) {
-                    c = c + ((t - u) + z);
-                } else {
-                    c = c + ((z - u) + t);
-                }
-                t = u;
-                i = i + 1;
-            }
-            s = vf(if (finite(c)) {
-                t + c
-            } else {
-                t
-            });
-            continue;
-        }
-        let r = binop(0, s, x);
-        if (r == 0) {
+    var it = bufGetU64(a, 0);
+    if (not is_seq(it)) {
+        it = iter(it);
+        if (it == 0) {
             return 0;
         }
-        s = r;
-        i = i + 1;
     }
-    return s;
+    let p = args_room(1);
+    # while there are only floats and ints: the sum in t and what rounding loses in c
+    var floats = false;
+    var t: float = 0.0;
+    var c: float = 0.0;
+    while (true) {
+        # some at a time, so that a long iterator does not have to fit in memory
+        bufSetU64(p, 0, s);
+        let l = if (is_seq(it)) {
+            it
+        } else {
+            gather_some(it, bufGetU64(a, 0), 1000)
+        };
+        if (l == 0) {
+            g_sp = p;
+            return 0;
+        }
+        var i: uint64 = 0;
+        while (i < seq_n(l)) {
+            let x = seq_at(l, i);
+            if (floats) {
+                if (is_f(x) or is_i(x)) {
+                    let z = num_float(x);
+                    let u = t + z;
+                    if (fabs(t) >= fabs(z)) {
+                        c = c + ((t - u) + z);
+                    } else {
+                        c = c + ((z - u) + t);
+                    }
+                    t = u;
+                    i = i + 1;
+                    continue;
+                }
+                s = float_sum(t, c);
+                floats = false;
+            } else if ((is_f(s) and (is_f(x) or is_i(x))) or (is_f(x) and is_i(s))) {
+                floats = true;
+                t = num_float(s);
+                c = 0.0;
+                continue;
+            }
+            let r = binop(0, s, x);
+            if (r == 0) {
+                g_sp = p;
+                return 0;
+            }
+            s = r;
+            i = i + 1;
+        }
+        if (is_seq(it) or seq_n(l) < 1000) {
+            break;
+        }
+    }
+    g_sp = p;
+    return if (floats) {
+        float_sum(t, c)
+    } else {
+        s
+    };
+}
+
+@overflowWrapping
+func float_sum(t: float, c: float): uint64 {
+    return vf(if (c != 0.0 and finite(c)) {
+        t + c
+    } else {
+        t
+    });
 }
 
 @overflowWrapping
 pub func n_fn_sorted(a: uint64, n: uint64, kw: uint64): uint64 {
-    let l = to_list(bufGetU64(a, 0));
+    let g = gather(bufGetU64(a, 0), 0);
+    if (g == 0) {
+        return 0;
+    }
+    let l = if (g == bufGetU64(a, 0)) {
+        to_list(g)
+    } else {
+        g
+    };
     if (l == 0) {
         return 0;
     }
@@ -3445,9 +3529,11 @@ pub func some_truth(v: uint64, want: uint64): uint64 {
     if (it == 0) {
         return 2;
     }
-    g_nogc = g_nogc + 1;
+    let p = args_room(1);
+    bufSetU64(p, 0, it);
     var r: uint64 = 0;
     while (true) {
+        may_collect();
         let x = next(it);
         if (x < 2) {
             r = x * 2;
@@ -3463,7 +3549,7 @@ pub func some_truth(v: uint64, want: uint64): uint64 {
             break;
         }
     }
-    g_nogc = g_nogc - 1;
+    g_sp = p;
     return r;
 }
 
@@ -3505,7 +3591,7 @@ pub func n_fn_issubclass(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_fn_hasattr(a: uint64, n: uint64, kw: uint64): uint64 {
-    let s = sarg(bufGetU64(a, 1), "attribute name");
+    let s = attr_name(bufGetU64(a, 1));
     if (s == 0) {
         return 0;
     }
@@ -3521,8 +3607,18 @@ pub func n_fn_hasattr(a: uint64, n: uint64, kw: uint64): uint64 {
 }
 
 @overflowWrapping
+func attr_name(v: uint64): uint64 {
+    let s = un(v);
+    return if (is_str(s)) {
+        s
+    } else {
+        err(T_TYPEERR, "attribute name must be string, not '%t'", v)
+    };
+}
+
+@overflowWrapping
 pub func n_fn_getattr(a: uint64, n: uint64, kw: uint64): uint64 {
-    let s = sarg(bufGetU64(a, 1), "attribute name");
+    let s = attr_name(bufGetU64(a, 1));
     if (s == 0) {
         return 0;
     }
@@ -3546,7 +3642,7 @@ pub func n_fn_getattr(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_fn_setattr(a: uint64, n: uint64, kw: uint64): uint64 {
-    let s = sarg(bufGetU64(a, 1), "attribute name");
+    let s = attr_name(bufGetU64(a, 1));
     if (s == 0) {
         return 0;
     }
@@ -3559,7 +3655,7 @@ pub func n_fn_setattr(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_fn_delattr(a: uint64, n: uint64, kw: uint64): uint64 {
-    let s = sarg(bufGetU64(a, 1), "attribute name");
+    let s = attr_name(bufGetU64(a, 1));
     if (s == 0) {
         return 0;
     }
@@ -3588,7 +3684,11 @@ pub func n_fn_ord(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_fn_chr(a: uint64, n: uint64, kw: uint64): uint64 {
-    let c = index(bufGetU64(a, 0));
+    let c = if (as_int(un(bufGetU64(a, 0))) != 0 and not as_i64(un(bufGetU64(a, 0)))) {
+        MOST
+    } else {
+        index(bufGetU64(a, 0))
+    };
     if (g_exc != 0) {
         return 0;
     }
@@ -4626,9 +4726,20 @@ pub func n_rt_readline(a: uint64, n: uint64, kw: uint64): uint64 {
     };
 }
 
+# A text for the host, which takes no surrogates.
+@overflowWrapping
+func host_text(a: uint64, what: string): uint64 {
+    let s = sarg(bufGetU64(a, 0), what);
+    return if (s == 0 or utf8_valid(sp(s), sn(s)) == sn(s) or encode(a, 1, 0) != 0) {
+        s
+    } else {
+        (0 as uint64)
+    };
+}
+
 @overflowWrapping
 pub func n_rt_read_text(a: uint64, n: uint64, kw: uint64): uint64 {
-    let p = sarg(bufGetU64(a, 0), "path");
+    let p = host_text(a, "path");
     if (p == 0) {
         return 0;
     }
@@ -4643,7 +4754,7 @@ pub func n_rt_read_text(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_rt_read_bytes(a: uint64, n: uint64, kw: uint64): uint64 {
-    let p = sarg(bufGetU64(a, 0), "path");
+    let p = host_text(a, "path");
     if (p == 0) {
         return 0;
     }
@@ -4657,7 +4768,7 @@ pub func n_rt_read_bytes(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_rt_read_packed(a: uint64, n: uint64, kw: uint64): uint64 {
-    let p = sarg(bufGetU64(a, 0), "path");
+    let p = host_text(a, "path");
     if (p == 0) {
         return 0;
     }
@@ -4672,11 +4783,11 @@ pub func n_rt_read_packed(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_rt_write_text(a: uint64, n: uint64, kw: uint64): uint64 {
-    let p = sarg(bufGetU64(a, 0), "path");
+    let p = host_text(a, "path");
     if (p == 0) {
         return 0;
     }
-    let s = sarg(bufGetU64(a, 1), "data");
+    let s = host_text(a + 8, "data");
     if (s == 0) {
         return 0;
     }
@@ -4689,7 +4800,7 @@ pub func n_rt_write_text(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_rt_remove(a: uint64, n: uint64, kw: uint64): uint64 {
-    let p = sarg(bufGetU64(a, 0), "path");
+    let p = host_text(a, "path");
     if (p == 0) {
         return 0;
     }
@@ -4702,8 +4813,12 @@ pub func n_rt_remove(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_rt_exists(a: uint64, n: uint64, kw: uint64): uint64 {
-    let p = sarg(bufGetU64(a, 0), "path");
+    let p = host_text(a, "path");
     if (p == 0) {
+        if (g_exc != 0 and exc_is(T_UNIENCERR)) {
+            g_exc = 0;
+            return FALSE;
+        }
         return 0;
     }
     return vb(file_exists(p));
@@ -4711,7 +4826,7 @@ pub func n_rt_exists(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_rt_env(a: uint64, n: uint64, kw: uint64): uint64 {
-    let p = sarg(bufGetU64(a, 0), "name");
+    let p = host_text(a, "name");
     if (p == 0) {
         return 0;
     }
@@ -4840,6 +4955,27 @@ pub func n_rt_alias(a: uint64, n: uint64, kw: uint64): uint64 {
     return make_alias(bufGetU64(a, 0), bufGetU64(a, 1));
 }
 
+# index(x): x.__index__() with the checks, for the operator module.
+@overflowWrapping
+pub func n_rt_index(a: uint64, n: uint64, kw: uint64): uint64 {
+    let v = bufGetU64(a, 0);
+    if (as_int(v) != 0) {
+        return v;
+    }
+    let f = has(v, S___index__);
+    if (f == 1) {
+        return 0;
+    }
+    if (f == 0) {
+        return err(T_TYPEERR, "'%t' object cannot be interpreted as an integer", v);
+    }
+    let r = dcall0(v, f);
+    if (r != 0 and as_int(r) == 0) {
+        return err(T_TYPEERR, "__index__ returned non-int (type %t)", r);
+    }
+    return r;
+}
+
 @overflowWrapping
 pub func n_rt_isfunc(a: uint64, n: uint64, kw: uint64): uint64 {
     return vb(kind(bufGetU64(a, 0)) == K_FUNC);
@@ -4879,7 +5015,7 @@ pub func n_rt_is_abstract(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_rt_getattr_static(a: uint64, n: uint64, kw: uint64): uint64 {
-    let s = sarg(bufGetU64(a, 1), "attribute name");
+    let s = attr_name(bufGetU64(a, 1));
     if (s == 0) {
         return 0;
     }
@@ -6361,6 +6497,9 @@ pub func call_native(id: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
         400 => {
             return n_iterator_length_hint(a, n, kw);
         }
+        408 => {
+            return n_rt_index(a, n, kw);
+        }
         407 => {
             return n_from_number(a, n, kw);
         }
@@ -6545,5 +6684,5 @@ pub func def_natives(): void {
     def_all(RT, "inst_dict 1 1 374;obj_new 1 255 375;is_abstract 1 1 376;getattr_static 2 2 377;");
     def_all(RT, "set_typelike 1 1 378;json_write 5 5 379;json_read 1 1 380;fields_set 2 255 381;");
     def_all(RT, "fields_get 2 2 382;fields_eq 3 3 383;fields_mark 3 3 384;sre_code 1 1 385;sre_match 7 7 386;");
-    def_all(RT, "sre_off 2 2 387;sre_chars 2 2 388;sre_cut 3 3 389;sre_case 2 2 390;weak_new 1 1 395;weak_get 1 1 396;weak_hook 1 1 397;codec_hook 1 1 401;caller 0 0 402;class_put 3 3 403;iter_rest 1 1 405;at_exit 1 1 398;");
+    def_all(RT, "sre_off 2 2 387;sre_chars 2 2 388;sre_cut 3 3 389;sre_case 2 2 390;weak_new 1 1 395;weak_get 1 1 396;weak_hook 1 1 397;codec_hook 1 1 401;caller 0 0 402;index 1 1 408;class_put 3 3 403;iter_rest 1 1 405;at_exit 1 1 398;");
 }

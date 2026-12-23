@@ -1,12 +1,13 @@
 @mode(freestanding)
 # The object protocol: attributes, truth, equality, hashing, operators, containers, iteration, repr.
 
-from mem import (mfree, malloc, obj, call_code, bits, cmpb, copyb, copyw, eqb, si, stop, ui, unbits, wasm_fill, zerow);
+from mem import (g_nalloc, mfree, malloc, obj, call_code, bits, cmpb, copyb, copyw, eqb, si, stop, ui, unbits, wasm_fill, zerow);
+from gc import (collect, g_threshold);
 from hooks import (h_set_bases, h_call_native, h_astep, h_bytes_like, h_bytes_percent, h_call, h_force_lazy, h_gen_send, h_percent);
 from names import (S_object, S_encoding, S_end, C_MINUS, S_name_from, S___dir__, S___format__, S___reduce__, S___objclass__, S___weakref__, S___notes__, S__0dict, S___annotations_cache__, S___unpacked__, S___isabstractmethod__, S__0mapping, S__0sequence, S__0it, S___c__, S___spec__, S___package__, S___post_init__, C_UNDER, C_0, C_COMMA, C_DOT, C_DQUOTE, C_EQUALS, C_GT, C_LBRACE, C_LBRACKET, C_LPAREN, C_LT, C_PLUS, C_QUOTE, C_RBRACE, C_RBRACKET, C_RPAREN, C_b, C_j, S__0slots, S__0tb, S__0typelike, S___abstractmethods__, S___add__, S___and__, S___annotate__, S___annotations__, S___args__, S___base__, S___bases__, S___bool__, S___call__, S___cause__, S___class__, S___class_getitem__, S___closure__, S___code__, S___contains__, S___context__, S___defaults__, S___delattr__, S___delete__, S___delitem__, S___dict__, S___doc__, S___eq__, S___file__, S___floordiv__, S___func__, S___ge__, S___get__, S___getattr__, S___getattribute__, S___getitem__, S___globals__, S___gt__, S___hash__, S___iadd__, S___iand__, S___ifloordiv__, S___ilshift__, S___imatmul__, S___imod__, S___imul__, S___index__, S___init__, S___invert__, S___ior__, S___ipow__, S___irshift__, S___isub__, S___iter__, S___itruediv__, S___ixor__, S___kwdefaults__, S___le__, S___len__, S___lshift__, S___lt__, S___matmul__, S___missing__, S___mod__, S___module__, S___mro__, S___mul__, S___name__, S___ne__, S___neg__, S___new__, S___next__, S___or__, S___origin__, S___parameters__, S___pos__, S___pow__, S___qualname__, S___radd__, S___rand__, S___repr__, S___rfloordiv__, S___rlshift__, S___rmatmul__, S___rmod__, S___rmul__, S___ror__, S___rpow__, S___rrshift__, S___rshift__, S___rsub__, S___rtruediv__, S___rxor__, S___self__, S___set__, S___setattr__, S___setitem__, S___str__, S___sub__, S___suppress_context__, S___traceback__, S___truediv__, S___type_params__, S___wrapped__, S___xor__, S__empty, S_ag_running, S_args, S_builtins, S_cell_contents, S_co_argcount, S_co_filename, S_co_firstlineno, S_co_flags, S_co_kwonlyargcount, S_co_name, S_co_posonlyargcount, S_co_qualname, S_co_varnames, S_code, S_cr_frame, S_cr_running, S_denominator, S_errno, S_exceptions, S_f_code, S_f_lineno, S_fdel, S_fget, S_filename, S_fset, S_gi_frame, S_gi_running, S_imag, S_message, S_name, S_numerator, S_obj, S_path, S_real, S_start, S_step, S_stop, S_strerror, S_tb_frame, S_tb_lineno, S_tb_next, S_value);
 from value import (T_UNIDECERR, T_UNIENCERR, intern_at, T_SYNTAXERR, T_SYSEXIT, lit, T_FROZENSET, T_LIST, cell1, I_BIGRANGE, intern_lit, intern, g_stack, set_flags, DBL, ELLIPSIS, FALSE, I_CALL, I_CORO, I_DICT, I_ENUM, I_FILTER, I_GET, I_MAP, I_RANGE, I_REV, I_REVDICT, I_SEQ, I_STR, I_ZIP, K_BIG, K_BOUND, K_BYTES, K_CELL, K_CLASS, K_CLASSM, K_COMPLEX, K_DICT, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_LIST, K_MODULE, K_NATIVE, K_PROPERTY, K_RANGE, K_SET, K_SLICE, K_STATICM, K_STR, K_SUPER, K_TUPLE, K_VIEW, NOLIMIT, NONE, NOTIMPL, TAG, TRUE, T_ALIAS, T_ATTRERR, T_BASEEXC, T_BASEEXCGROUP, T_BYTEARRAY, T_CODET, T_FRAMET, T_IMPORTERR, T_INDEXERR, T_INT, T_KEYERR, T_MEMERR, T_NAMEERR, T_NONETYPE, T_OBJECT, T_OSERR, T_OVERFLOW, T_RANGE, T_RECERR, T_RUNTIMEERR, T_STOPITER, T_SUPER, T_TRACEBACKT, T_TYPE, T_TYPEERR, T_UNION, T_VALUEERR, T_ZERODIV, VNAN, a32, ascii_str, builder, built, by_n, by_p, by_remove, by_room, by_splice, bytes_of, cell2, cell3, char_at, char_len, cls, flags, flt, g_exc, g_nogc, g_sp, g_stack_end, g_stopval, int_of, is_ascii, is_bool, is_f, is_i, is_lit, is_seq, is_str, kind, list_add, list_clear, list_of, list_remove, list_room, list_splice, push, put, putb, putc, puti, putl, puts, putu, putx, schars, seq_at, seq_n, seq_p, sn, sp, starts, str_char, str_cmp, str_eq, str_hash, str_of, str_room, tuple1, tuple2, tuple_of, vb, vbytes, vcomplex, vf, vi32, viter, vlist, vtuple, w1, w2, w3, w4);
 from dict import (d_ent, d_quick, FAILED, MISSING, d_copy, d_del, d_free, d_get, d_init, d_key, d_keys, d_len, d_merge, d_n, d_name, d_put, d_set, d_take, d_val, dict_copy, is_dict, set_copy, vdict, vset);
-from types import (is_a, g_modules, g_code_objects, code_slots, GEN_DONE, INFO_GETATTR, INFO_SETATTR, INFO_SIMPLE, c_bases, c_builtin, c_kind, c_meta, c_mro, c_name, c_qualname, classes_changed, code_at, code_flags, code_npos, err, err1, err2, err_str, exc_is, f_annotate, f_closure, f_code, f_defaults, f_kwdefaults, f_module, f_name, f_qualname, g_reprs, g_ver, gen_func, i_cls, i_d, i_payload, is_class, is_exc, is_inst, is_native, is_sub, key_err, lookup, lookup_user, m_file, m_name, m_slots, plural, say, seq_has, tname, type_of, un, user_dunder, vinst);
+from types import (g_builtins, is_a, g_modules, g_code_objects, code_slots, GEN_DONE, INFO_GETATTR, INFO_SETATTR, INFO_SIMPLE, c_bases, c_builtin, c_kind, c_meta, c_mro, c_name, c_qualname, classes_changed, code_at, code_flags, code_npos, err, err1, err2, err_str, exc_is, f_annotate, f_closure, f_code, f_defaults, f_kwdefaults, f_module, f_name, f_qualname, g_reprs, g_ver, gen_func, i_cls, i_d, i_payload, is_class, is_exc, is_inst, is_native, is_sub, key_err, lookup, lookup_user, m_file, m_name, m_slots, plural, say, seq_has, tname, type_of, un, user_dunder, vinst);
 from big import (int_abs, int_mod, int_zero, as_i64, as_int, big_i64, g_i, g_quot, g_rem, int_add, int_bitop, int_bits, int_cmp, int_divmod, int_float, int_mul, int_neg, int_negate, int_of_float, int_pow, int_ratio, int_shl, int_shr, int_sub, put_int, vint);
 from unicode import (U_HIDDEN, uis);
 from num import (copysign, f2i, fabs, fatan2, fcos, fexp, ffloor, fhypot, finite, flog, fmod, fneg, fpow, fsign, fsin, g_f, is_inf, is_nan, is_whole, put_float, py_fmod);
@@ -1845,7 +1846,11 @@ pub func special_attr(o: uint64, n: uint64): uint64 {
         return if (n == S___name__ or n == S___qualname__) {
             w1(o)
         } else if (n == S___module__) {
-            S_builtins
+            if (d_name(g_builtins + 8, w1(o)) == o or (flags(o) & 2) != 0) {
+                S_builtins
+            } else {
+                NONE
+            }
         } else if (n == S___self__ and g_modules != 0) {
             or_else(d_name(g_modules + 8, S_builtins), NONE)
         } else {
@@ -3095,7 +3100,10 @@ pub func contains(c: uint64, x: uint64): uint64 {
             }
             return 0;
         }
-        let y = un(x);
+        let y = buffer_of(x);
+        if (y == 0) {
+            return 2;
+        }
         if (kind(y) != K_BYTES) {
             return err2(T_TYPEERR, "a bytes-like object is required, not '%t'", x);
         }
@@ -3671,6 +3679,19 @@ pub func binop_any(op: uint64, a: uint64, b: uint64, inplace: bool): uint64 {
         }
         let ua = un(a);
         let ub = un(b);
+        if (op == 0 and kind(ua) == K_BYTES and is_inst(ub)) {
+            let y = buffer_of(b);
+            if (y == 0) {
+                return 0;
+            }
+            if (kind(y) == K_BYTES) {
+                return binop(if (inplace and ua == a) {
+                    16 as uint64
+                } else {
+                    (0 as uint64)
+                }, ua, y);
+            }
+        }
         if (op == 5 and (kind(ua) == K_STR or kind(ua) == K_BYTES)) {
             let y = if (kind(ub) == K_TUPLE) {
                 ub
@@ -4446,8 +4467,15 @@ pub func len(v: uint64): uint64 {
         if (r == 0) {
             return 0;
         }
-        if (not as_i64(r)) {
+        if (as_int(un(r)) == 0) {
             return err(T_TYPEERR, "'%t' object cannot be interpreted as an integer", r);
+        }
+        if (not as_i64(un(r))) {
+            return if (int_neg(un(r))) {
+                err(T_VALUEERR, "__len__() should return >= 0")
+            } else {
+                err(T_OVERFLOW, "cannot fit 'int' into an index-sized integer")
+            };
         }
         if (si(g_i) < 0) {
             return err(T_VALUEERR, "__len__() should return >= 0");
@@ -5289,10 +5317,59 @@ pub func gen_next(it: uint64): uint64 {
 
 pub var g_returned: bool = false; # whether the last `gen_send` gave the generator's result rather than a value it yields
 
+# The bytes of v if it is an object that gives a buffer, otherwise v without its class; 0 for an exception.
 @overflowWrapping
-pub func zip_error(n: uint64, m: uint64, longer: bool): uint64 {
+pub func buffer_of(v: uint64): uint64 {
+    let u = un(v);
+    if (not is_inst(u)) {
+        return u;
+    }
+    let f = has(v, intern_lit("__buffer__"));
+    if (f == 0 or f == 1) {
+        return if (f == 0) {
+            u
+        } else {
+            (0 as uint64)
+        };
+    }
+    let m = dcall1(v, f, TAG);
+    if (m == 0) {
+        return 0;
+    }
+    if (kind(un(m)) == K_BYTES) {
+        return un(m);
+    }
+    let g = getattr(m, intern_lit("tobytes"));
+    return if (g == 0) {
+        (0 as uint64)
+    } else {
+        cv0(g)
+    };
+}
+
+# Iterator i of several that must be equally long has ended: an error unless all of them have.
+@overflowWrapping
+pub func uneven(who: string, its: uint64, i: uint64): uint64 {
+    if (i > 0) {
+        return zip_error(who, i + 1, i, false);
+    }
+    for (var j: uint64 = 1; j < seq_n(its); j = j + 1) {
+        let x = next(seq_at(its, j));
+        if (x == 1) {
+            return 1;
+        }
+        if (x != 0) {
+            return zip_error(who, j + 1, j, true);
+        }
+    }
+    return 0;
+}
+
+@overflowWrapping
+func zip_error(who: string, n: uint64, m: uint64, longer: bool): uint64 {
     let o = builder();
-    putl(o, "zip() argument ");
+    putl(o, who);
+    putl(o, "() argument ");
     putu(o, n);
     putl(o, if (longer) {
         " is longer than argument"
@@ -5380,7 +5457,11 @@ pub func next_other(it: uint64, which: uint64): uint64 {
             let v = next(seq_at(its, i));
             if (v < 2) {
                 g_sp = from_sp;
-                return v;
+                return if (v == 0 and w3(it) == 1) {
+                    uneven("map", its, i)
+                } else {
+                    v
+                };
             }
             bufSetU64(p, i, v);
         }
@@ -5430,21 +5511,11 @@ pub func next_other(it: uint64, which: uint64): uint64 {
                 return 1;
             }
             if (v == 0) {
-                if (w3(it) == 1) {
-                    if (i > 0) {
-                        return zip_error(i + 1, i, false);
-                    }
-                    for (var j: uint64 = 1; j < n; j = j + 1) {
-                        let x = next(seq_at(a, j));
-                        if (x == 1) {
-                            return 1;
-                        }
-                        if (x != 0) {
-                            return zip_error(j + 1, j, true);
-                        }
-                    }
-                }
-                return 0;
+                return if (w3(it) == 1) {
+                    uneven("zip", a, i)
+                } else {
+                    (0 as uint64)
+                };
             }
             bufSetU64(t, 1 + i, v);
         }
@@ -5545,6 +5616,61 @@ pub func to_list(v: uint64): uint64 {
         push(l, x);
     }
     g_nogc = g_nogc - 1;
+    return if (x == 1) {
+        (0 as uint64)
+    } else {
+        l
+    };
+}
+
+# Collect garbage if it is time. Only for builtins whose values are all on the shadow stack: `g_nogc` says whether that is so for the ones
+# that called them.
+@overflowWrapping
+pub func may_collect(): void {
+    if (g_nalloc >= g_threshold and g_nogc == 0) {
+        collect();
+    }
+}
+
+# Whether going through v runs Python code or makes values as it goes.
+@overflowWrapping
+pub func is_lazy_seq(v: uint64): bool {
+    let k = kind(v);
+    return k == K_GEN or k == K_ITER;
+}
+
+# What an iterator gives, as a list; anything else is itself. For a builtin that holds nothing else but its arguments (`keep` is one that
+# has to stay), so that garbage can be collected meanwhile.
+@overflowWrapping
+pub func gather(v: uint64, keep: uint64): uint64 {
+    if (not is_lazy_seq(v)) {
+        return v;
+    }
+    return gather_some(v, keep, NOLIMIT);
+}
+
+# The same for the next `most` items at the most.
+@overflowWrapping
+pub func gather_some(v: uint64, keep: uint64, most: uint64): uint64 {
+    let l = vlist(0);
+    let p = args_room(3);
+    bufSetU64(p, 0, l);
+    bufSetU64(p, 1, v);
+    bufSetU64(p, 2, keep);
+    var x: uint64 = 2;
+    while (seq_n(l) < most) {
+        may_collect();
+        x = next(v);
+        if (x < 2) {
+            break;
+        }
+        if (a32(l) >= 100000000) {
+            x = err1(T_MEMERR, "");
+            break;
+        }
+        push(l, x);
+    }
+    g_sp = p;
     return if (x == 1) {
         (0 as uint64)
     } else {

@@ -84,8 +84,19 @@ Python variables are not stored in saved games: after a load, scripted actors co
 ## What is not Python
 
 - No `eval`, `exec`, `compile`, metaclass `__prepare__`, or importing files that were not known when the program was compiled (`-m` adds one).
-- The library is Impy's own subset: `abc annotationlib asyncio bisect collections contextlib copy dataclasses enum functools heapq
-  inspect io itertools json math operator os random string sys time traceback types typing warnings`. No `re`, `datetime`, `struct`, threads or C extensions.
+- The library has these modules, most of them CPython's own Python source ([which, and what is changed](cpython/README.md)):
+  `abc annotationlib argparse array asyncio atexit base64 binascii bisect calendar cmath cmd codecs collections colorsys configparser
+  contextlib contextvars copy copyreg csv dataclasses datetime decimal difflib email enum errno filecmp fileinput fnmatch fractions
+  functools gc getopt gettext glob graphlib hashlib heapq hmac html http.cookies importlib inspect io ipaddress itertools json keyword
+  linecache locale logging math mimetypes netrc ntpath numbers operator optparse os pathlib pickle platform posixpath pprint queue
+  quopri random re reprlib sched secrets shlex shutil signal stat statistics string struct sys tempfile textwrap threading time token
+  tomllib traceback types typing unittest urllib.parse uuid warnings weakref`. Parts of `asyncio`, `importlib`, `inspect`, `io`, `os`, `shutil`,
+  `sys` and `tempfile` are missing, and `threading` cannot start a thread.
+- Not there: sockets and what needs them (`http.client`, `socketserver`, `ssl`, `urllib.request`), processes, compression (`zlib`, `gzip`,
+  `zipfile`), `sqlite3`, `ctypes`, `unicodedata`, `xml`, `zoneinfo`, `ast`, `dis`, `tokenize`, and encodings other than UTF, ASCII and Latin-1.
+- Objects go when the collector runs, not at once: `__del__`, weak references and unclosed files behave accordingly. There are no frames
+  (`sys._getframe`), and `x.f(g())` looks up `f` after calling `g`.
+- An `int` of more than 4300 digits converts to and from text, where CPython refuses.
 - Files are UTF-8 text only (`"rb"` works on UTF-8 content); there is no directory listing. Standard input is read whole before the first line is returned.
 - `range` stops at 64 bits, `globals()` and a module's `__dict__` are copies, and the text of some error messages differs.
 
@@ -122,6 +133,7 @@ GitHub runs all of these on every push to `main` and every pull request (`.githu
 python3.15 -I tests/differential.py $IMPY           # same output, exit code and error as CPython
 python3.15 tests/syntax_errors.py $IMPY CPYTHON/Lib/test    # accept or reject like CPython
 python3.15 tests/syntax_corpus.py $IMPY LIB_DIR
+python3.15 tests/cpython.py $IMPY CPYTHON/Lib/test           # CPython's tests of the library and the builtins
 python3.15 tests/left_out.py $IMPY                  # nothing that a program needs is left out
 python3.15 tests/doom/run.py $IMPY doom/build/doom-headless freedoom1.wad
 python3 tests/doom/storm.py doom/build/doom-headless freedoom1.wad      # random messages must not crash the game

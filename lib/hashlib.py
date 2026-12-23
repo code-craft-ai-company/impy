@@ -1,4 +1,5 @@
 """Hash functions. All are in Python here, so they are slow on much data."""
+lazy import io
 from _md5 import md5
 from _sha1 import sha1
 from _sha2 import sha224, sha256, sha384, sha512
@@ -18,9 +19,11 @@ def __get_builtin_constructor(name):
 __builtin_constructor_cache = {}
 def file_digest(fileobj, digest, /, *, _bufsize=2**18):
     h = new(digest) if isinstance(digest, str) else digest()
-    if hasattr(fileobj, "getbuffer"): h.update(fileobj.getbuffer()); return h
-    if not (hasattr(fileobj, "read") and hasattr(fileobj, "readable") and fileobj.readable()): raise ValueError(f"'{fileobj!r}' is not a file-like object in binary reading mode.")
-    while b := fileobj.read(_bufsize): h.update(b)
+    if isinstance(fileobj, io.BytesIO): h.update(fileobj.getvalue()[fileobj.tell():]); return h
+    if not (hasattr(fileobj, "readinto") and hasattr(fileobj, "readable") and fileobj.readable()): raise ValueError(f"'{fileobj!r}' is not a file-like object in binary reading mode.")
+    b = bytearray(_bufsize)
+    while n := fileobj.readinto(b): h.update(bytes(b[:n]))
+    if n is None: raise BlockingIOError("I/O operation would block.")
     return h
 def pbkdf2_hmac(hash_name, password, salt, iterations, dklen=None):
     if not isinstance(hash_name, str): raise TypeError(hash_name)

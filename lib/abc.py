@@ -2,6 +2,7 @@
 import _rt
 _token = 0; _busy = 0 # whether a check here is under way: typing asks that
 def abstractmethod(funcobj, /): funcobj.__isabstractmethod__ = True; return funcobj
+_SEQ = "\0sequence"; _MAP = "\0mapping"
 class abstractclassmethod(classmethod):
     __isabstractmethod__ = True
     def __init__(self, callable, /): callable.__isabstractmethod__ = True; super().__init__(callable)
@@ -10,13 +11,21 @@ class abstractstaticmethod(staticmethod):
     def __init__(self, callable, /): callable.__isabstractmethod__ = True; super().__init__(callable)
 class abstractproperty(property): __isabstractmethod__ = True
 class ABCMeta(type):
-    def __new__(mcls, name, bases, namespace, /, **kwargs): c = type.__new__(mcls, name, bases, namespace, **kwargs); c._abc_reg = c._abc_yes = c._abc_no = (); c._abc_at = 0; return c
+    def __new__(mcls, name, bases, namespace, /, **kwargs):
+        # what `match` takes the instances for
+        f = namespace.pop("__abc_tpflags__", 0) if "__abc_tpflags__" in namespace else 0
+        if f & 96 == 96: raise TypeError("__abc_tpflags__ cannot be both Py_TPFLAGS_SEQUENCE and Py_TPFLAGS_MAPPING")
+        c = type.__new__(mcls, name, bases, namespace, **kwargs)
+        if f: type.__setattr__(c, _SEQ if f & 32 else _MAP, True)
+        c._abc_reg = c._abc_yes = c._abc_no = (); c._abc_at = 0; return c
     def register(cls, subclass):
         global _token
         if not isinstance(subclass, type): raise TypeError("Can only register classes")
         if issubclass(subclass, cls): return subclass
         if issubclass(cls, subclass): raise RuntimeError("Refusing to create an inheritance cycle")
-        cls._abc_reg += (_weak(subclass),); _token += 1; return subclass
+        cls._abc_reg += (_weak(subclass),); _token += 1
+        if (f := cls.__flags__ & 96) and subclass.__module__ != "builtins": type.__setattr__(subclass, _SEQ if f == 32 else _MAP, True)
+        return subclass
     def __instancecheck__(cls, instance, /):
         t = type(instance)
         try: c = instance.__class__

@@ -200,6 +200,12 @@ func binds(p: int, edits o: list[int]): void {
 func names_class(c: int): bool {
   let fn_ = f0(c);
   let a = f1(c);
+  if (kind(fn_) == NAME) {
+    let n = text(f0(fn_));
+    if (n == "type" and ll(a) > 1 or n == "sentinel") {
+      return true;
+    }
+  }
   if (ll(a) == 0 or kind(li(a, 0)) != STR or (kind(fn_) != NAME and kind(fn_) != ATTR)) {
     return false;
   }
@@ -3598,16 +3604,24 @@ pub class Gen {
       let n = ll(l);
       let star = star_at(l, P_STAR);
       this.get(v);
+      let any = n == 1 and star == 0; # of whatever length
+      this.i32(if (any) {
+        0
+      } else {
+        1
+      });
       this.rt("rt_match_seq");
+      this.chk();
+      this.op(WRAP);
       this.tee(LM);
-      this.i32(0);
-      this.op(I32_LT);
+      this.i32(1);
+      this.op(I32_EQ);
       this.ji(fail);
       this.lget(LM);
       this.i32(if (star >= 0) {
-        n - 1
+        n + 1
       } else {
-        n
+        n + 2
       });
       this.op(if (star >= 0) {
         I32_LT
@@ -3620,13 +3634,32 @@ pub class Gen {
         return;
       }
       let b = this.temps(n);
-      this.get(v);
-      this.i32(n);
-      this.i32(star);
-      this.ptr(b);
-      this.rt("rt_unpack");
-      this.chkd();
-      this.safe_();
+      if (star >= 0 and f0(li(l, star)) < 0) {
+        # only the items that are asked for
+        for (i in 0..n) {
+          if (i != star) {
+            this.get(v);
+            this.i32(i);
+            this.i32(if (i < star) {
+              0
+            } else {
+              n - i
+            });
+            this.rt("rt_match_item");
+            this.chk();
+            this.put(b + i);
+            this.safe_();
+          }
+        }
+      } else {
+        this.get(v);
+        this.i32(n);
+        this.i32(star);
+        this.ptr(b);
+        this.rt("rt_unpack");
+        this.chkd();
+        this.safe_();
+      }
       for (i in 0..n) {
         let q = li(l, i);
         if (kind(q) == P_STAR) {
@@ -3650,7 +3683,9 @@ pub class Gen {
         }
       }
       this.get(v);
+      this.i32(n);
       this.rt("rt_match_map");
+      this.f.chk32();
       this.jz(fail);
       this.safe_();
       let ks = this.temps(n);
@@ -3659,12 +3694,23 @@ pub class Gen {
         this.expr(f0(li(l, i)));
         this.put(ks + i);
         this.safe_();
+        if (kind(f0(li(l, i))) == ATTR and i > 0 or i > 0 and kind(f0(li(l, 0))) == ATTR) {
+          # two literals that are equal are a syntax error
+          this.ptr(ks);
+          this.i32(i);
+          this.rt("rt_match_dup");
+          this.chk();
+          this.op(DROP);
+          this.safe_();
+        }
         this.get(v);
         this.get(ks + i);
         this.rt("rt_match_key");
+        this.chk();
         this.lset(LA);
         this.lget(LA);
-        this.op(I64_EQZ);
+        this.imm(1);
+        this.op(I64_EQ);
         this.ji(fail);
         this.lget(LA);
         this.put(vs + i);
@@ -3695,7 +3741,7 @@ pub class Gen {
       for (i in 0..n) {
         let q = li(l, i);
         if (kind(q) == P_KW) {
-          names.push(pr.name(this.mg(f0(q))));
+          names.push(pr.name(f0(q)));
           names.push(1);
         } else {
           np += 1;

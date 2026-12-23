@@ -87,13 +87,15 @@ listdir = _no("listdir"); scandir = _no("scandir"); walk = _no("walk"); mkdir = 
 system = _no("system"); popen = _no("popen"); fork = _no("fork"); kill = _no("kill"); utime = _no("utime"); readlink = _no("readlink")
 def urandom(size, /):
     """Bytes that a program cannot foresee, but no more than that: they come from the clock. Not for secrets."""
-    global _pool
+    global _pool, _ready
     if size < 0: raise ValueError("negative argument not allowed")
-    from _sha2 import sha512
-    o = b""; _pool += _rt.clock(0).to_bytes(16) + _rt.clock(1).to_bytes(16)
-    while len(o) < size: _pool = sha512(_pool + b"p").digest(); o += sha512(_pool + b"o").digest()
-    return o[:size]
-_pool = b""
+    if len(_ready) < size:
+        from _sha2 import sha512
+        _pool += _rt.clock(0).to_bytes(16) + _rt.clock(1).to_bytes(16); l = [_ready]; n = size - len(_ready)
+        while n > 0 or len(l) < 9: _pool = sha512(_pool + b"p").digest(); l.append(sha512(_pool + b"o").digest()); n -= 64
+        _ready = b"".join(l)
+    r = _ready[:size]; _ready = _ready[size:]; return r
+_pool = _ready = b""
 def _exit(status): raise SystemExit(status)
 def fdopen(*a, **k): raise NotImplementedError("os.fdopen() is not supported by Impy")
 def get_terminal_size(fd=1): raise OSError(25, "Inappropriate ioctl for device")

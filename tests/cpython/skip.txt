@@ -1,3 +1,5 @@
 # Tests of CPython that are not run, with the reason: `file test reason`.
 test_exception_group DeepRecursionInSplitAndSubgroup makes a group 200000 deep, to run out of the C stack
 test_random test_getrandbits_2G_bits makes a number of 2**31 bits
+test_hashlib _3 hashes a megabyte, which takes minutes here
+test_datetime ZoneInfoTest wants the time zones of the operating system

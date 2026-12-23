@@ -8,12 +8,12 @@ from hooks import (h_call, h_to_int);
 from names import (C_0, C_1, C_9, C_BANG, C_CARET, C_COLON, C_COMMA, C_DOT, C_EQUALS, C_GT, C_HASH, C_LBRACE, C_LBRACKET, C_LPAREN, C_LT, C_MINUS, C_PERCENT, C_PLUS, C_QUERY, C_QUOTE, C_RBRACE, C_RBRACKET, C_RPAREN, C_SEMI, C_STAR, C_UE, C_UF, C_UG, C_UL, C_UNDER, C_UX, C_a, C_b, C_c, C_d, C_e, C_f, C_g, C_h, C_i, C_j, C_l, C_n, C_o, C_r, C_s, C_u, C_x, C_z, S___float__, S___format__, S___getitem__, S___index__, S___int__, S___missing__, S__empty, S_backslashreplace, S_count, S_encoding, S_errors, S_ignore, S_keepends, S_maxsplit, S_replace, S_sep, S_strict, S_tabsize, S_xmlcharrefreplace);
 from value import (g_nogc, T_MEMERR, MOST, tuple2, FALSE, K_BYTES, K_COMPLEX, K_LIST, K_STR, K_TUPLE, NOLIMIT, NONE, TAG, TRUE, T_INDEXERR, T_LOOKUPERR, T_OVERFLOW, T_STR, T_TYPEERR, T_UNIDECERR, T_UNIENCERR, T_VALUEERR, ascii_str, builder, built, by_n, by_p, char_at, char_len, cls, count_chars, drop_builder, ends, flags, flt, g_exc, g_sp, intern, intern_at, is_ascii, is_f, is_lit, is_seq, is_str, kind, known, lit, push, put, putb, putc, putl, putn, puts, putu, putx, reverse, schars, seq_at, seq_n, seq_p, sn, sp, str_char, str_of, str_room, tuple3, vb, vbytes, vi32, vlist, vtuple, w1, w2);
 from dict import (MISSING, d_get, d_key, d_n, d_set, d_val, is_dict, vdict);
-from types import (i_d, make_exc, err, err_str, exc_is, key_err, lookup, tname, un, user_dunder);
+from types import (is_inst, i_d, make_exc, err, err_str, exc_is, key_err, lookup, tname, un, user_dunder);
 from big import (as_i64, as_int, g_i, int_float, int_neg, put_mag);
 from unicode import (TO_LOWER, TO_TITLE, TO_UPPER, U_HIDDEN, U_IDMORE, U_IDSTART, U_LOWER, U_SPACE, U_TITLE, U_UPPER, put_case, put_lower, str_case, ualnum, uis);
 from num import (digits, fabs, finite, fsign, g_dexp, g_f, is_digit, is_inf, is_nan, put_digits, put_exp, put_expo, put_fixed, put_float, put_general);
 from host import (g_bad, utf8_valid);
-from ops import (uni_fields, cv3, own_native, args_room, as_float, char_off, dcall0, dcall1, find, getattr, getitem, has, has_dunders, index, iter, len, put_escape, repr, rfind, to_list, to_seq, to_str, truth);
+from ops import (gather, buffer_of, uni_fields, cv3, own_native, args_room, as_float, char_off, dcall0, dcall1, find, getattr, getitem, has, has_dunders, index, iter, len, put_escape, repr, rfind, to_list, to_seq, to_str, truth);
 
 # A keyword argument, or 0.
 @overflowWrapping
@@ -466,7 +466,11 @@ pub func str_join(s: uint64, v: uint64): uint64 {
             return 0;
         }
     }
-    let l = to_seq(v);
+    let g = gather(v, s);
+    if (g == 0) {
+        return 0;
+    }
+    let l = to_seq(g);
     if (l == 0) {
         return 0;
     }
@@ -2459,7 +2463,10 @@ pub func bytes_down(v: uint64, fl: uint64): uint64 {
 # An argument that has to be bytes, as such a string. `num`: an int is good too.
 @overflowWrapping
 pub func up_arg(x: uint64, num: bool): uint64 {
-    let u = un(x);
+    let u = buffer_of(x);
+    if (u == 0) {
+        return 0;
+    }
     if (kind(u) == K_BYTES) {
         return bytes_up(u);
     }
@@ -2487,6 +2494,9 @@ pub func up_arg(x: uint64, num: bool): uint64 {
         } else {
             0xE000 + g_i
         });
+    }
+    if (is_inst(u)) {
+        return err(T_TYPEERR, "a bytes-like object is required, not '%t'", x);
     }
     return x;
 }
@@ -2578,6 +2588,10 @@ pub func bytes_like(v: uint64): uint64 {
     }
     if (is_str(u)) {
         return err(T_TYPEERR, "string argument without an encoding");
+    }
+    let b = buffer_of(v);
+    if (b == 0 or kind(b) == K_BYTES) {
+        return b;
     }
     let l = to_seq(v);
     if (l == 0) {
@@ -3021,7 +3035,10 @@ pub func decode(a: uint64, n: uint64, kw: uint64): uint64 {
         }
         how = known(e);
     }
-    let b = un(bufGetU64(a, 0));
+    let b = buffer_of(bufGetU64(a, 0));
+    if (b == 0) {
+        return 0;
+    }
     if (kind(b) != K_BYTES) {
         return err(T_TYPEERR, "decoding to str: need a bytes-like object, %t found", bufGetU64(a, 0));
     }

@@ -155,4 +155,5 @@ def _array_reconstructor(cls, typecode, mformat, items, /):
     o = f[0] if len(f) == 2 else "="; f = f[-1]; z = _struct.calcsize("=" + f)
     if len(items) % z: raise ValueError("bytes length not a multiple of item size")
     return cls(typecode, list(_struct.unpack(f"{o}{len(items) // z}{f}", items)))
+setattr(array, "\0sequence", True)
 sys.modules.get("_collections_abc") and sys.modules["_collections_abc"].MutableSequence.register(array)

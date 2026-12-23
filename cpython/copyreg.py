@@ -235,10 +235,15 @@ def _getstate(obj):
 
 from _rt import iter_rest as _iter_rest
 def _reduce(obj, proto=0):
+    if type(obj) is type(len) and obj.__self__ is _sys.modules["builtins"] and (c := getattr(obj, "__objclass__", None)) is not None: return getattr, (c, obj.__name__)
     if type(obj) is type(len): return obj.__name__ if obj.__self__ is _sys.modules["builtins"] else (getattr, (obj.__self__, obj.__name__))
     if obj is ...: return "Ellipsis"
     if obj is NotImplemented: return "NotImplemented"
-    if type(obj) is type(_OWN.m): return getattr, (obj.__self__, obj.__func__.__name__)
+    if type(obj) is type(_OWN.m): 
+        name = obj.__func__.__name__
+        if name.startswith("__") and not name.endswith("__"):
+            name = next((m for c in (obj.__self__ if isinstance(obj.__self__, type) else type(obj.__self__)).__mro__ if (m := f"_{c.__name__.lstrip('_')}{name}") in c.__dict__), name)
+        return getattr, (obj.__self__, name)
     cls = type(obj); builtin = next(c for c in cls.__mro__ if c.__module__ == "builtins")
     if isinstance(obj, (set, frozenset)): return cls, (list(obj),), obj.__getstate__()
     if isinstance(obj, bytearray): return cls, (bytes(obj),) if proto > 2 else (obj.decode("latin-1"), "latin-1") if obj else (), obj.__getstate__()
@@ -253,6 +258,8 @@ def _reduce(obj, proto=0):
     if proto < 2:
         if builtin in _PLAIN or builtin is cls and cls is not object: raise TypeError(f"cannot pickle {cls.__name__!r} object")
         state = None if builtin is object else builtin(obj)
+        if not hasattr(cls, "__getstate__") or cls.__getstate__ is object.__getstate__:
+            if getattr(obj, "__slots__", None): raise TypeError("a class that defines __slots__ without defining __getstate__ cannot be pickled")
         r = _reconstructor, (cls, builtin, state); s = obj.__getstate__()
         return (*r, s) if s else r
     kwargs = {}
@@ -266,6 +273,7 @@ def _reduce(obj, proto=0):
     elif hasattr(obj, "__getnewargs__"):
         args = obj.__getnewargs__()
         if not isinstance(args, tuple): raise TypeError(f"__getnewargs__ should return a tuple, not '{type(args).__name__}'")
+    elif builtin is frozendict: args = (dict(obj),)
     elif builtin in _VALUES: args = (builtin.__new__(builtin, obj),)
     elif builtin in (object, list, dict, set, frozenset, bytearray, property) or issubclass(cls, BaseException): args = ()
     else: raise TypeError(f"cannot pickle {cls.__name__!r} object")

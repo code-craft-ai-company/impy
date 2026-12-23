@@ -154,4 +154,5 @@ class memoryview:
     def __reduce_ex__(self, p): raise TypeError("cannot pickle 'memoryview' object")
     def __init_subclass__(cls): raise TypeError("type 'memoryview' is not an acceptable base type")
 import sys as _sys
+setattr(memoryview, "\0sequence", True)
 if "_collections_abc" in _sys.modules: _sys.modules["_collections_abc"].Sequence.register(memoryview)

@@ -18,7 +18,7 @@ env:
 jobs:
   test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -64,6 +64,11 @@ jobs:
       - name: Nothing a program needs is left out
         if: ${{ !cancelled() }}
         run: python tests/left_out.py "$PWD/build/impy"
+      - name: CPython's own tests of the library and the builtins
+        if: ${{ !cancelled() }}
+        env:
+          TEST_TIMEOUT: 600
+        run: python tests/cpython.py "$PWD/build/impy" "$RUNNER_TEMP/cpython/Lib/test"
       - name: Scripts in Doom
         if: ${{ !cancelled() }}
         run: python tests/doom/run.py "$PWD/build/impy" doom/build/doom-headless "$RUNNER_TEMP/freedoom1.wad"

@@ -96,6 +96,7 @@ if __name__ == "__main__":
     with ThreadPoolExecutor(int(os.environ.get("JOBS", 4))) as ex:
         for name, done, notes, why, dt, err in ex.map(lambda n: run(impy, n, where, pats), all_names):
             short = lambda t: t.removeprefix(f"test.{name}.")
+            if why and "SkipTest:" in why: done["*"] = "skip"; why = None # the whole file
             now = {short(t): o for t, o in done.items() if o in ("fail", "error")}
             if why: now["*"] = "does not finish"
             was = known.get(name, {}); c = {k: list(done.values()).count(k) for k in total}

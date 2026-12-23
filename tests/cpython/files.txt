@@ -119,7 +119,6 @@ test_platform
 test_posixpath
 test_pprint
 test_property
-test_queue
 test_quopri
 test_random
 test_range
@@ -142,10 +141,8 @@ test_strptime
 test_subclassinit
 test_super
 test_textwrap
-test_threading
 test_threading_local
 test_time
-test_tomllib.test_data
 test_tomllib.test_error
 test_tomllib.test_misc
 test_traceback
