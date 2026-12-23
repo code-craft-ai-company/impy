@@ -2229,6 +2229,18 @@ pub class Gen {
     let id = this.scope_of(key);
     return this.open(id, name, T.sym(this.sc.s[id].qualname), 0, 1, 1, 0, [Y_DOTFORMAT], 0 - 1);
   }
+  ## In a thunk: give the source text if that is the format asked for.
+  safe modifier func as_text(e: int): void {
+    let l = this.label();
+    this.get(0);
+    this.rt("rt_ann_format");
+    this.i32(4);
+    this.op(I32_NE);
+    this.ji(l);
+    this.cstr(T.sym(this.m.src.slice(start(e), end(e)).decode()), C_TEXT);
+    this.ret_value();
+    this.place(l);
+  }
   safe modifier func thunk_close(key: int, code: int): void {
     this.close();
     let m = this.f.tsp;
@@ -2270,7 +2282,11 @@ pub class Gen {
         this.put(v);
         this.jump(end);
         this.place(txt);
-        this.cstr(s, C_TEXT);
+        if (kind(e) == STR) {
+          this.expr(e);
+        } else {
+          this.cstr(s, C_TEXT);
+        }
         this.put(v);
         this.place(end);
         this.get(v);
@@ -2342,6 +2358,7 @@ pub class Gen {
       if (f1(p) > 0) {
         let k = p * 8 + K_BOUND;
         let c = this.thunk(k, nm);
+        this.as_text(f1(p));
         this.expr(f1(p));
         this.ret_value();
         this.thunk_close(k, c);
@@ -2359,6 +2376,7 @@ pub class Gen {
       if (f2(p) > 0) {
         let k = p * 8 + K_DEFAULT;
         let c = this.thunk(k, nm);
+        this.as_text(f2(p));
         this.star_ann(f2(p));
         this.ret_value();
         this.thunk_close(k, c);
@@ -2505,7 +2523,12 @@ pub class Gen {
       let q = T.sym(sc.qualname);
       let code = this.open(id, f0(s), q, 16, 1, 1, 0, [Y_DOTNS], 0 - 1);
       this.outer[this.outer.len() - 1].compiled[id] = code;
-      this.name(this.m.name);
+      if (this.sc.s[0].binds.containsKey(T.sym("__name__"))) {
+        # as `_collections_abc` does, which calls itself `collections.abc`
+        this.global_(T.sym("__name__"));
+      } else {
+        this.name(this.m.name);
+      }
       this.set_ns("__module__");
       this.name(q);
       this.set_ns("__qualname__");
@@ -2835,11 +2858,14 @@ pub class Gen {
       let v = this.temps(1);
       let old = this.f.scope;
       let tp = this.tparams(f1(s));
-      let a = this.temps(4);
+      let a = this.temps(5);
       this.name(n);
       this.put(a);
       let key = s * 8 + K_BOUND;
+      this.name(T.sym(this.sc.s[this.scope_of(key)].qualname));
+      this.put(a + 4);
       let c = this.thunk(key, n);
+      this.as_text(f2(s));
       this.expr(f2(s));
       this.ret_value();
       this.thunk_close(key, c);
@@ -2856,7 +2882,7 @@ pub class Gen {
       this.put(a + 3);
       this.safe_();
       this.lib("_typing", "_mk_alias");
-      this.call_rt(a, 4);
+      this.call_rt(a, 5);
       this.put(v);
       this.safe_();
       this.scope(old);

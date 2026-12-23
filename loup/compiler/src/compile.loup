@@ -225,6 +225,7 @@ pub func compile(main: Source, argv: list[string], opt: Options): bytes {
           for (j in 2..m.len()) {
             if (text(m[j]) == "*") {
               reach.link(k[0], real_name(r));
+              reach.star(real_name(r));
             } else {
               reach.link_name(k[0], real_name(r), text(m[j]), text(here[j - 2]));
               reach.link(k[0], r + "." + text(m[j]));

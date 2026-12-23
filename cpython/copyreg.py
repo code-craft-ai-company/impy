@@ -234,6 +234,10 @@ def _getstate(obj):
     return (state, slots) if slots else state
 
 def _reduce(obj, proto=0):
+    if type(obj) is type(len): return obj.__name__ if obj.__self__ is _sys.modules["builtins"] else (getattr, (obj.__self__, obj.__name__))
+    if obj is ...: return "Ellipsis"
+    if obj is NotImplemented: return "NotImplemented"
+    if type(obj) is type(_OWN.m): return getattr, (obj.__self__, obj.__func__.__name__)
     cls = type(obj); builtin = next(c for c in cls.__mro__ if c.__module__ == "builtins")
     if proto < 2:
         if builtin in _PLAIN or builtin is cls and cls is not object: raise TypeError(f"cannot pickle {cls.__name__!r} object")
@@ -258,6 +262,9 @@ def _reduce(obj, proto=0):
     else: head = __newobj__, (cls, *args)
     return (*head, obj.__getstate__(), iter(obj) if isinstance(obj, list) else None, iter(obj.items()) if isinstance(obj, dict) else None)
 
+class _OWN:
+    def m(self): pass
+_OWN = _OWN()
 _VALUES = (int, float, complex, str, bytes, tuple)
 _PLAIN = (type(None), type(lambda: 0), type(len), type((lambda: (yield))()), type(_sys))
 _runtime = _reduce, _getstate  # what the runtime calls here

@@ -1,13 +1,13 @@
 import inspect
 """A stand-in for CPython's test.support: the part that the tests here use and that Impy can do. The definitions after the first
 hundred lines are CPython's."""
-import contextlib, functools, os, sys, time, types, unittest, warnings
+import annotationlib, contextlib, functools, os, sys, textwrap, time, types, unittest, warnings
 from . import import_helper, os_helper
 
 MS_WINDOWS = is_apple = is_android = is_emscripten = is_wasm32 = is_apple_mobile = is_s390x = is_wasi = False
 has_fork_support = has_subprocess_support = has_socket_support = has_strftime_extensions = False
 Py_DEBUG = Py_GIL_DISABLED = Py_TRACE_REFS = PGO = PGO_EXTENDED = TEST_MODULES_ENABLED = False
-HAVE_DOCSTRINGS = HAVE_PY_DOCSTRINGS = False; MISSING_C_DOCSTRINGS = True
+HAVE_DOCSTRINGS = False; HAVE_PY_DOCSTRINGS = True; MISSING_C_DOCSTRINGS = True
 verbose = False; use_resources = None; max_memuse = real_max_memuse = 0; failfast = False
 LOOPBACK_TIMEOUT = 10.0; INTERNET_TIMEOUT = 60.0; SHORT_TIMEOUT = 30.0; LONG_TIMEOUT = 300.0
 SOCK_MAX_SIZE = 16 * 1024 * 1024 + 1; PIPE_MAX_SIZE = 4 * 1024 * 1024 + 1

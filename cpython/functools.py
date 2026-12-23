@@ -14,6 +14,8 @@ __all__ = ['update_wrapper', 'wraps', 'WRAPPER_ASSIGNMENTS', 'WRAPPER_UPDATES',
            'partial', 'partialmethod', 'singledispatch', 'singledispatchmethod',
            'cached_property', 'Placeholder']
 
+__c__ = "cmp_to_key", "reduce"  # Impy: these do not become methods, as those written in C do not
+
 from abc import get_cache_token
 from collections import namedtuple
 # import weakref  # Deferred to single_dispatch()

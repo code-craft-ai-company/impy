@@ -1,4 +1,5 @@
 def _lru_cache_wrapper(func, maxsize, typed, info):
+    if not callable(func): raise TypeError("the first argument must be callable")
     d = {}; hits = misses = 0; no = object(); mark = object()
     def wrapper(*a, **k):
         nonlocal hits, misses

@@ -46,6 +46,7 @@ pub var h_bytes_percent: fn(uint64, uint64): uint64 = unset_2_uint64;
 pub var h_call: fn(uint64, uint64, uint64, uint64): uint64 = unset_4_uint64;
 pub var h_call_native: fn(uint64, uint64, uint64, uint64): uint64 = unset_4_uint64;
 pub var h_construct: fn(uint64, uint64, uint64, uint64): uint64 = unset_4_uint64;
+pub var h_set_bases: fn(uint64, uint64): uint64 = unset_2_uint64;
 pub var h_eq: fn(uint64, uint64): uint64 = unset_2_uint64;
 pub var h_fneg: fn(float): float = unset_1_float_f;
 pub var h_force_lazy: fn(uint64): uint64 = unset_1_uint64;

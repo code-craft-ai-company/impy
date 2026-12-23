@@ -14,7 +14,7 @@ from system.text import (toBytes);
 from program import (Program);
 from resource import (resource);
 from source import (Source);
-from tree import (ATTR, CALL, COMPARE, NAME, S_ASSIGN, S_CLASS, S_DEF, S_EXPR, S_FROM, S_IF, end, f0, f1, f2, f3, f4, f5, kids, kind, li, ll, start, text);
+from tree import (ATTR, CALL, COMPARE, NAME, S_ASSIGN, S_CLASS, S_DEF, S_EXPR, S_FROM, S_IF, STR, end, f0, f1, f2, f3, f4, f5, kids, kind, li, ll, start, text);
 const REFLECTIVE: string = "vars dir globals locals builtins __builtins__ __dict__ __getattribute__ getattr_static getmembers Formatter _rt eval exec";
 const PLAIN_DECORATORS: string = "property staticmethod classmethod abstractmethod contextmanager asynccontextmanager setter getter deleter final overload wraps lru_cache cache cached_property";
 ## Whether the runtime, or an operator, may call a method of this name.
@@ -304,6 +304,7 @@ pub class Reach {
   let def_imports: list[list[int]]; # the numbers of the imports in it
   let lazy: list[list[int]]; # lazy imports: the source and the number
   let inside: dict[string, bool]; # the names that run with the body of a class: its number, a blank and the name
+  let demand: dict[int, list[string]]; # what a module's `__getattr__` is for, if the module says so in `_on_demand`
   let any: dict[string, bool]; # the names of both kinds: a builtin may be either
   pub let left: dict[int, bool]; # the functions left out
   pub let wanted: list[list[int]]; # imports that count, each a source and a number, for the caller to take
@@ -325,6 +326,7 @@ pub class Reach {
     this.def_imports = [];
     this.lazy = [];
     this.any = {};
+    this.demand = {};
     this.inside = {};
     this.left = {};
     this.wanted = [];
@@ -423,6 +425,12 @@ pub class Reach {
       this.name(b, n);
     }
   }
+  ## `from m import *` takes all that `m` can give.
+  pub safe modifier func star(m: string): void {
+    if (not this.whole and this.index.containsKey(m)) {
+      this.name(this.node_of[this.index[m]], "*");
+    }
+  }
   ## The same for `from m import n as here`.
   pub safe modifier func link_name(i: int, m: string, n: string, here: string): void {
     if (this.whole or not this.index.containsKey(m)) {
@@ -485,6 +493,20 @@ pub class Reach {
       return;
     }
     if (c == 0) {
+      if (n == "__getattr__" and this.demand.containsKey(this.def_src[j])) {
+        let l = this.demand[this.def_src[j]];
+        var used = this.names[at].has.containsKey("*");
+        for (x in l) {
+          used = used or this.names[at].has.containsKey(x);
+        }
+        if (not used) {
+          for (x in l) {
+            this.after(at, x, j);
+          }
+          this.after(at, "*", j);
+          return;
+        }
+      }
       if (not by_runtime(n) and not this.names[at].has.containsKey(n)) {
         this.after(at, n, j);
         return;
@@ -621,6 +643,8 @@ pub class Reach {
         continue;
       } else if (k == S_ASSIGN and ll(f0(s)) == 1 and kind(li(f0(s), 0)) == NAME and text(f0(li(f0(s), 0))) == "__all__") {
         continue;
+      } else if (k == S_ASSIGN and ll(f0(s)) == 1 and kind(li(f0(s), 0)) == NAME and text(f0(li(f0(s), 0))) == "_on_demand" and kind(f1(s)) == STR) {
+        this.demand[i] = text(f0(f1(s))).split(" ");
       } else {
         this.node(i, s, class_: class_);
       }

@@ -2,8 +2,8 @@
 # The object protocol: attributes, truth, equality, hashing, operators, containers, iteration, repr.
 
 from mem import (obj, call_code, bits, cmpb, copyb, copyw, eqb, si, stop, ui, unbits, wasm_fill, zerow);
-from hooks import (h_call_native, h_astep, h_bytes_like, h_bytes_percent, h_call, h_force_lazy, h_gen_send, h_percent);
-from names import (S___isabstractmethod__, S__0mapping, S__0sequence, S__0it, S___c__, S___spec__, S___package__, S___post_init__, C_UNDER, C_0, C_COMMA, C_DOT, C_DQUOTE, C_EQUALS, C_GT, C_LBRACE, C_LBRACKET, C_LPAREN, C_LT, C_PLUS, C_QUOTE, C_RBRACE, C_RBRACKET, C_RPAREN, C_b, C_j, S__0slots, S__0tb, S__0typelike, S___abstractmethods__, S___add__, S___and__, S___annotate__, S___annotations__, S___args__, S___base__, S___bases__, S___bool__, S___call__, S___cause__, S___class__, S___class_getitem__, S___closure__, S___code__, S___contains__, S___context__, S___defaults__, S___delattr__, S___delete__, S___delitem__, S___dict__, S___doc__, S___eq__, S___file__, S___floordiv__, S___func__, S___ge__, S___get__, S___getattr__, S___getattribute__, S___getitem__, S___globals__, S___gt__, S___hash__, S___iadd__, S___iand__, S___ifloordiv__, S___ilshift__, S___imatmul__, S___imod__, S___imul__, S___index__, S___init__, S___invert__, S___ior__, S___ipow__, S___irshift__, S___isub__, S___iter__, S___itruediv__, S___ixor__, S___kwdefaults__, S___le__, S___len__, S___lshift__, S___lt__, S___matmul__, S___missing__, S___mod__, S___module__, S___mro__, S___mul__, S___name__, S___ne__, S___neg__, S___new__, S___next__, S___or__, S___origin__, S___parameters__, S___pos__, S___pow__, S___qualname__, S___radd__, S___rand__, S___repr__, S___rfloordiv__, S___rlshift__, S___rmatmul__, S___rmod__, S___rmul__, S___ror__, S___rpow__, S___rrshift__, S___rshift__, S___rsub__, S___rtruediv__, S___rxor__, S___self__, S___set__, S___setattr__, S___setitem__, S___str__, S___sub__, S___suppress_context__, S___traceback__, S___truediv__, S___type_params__, S___wrapped__, S___xor__, S__empty, S_ag_running, S_args, S_builtins, S_cell_contents, S_co_argcount, S_co_filename, S_co_firstlineno, S_co_flags, S_co_kwonlyargcount, S_co_name, S_co_posonlyargcount, S_co_qualname, S_co_varnames, S_code, S_cr_frame, S_cr_running, S_denominator, S_errno, S_exceptions, S_f_code, S_f_lineno, S_fdel, S_fget, S_filename, S_fset, S_gi_frame, S_gi_running, S_imag, S_message, S_name, S_numerator, S_obj, S_path, S_real, S_start, S_step, S_stop, S_strerror, S_tb_frame, S_tb_lineno, S_tb_next, S_value);
+from hooks import (h_set_bases, h_call_native, h_astep, h_bytes_like, h_bytes_percent, h_call, h_force_lazy, h_gen_send, h_percent);
+from names import (S___notes__, S__0dict, S___annotations_cache__, S___unpacked__, S___isabstractmethod__, S__0mapping, S__0sequence, S__0it, S___c__, S___spec__, S___package__, S___post_init__, C_UNDER, C_0, C_COMMA, C_DOT, C_DQUOTE, C_EQUALS, C_GT, C_LBRACE, C_LBRACKET, C_LPAREN, C_LT, C_PLUS, C_QUOTE, C_RBRACE, C_RBRACKET, C_RPAREN, C_b, C_j, S__0slots, S__0tb, S__0typelike, S___abstractmethods__, S___add__, S___and__, S___annotate__, S___annotations__, S___args__, S___base__, S___bases__, S___bool__, S___call__, S___cause__, S___class__, S___class_getitem__, S___closure__, S___code__, S___contains__, S___context__, S___defaults__, S___delattr__, S___delete__, S___delitem__, S___dict__, S___doc__, S___eq__, S___file__, S___floordiv__, S___func__, S___ge__, S___get__, S___getattr__, S___getattribute__, S___getitem__, S___globals__, S___gt__, S___hash__, S___iadd__, S___iand__, S___ifloordiv__, S___ilshift__, S___imatmul__, S___imod__, S___imul__, S___index__, S___init__, S___invert__, S___ior__, S___ipow__, S___irshift__, S___isub__, S___iter__, S___itruediv__, S___ixor__, S___kwdefaults__, S___le__, S___len__, S___lshift__, S___lt__, S___matmul__, S___missing__, S___mod__, S___module__, S___mro__, S___mul__, S___name__, S___ne__, S___neg__, S___new__, S___next__, S___or__, S___origin__, S___parameters__, S___pos__, S___pow__, S___qualname__, S___radd__, S___rand__, S___repr__, S___rfloordiv__, S___rlshift__, S___rmatmul__, S___rmod__, S___rmul__, S___ror__, S___rpow__, S___rrshift__, S___rshift__, S___rsub__, S___rtruediv__, S___rxor__, S___self__, S___set__, S___setattr__, S___setitem__, S___str__, S___sub__, S___suppress_context__, S___traceback__, S___truediv__, S___type_params__, S___wrapped__, S___xor__, S__empty, S_ag_running, S_args, S_builtins, S_cell_contents, S_co_argcount, S_co_filename, S_co_firstlineno, S_co_flags, S_co_kwonlyargcount, S_co_name, S_co_posonlyargcount, S_co_qualname, S_co_varnames, S_code, S_cr_frame, S_cr_running, S_denominator, S_errno, S_exceptions, S_f_code, S_f_lineno, S_fdel, S_fget, S_filename, S_fset, S_gi_frame, S_gi_running, S_imag, S_message, S_name, S_numerator, S_obj, S_path, S_real, S_start, S_step, S_stop, S_strerror, S_tb_frame, S_tb_lineno, S_tb_next, S_value);
 from value import (T_FROZENSET, T_LIST, cell1, I_BIGRANGE, intern_lit, intern, g_stack, set_flags, DBL, ELLIPSIS, FALSE, I_CALL, I_CORO, I_DICT, I_ENUM, I_FILTER, I_GET, I_MAP, I_RANGE, I_REV, I_REVDICT, I_SEQ, I_STR, I_ZIP, K_BIG, K_BOUND, K_BYTES, K_CELL, K_CLASS, K_CLASSM, K_COMPLEX, K_DICT, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_LIST, K_MODULE, K_NATIVE, K_PROPERTY, K_RANGE, K_SET, K_SLICE, K_STATICM, K_STR, K_SUPER, K_TUPLE, K_VIEW, NOLIMIT, NONE, NOTIMPL, TAG, TRUE, T_ALIAS, T_ATTRERR, T_BASEEXC, T_BASEEXCGROUP, T_BYTEARRAY, T_CODET, T_FRAMET, T_IMPORTERR, T_INDEXERR, T_INT, T_KEYERR, T_MEMERR, T_NAMEERR, T_NONETYPE, T_OBJECT, T_OSERR, T_OVERFLOW, T_RANGE, T_RECERR, T_RUNTIMEERR, T_STOPITER, T_SUPER, T_TRACEBACKT, T_TYPE, T_TYPEERR, T_UNION, T_VALUEERR, T_ZERODIV, VNAN, a32, ascii_str, builder, built, by_n, by_p, by_remove, by_room, by_splice, bytes_of, cell2, cell3, char_at, char_len, cls, flags, flt, g_exc, g_nogc, g_sp, g_stack_end, g_stopval, int_of, is_ascii, is_bool, is_f, is_i, is_lit, is_seq, is_str, kind, list_add, list_clear, list_of, list_remove, list_room, list_splice, push, put, putb, putc, puti, putl, puts, putu, putx, schars, seq_at, seq_n, seq_p, sn, sp, starts, str_char, str_cmp, str_eq, str_hash, str_of, str_room, tuple1, tuple2, tuple_of, vb, vbytes, vcomplex, vf, vi32, viter, vlist, vtuple, w1, w2, w3, w4);
 from dict import (d_quick, FAILED, MISSING, d_copy, d_del, d_free, d_get, d_init, d_key, d_keys, d_len, d_merge, d_n, d_name, d_put, d_set, d_take, d_val, dict_copy, is_dict, set_copy, vdict, vset);
 from types import (g_modules, g_code_objects, code_slots, GEN_DONE, INFO_GETATTR, INFO_SETATTR, INFO_SIMPLE, c_bases, c_builtin, c_kind, c_meta, c_mro, c_name, c_qualname, classes_changed, code_at, code_flags, code_npos, err, err1, err2, err_str, exc_is, f_annotate, f_closure, f_code, f_defaults, f_kwdefaults, f_module, f_name, f_qualname, g_reprs, g_ver, gen_func, i_cls, i_d, i_payload, is_class, is_exc, is_inst, is_native, is_sub, key_err, lookup, lookup_user, m_file, m_name, m_slots, plural, say, seq_has, tname, type_of, un, user_dunder, vinst);
@@ -457,7 +457,7 @@ pub func getattr_opt(o: uint64, name: uint64): uint64 {
         };
     }
     if (k == K_FUNC) {
-        let v = d_name(o + 8, name);
+        let v = f_attr(o, name);
         if (v != 0) {
             return v;
         }
@@ -468,7 +468,7 @@ pub func getattr_opt(o: uint64, name: uint64): uint64 {
         if (name == S___func__) {
             return w1(o);
         }
-        if (name != S___call__ and name != S___class__) {
+        if (name != S___call__ and name != S___class__ and (name == S___doc__ or lookup(cls(T_OBJECT), name) == 0)) {
             let r = getattr_opt(w1(o), name);
             if (r != 0) {
                 return r;
@@ -604,6 +604,65 @@ pub func mod_set(m: uint64, name0: uint64, v: uint64): void {
 }
 
 # `obj.__dict__`: the attributes move into a dict object that both sides then use.
+# An attribute of a function as such, not one that a program gave it.
+@overflowWrapping
+pub func f_special(n: uint64): bool {
+    return n == S___name__ or n == S___qualname__ or n == S___defaults__ or n == S___kwdefaults__ or n == S___annotations__ or n == S___annotate__ or n == S___type_params__ or n == S___doc__ or n == S___module__ or n == S___dict__;
+}
+
+@overflowWrapping
+pub func f_attr(f: uint64, name: uint64): uint64 {
+    let v = d_name(f + 8, name);
+    if (v != 0) {
+        return v;
+    }
+    let own = d_name(f + 8, S__0dict);
+    return if (own != 0) {
+        d_name(own + 8, name)
+    } else {
+        (0 as uint64)
+    };
+}
+
+# The `__dict__` of a function: from the first look at it on, the attributes that a program gave it are in there.
+@overflowWrapping
+pub func f_dict(f: uint64): uint64 {
+    let own = d_name(f + 8, S__0dict);
+    if (own != 0) {
+        return own;
+    }
+    let old = vdict(0);
+    d_copy(old + 8, f + 8);
+    d_free(f + 8);
+    d_init(f + 8);
+    let d = vdict(0);
+    for (var i: uint64 = 0; i < d_n(old + 8); i = i + 1) {
+        let k = d_key(old + 8, i);
+        if (k != 0) {
+            d_put(if (hidden(k) or f_special(k)) {
+                f + 8
+            } else {
+                d + 8
+            }, k, d_val(old + 8, i));
+        }
+    }
+    d_put(f + 8, S__0dict, d);
+    return d;
+}
+
+# `add_note` for the exception with this table.
+@overflowWrapping
+pub func note(d: uint64, s: uint64): void {
+    let l = d_name(d, S___notes__);
+    if (kind(l) == K_LIST) {
+        push(l, s);
+    } else {
+        let m = vlist(1);
+        push(m, s);
+        d_put(d, S___notes__, m);
+    }
+}
+
 @overflowWrapping
 pub func share_dict(o: uint64): uint64 {
     let x = bufGetU64(o, 5);
@@ -796,6 +855,16 @@ pub func set_desc(a: uint64, o: uint64, name: uint64, v: uint64): uint64 {
 }
 
 # `type.__setattr__`: honours the metaclass's own data descriptors, never its `__setattr__`.
+# What a module says in `__c__`: whether function n is one that C has in CPython. All of them, or a tuple of names.
+@overflowWrapping
+pub func by_c(c: uint64, n: uint64): bool {
+    return if (c > 1 and kind(c) == K_TUPLE) {
+        seq_has(c, n)
+    } else {
+        c > 1
+    };
+}
+
 # What a class holds for v: a function that is builtin, or is so in CPython, does not become a method.
 @overflowWrapping
 pub func no_method(v: uint64): uint64 {
@@ -805,7 +874,7 @@ pub func no_method(v: uint64): uint64 {
     }
     if (k == K_FUNC) {
         let m = f_module(v);
-        if (kind(m) == K_MODULE and mod_get(m, S___c__) > 1 and f_name(v) == f_qualname(v)) {
+        if (kind(m) == K_MODULE and by_c(mod_get(m, S___c__), f_name(v)) and f_name(v) == f_qualname(v)) {
             return cell1(K_STATICM, v);
         }
     }
@@ -826,6 +895,9 @@ pub func type_setattr(o: uint64, name: uint64, v: uint64): uint64 {
                 return r;
             }
         }
+    }
+    if (name == S___bases__ and v != 0) {
+        return h_set_bases(o, v);
     }
     if (name == S___name__) {
         bufSetU64(o, 4, v);
@@ -901,6 +973,14 @@ pub func setattr(o: uint64, name: uint64, v: uint64): uint64 {
         return d_set(o + 8, name, v);
     }
     if (k == K_FUNC) {
+        let own = d_name(o + 8, S__0dict);
+        if (own != 0 and not f_special(name)) {
+            if (v == 0) {
+                let x = d_del(own + 8, name);
+                return 1;
+            }
+            return d_set(own + 8, name, v);
+        }
         if (name == S___name__) {
             bufSetU64(o, 9, v);
             return 1;
@@ -926,11 +1006,17 @@ pub func setattr(o: uint64, name: uint64, v: uint64): uint64 {
             return 1;
         }
         if (name == S___dict__) {
-            if (is_dict(v)) {
-                set_flags(o, 0);
-                d_free(o + 8);
-                d_copy(o + 8, v + 8);
+            if (not is_dict(v)) {
+                return err2(T_TYPEERR, "__dict__ must be set to a dictionary, not a '%t'", v, 0);
             }
+            if (k == K_FUNC) {
+                let x = f_dict(o);
+                d_put(o + 8, S__0dict, v);
+                return 1;
+            }
+            set_flags(o, 0);
+            d_free(o + 8);
+            d_copy(o + 8, v + 8);
             return 1;
         }
         if (v == 0) {
@@ -1330,9 +1416,10 @@ pub func set_traceback(e: uint64, v: uint64): bool {
 }
 
 # ---------------------------------------------------------------- attributes that are not stored as such
+# What table d of a function or class holds; `key` is where the answer is kept.
 @overflowWrapping
-pub func annotations(d: uint64): uint64 {
-    let a = d_name(d, S___annotations__);
+pub func annotations(d: uint64, key: uint64): uint64 {
+    let a = or_else(d_name(d, S___annotations__), or_else(d_name(d, key), 0));
     if (a != 0) {
         return a;
     }
@@ -1346,7 +1433,7 @@ pub func annotations(d: uint64): uint64 {
     } else {
         r = vdict(0);
     }
-    d_put(d, S___annotations__, r);
+    d_put(d, key, r);
     return r;
 }
 
@@ -1424,8 +1511,8 @@ pub func class_special(c: uint64, n: uint64): uint64 {
     if (n == S___doc__ or n == S___annotate__) {
         return or_else(d_name(c + 8, n), NONE);
     }
-    if (n == S___annotations__) {
-        let r = annotations(c + 8);
+    if (n == S___annotations__ and not c_builtin(c)) {
+        let r = annotations(c + 8, S___annotations_cache__);
         if (r == 0) {
             return 1;
         }
@@ -1441,7 +1528,7 @@ pub func class_special(c: uint64, n: uint64): uint64 {
 pub func module_name(f: uint64): uint64 {
     let m = f_module(f);
     return if (kind(m) == K_MODULE) {
-        m_name(m)
+        or_else(mod_get(m, S___name__), m_name(m))
     } else {
         NONE
     };
@@ -1480,7 +1567,7 @@ pub func special_attr(o: uint64, n: uint64): uint64 {
             return module_name(o);
         }
         if (n == S___dict__) {
-            return shown_dict(o + 8);
+            return f_dict(o);
         }
         if (n == S___defaults__) {
             return or_else(f_defaults(o), NONE);
@@ -1489,13 +1576,14 @@ pub func special_attr(o: uint64, n: uint64): uint64 {
             return or_else(f_kwdefaults(o), NONE);
         }
         if (n == S___type_params__) {
-            return vtuple(0);
+            d_put(o + 8, n, vtuple(0));
+            return d_name(o + 8, n);
         }
         if (n == S___annotations__) {
             if (d_name(o + 8, S___annotate__) == 0 and f_annotate(o) != 0) {
                 d_put(o + 8, S___annotate__, f_annotate(o));
             }
-            let r = annotations(o + 8);
+            let r = annotations(o + 8, S___annotations__);
             if (r == 0) {
                 return 1;
             }
@@ -1524,6 +1612,8 @@ pub func special_attr(o: uint64, n: uint64): uint64 {
             w1(o)
         } else if (n == S___module__) {
             S_builtins
+        } else if (n == S___self__ and g_modules != 0) {
+            or_else(d_name(g_modules + 8, S_builtins), NONE)
         } else {
             (0 as uint64)
         };
@@ -2077,7 +2167,7 @@ pub func cmp(op: uint64, a: uint64, b: uint64): uint64 {
         if ((ua != a or ub != b) and not is_sub(ta, cls(T_BASEEXC))) {
             return cmp(op, ua, ub);
         }
-        if (op < 2 and ta == tb and (ta == cls(T_ALIAS) or ta == cls(T_UNION))) {
+        if (op < 2 and ta == tb and (alias_class(ta) or ta == cls(T_UNION))) {
             return alias_eq(op, a, b, ta == cls(T_UNION));
         }
         return cmp_default(op, a, b);
@@ -2389,8 +2479,8 @@ func set_of(l: uint64, frozen: uint64): uint64 {
 # `list[int] == list[int]`; the members of a union may be in any order.
 @overflowWrapping
 func alias_eq(op: uint64, a: uint64, b: uint64, any_order: bool): uint64 {
-    let x = or_else(d_name(a + 8, S___args__), vtuple(0));
-    let y = or_else(d_name(b + 8, S___args__), vtuple(0));
+    let x = or_else(d_name(i_d(a), S___args__), vtuple(0));
+    let y = or_else(d_name(i_d(b), S___args__), vtuple(0));
     if (any_order) {
         let p = set_of(x, 0);
         if (p == 0) {
@@ -2403,7 +2493,10 @@ func alias_eq(op: uint64, a: uint64, b: uint64, any_order: bool): uint64 {
             cmp(op, p, q)
         };
     }
-    let r = cmp(0, or_else(d_name(a + 8, S___origin__), NONE), or_else(d_name(b + 8, S___origin__), NONE));
+    if ((d_name(i_d(a), S___unpacked__) != 0) != (d_name(i_d(b), S___unpacked__) != 0)) {
+        return vb(op == 1);
+    }
+    let r = cmp(0, or_else(d_name(i_d(a), S___origin__), NONE), or_else(d_name(i_d(b), S___origin__), NONE));
     if (r != TRUE) {
         return if (r == 0) {
             r
@@ -2461,8 +2554,8 @@ pub func hash(v: uint64): uint64 {
             }
             return hash(i);
         }
-        if (c == cls(T_ALIAS) or c == cls(T_UNION)) {
-            let g = or_else(d_name(v + 8, S___args__), vtuple(0));
+        if (alias_class(c) or c == cls(T_UNION)) {
+            let g = or_else(d_name(i_d(v), S___args__), vtuple(0));
             if (c == cls(T_UNION)) {
                 let s = set_of(g, 1);
                 return if (s == 0) {
@@ -2471,7 +2564,7 @@ pub func hash(v: uint64): uint64 {
                     hash(s)
                 };
             }
-            return mix(hash(or_else(d_name(v + 8, S___origin__), NONE)), hash(g));
+            return mix(hash(or_else(d_name(i_d(v), S___origin__), NONE)), hash(g));
         }
         return if (i_payload(v) == 0 or is_sub(c, cls(T_BASEEXC))) {
             v >> 4
@@ -5147,7 +5240,7 @@ pub func make_union(a: uint64, b: uint64): uint64 {
     var x = a;
     for (var k: uint64 = 0; k < 2; k = k + 1) {
         if (is_inst(x) and i_cls(x) == cls(T_UNION)) {
-            let t = d_name(x + 8, S___args__);
+            let t = d_name(i_d(x), S___args__);
             for (var i: uint64 = 0; i < seq_n(t); i = i + 1) {
                 union_add(l, seq_at(t, i));
             }
@@ -5174,7 +5267,7 @@ pub func is_type_arg(v: uint64): bool {
     }
     let c = i_cls(v);
     let m = d_name(c + 8, S___module__);
-    return c == cls(T_ALIAS) or c == cls(T_UNION) or lookup(c, S__0typelike) != 0 or (m != 0 and is_str(m) and is_lit(m, "typing"));
+    return alias_class(c) or c == cls(T_UNION) or lookup(c, S__0typelike) != 0 or (m != 0 and is_str(m) and is_lit(m, "typing"));
 }
 
 @overflowWrapping
@@ -5201,21 +5294,40 @@ pub func put_type(o: uint64, x: uint64): uint64 {
         puts(o, c_qualname(x));
         return 1;
     }
+    if (is_inst(x) and not alias_class(i_cls(x)) and i_cls(x) != cls(T_UNION)) {
+        let q = getattr_opt(x, S___qualname__);
+        if (q == 1) {
+            return 0;
+        }
+        if (is_str(q)) {
+            if (d_name(i_d(x), S___origin__) != 0 and d_name(i_d(x), S___args__) != 0) {
+                puts(o, or_else(repr(x), S__empty));
+                return if (g_exc != 0) {
+                    (0 as uint64)
+                } else {
+                    (1 as uint64)
+                };
+            }
+            let m = getattr_opt(x, S___module__);
+            if (m == 1) {
+                return 0;
+            }
+            if (is_str(m)) {
+                puts(o, m);
+                putb(o, C_DOT);
+                puts(o, q);
+                return 1;
+            }
+        }
+    }
     if (kind(x) == K_LIST) {
         putb(o, C_LBRACKET);
         for (var i: uint64 = 0; i < seq_n(x); i = i + 1) {
             if (i > 0) {
                 putl(o, ", ");
             }
-            let y = seq_at(x, i);
-            if (is_class(y)) {
-                puts(o, c_name(y));
-            } else {
-                let r = repr(y);
-                if (r == 0) {
-                    return 0;
-                }
-                puts(o, r);
+            if (put_type(o, seq_at(x, i)) == 0) {
+                return 0;
             }
         }
         putb(o, C_RBRACKET);
@@ -5229,13 +5341,21 @@ pub func put_type(o: uint64, x: uint64): uint64 {
     return 1;
 }
 
+# `list[int]`, or one of a class derived from `types.GenericAlias`.
+pub func alias_class(c: uint64): bool {
+    return c == cls(T_ALIAS) or (c_kind(c) == T_ALIAS and is_sub(c, cls(T_ALIAS)));
+}
+
 @overflowWrapping
 pub func alias_repr(v: uint64): uint64 {
     let o = builder();
-    let t = d_name(v + 8, S___args__);
+    let t = d_name(i_d(v), S___args__);
     let un1 = i_cls(v) == cls(T_UNION);
     if (not un1) {
-        let t13 = put_type(o, d_name(v + 8, S___origin__));
+        if (d_name(i_d(v), S___unpacked__) != 0) {
+            putb(o, 42);
+        }
+        let t13 = put_type(o, d_name(i_d(v), S___origin__));
         if (t13 == 0) {
             return 0;
         }
@@ -5670,11 +5790,13 @@ pub func put_repr(o: uint64, v: uint64): uint64 {
     } else if (k == K_MODULE) {
         putl(o, "<module '");
         puts(o, m_name(v));
-        putl(o, "' from '");
-        if (is_str(m_file(v))) {
+        if (is_str(m_file(v)) and sn(m_file(v)) > 0) {
+            putl(o, "' from '");
             puts(o, m_file(v));
+            putl(o, "'>");
+        } else {
+            putl(o, "' (built-in)>");
         }
-        putl(o, "'>");
     } else if (k == K_GEN) {
         putb(o, C_LT);
         puts(o, tname(v));
@@ -5696,7 +5818,7 @@ pub func put_repr(o: uint64, v: uint64): uint64 {
         if (is_sub(c, cls(T_BASEEXC))) {
             return put_exc_repr(o, v);
         }
-        if (c == cls(T_ALIAS) or c == cls(T_UNION)) {
+        if (alias_class(c) or c == cls(T_UNION)) {
             let r = alias_repr(v);
             if (r == 0) {
                 return 0;

@@ -1,5 +1,6 @@
 """Abstract base classes. The runtime works out which methods of a class are abstract as it makes the class."""
-_token = 0
+import _rt
+_token = 0; _busy = 0 # whether a check here is under way: typing asks that
 def abstractmethod(funcobj, /): funcobj.__isabstractmethod__ = True; return funcobj
 class abstractclassmethod(classmethod):
     __isabstractmethod__ = True
@@ -20,7 +21,9 @@ class ABCMeta(type):
         t = type(instance)
         try: c = instance.__class__
         except AttributeError: c = t
-        return cls.__subclasscheck__(c) or c is not t and cls.__subclasscheck__(t)
+        global _busy; _busy += 1
+        try: return cls.__subclasscheck__(c) or c is not t and cls.__subclasscheck__(t)
+        finally: _busy -= 1
     def __subclasscheck__(cls, subclass, /):
         # what is known already: tables from the id of a class to a reference that does not keep it alive
         yes = cls._abc_yes
@@ -29,7 +32,9 @@ class ABCMeta(type):
         no = cls._abc_no
         if no and (r := no.get(id(subclass))) is not None and _of(r) is subclass: return False
         if not isinstance(subclass, type): raise TypeError("issubclass() arg 1 must be a class")
-        at = _token; ok = _check(cls, subclass)
+        global _busy; at = _token; _busy += 1
+        try: ok = _check(cls, subclass)
+        finally: _busy -= 1
         if ok:
             if cls._abc_yes == (): cls._abc_yes = {}
             cls._abc_yes[id(subclass)] = _weak(subclass)
@@ -42,7 +47,7 @@ class ABCMeta(type):
         print(f"_abc_registry: {set(map(_of, cls._abc_reg))!r}", file=file)
     def _abc_registry_clear(cls): cls._abc_reg = ()
     def _abc_caches_clear(cls): cls._abc_yes = cls._abc_no = ()
-from _rt import weak_new as _weak, weak_get as _of
+_weak = _rt.weak_new; _of = _rt.weak_get
 def _check(cls, sub):
     r = cls.__subclasshook__(sub)
     if r is not NotImplemented:

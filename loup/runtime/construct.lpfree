@@ -1019,7 +1019,7 @@ pub func isinstance(v: uint64, c: uint64): uint64 {
     }
     if (is_inst(c)) {
         if (i_cls(c) == cls(T_UNION)) {
-            return isinstance(v, d_name(c + 8, S___args__));
+            return isinstance(v, d_name(i_d(c), S___args__));
         }
         let f = has(c, S___instancecheck__);
         if (f == 1) {
@@ -1071,8 +1071,22 @@ pub func issubclass(v: uint64, c: uint64): uint64 {
         }
         return 0;
     }
-    if (is_inst(c) and i_cls(c) == cls(T_UNION)) {
-        return issubclass(v, d_name(c + 8, S___args__));
+    if (is_inst(c)) {
+        if (i_cls(c) == cls(T_UNION)) {
+            return issubclass(v, d_name(i_d(c), S___args__));
+        }
+        let f = has(c, S___subclasscheck__);
+        if (f == 1) {
+            return 2;
+        }
+        if (f != 0) {
+            let r = dcall1(c, f, v);
+            return if (r == 0) {
+                (2 as uint64)
+            } else {
+                truth(r)
+            };
+        }
     }
     return err2(T_TYPEERR, "issubclass() arg 2 must be a class, a tuple of classes, or a union");
 }

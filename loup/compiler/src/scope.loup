@@ -490,12 +490,16 @@ class Builder {
     this.leave(old);
   }
   ## Open the scope of type parameters if there are any.
-  safe modifier func tparams(p: int): int {
+  safe modifier func tparams(p: int, class_: int = 0 - 1): int {
     if (p == 0) {
       return 0 - 1;
     }
     this.t.needs["_typing"] = true;
-    let old = this.enter(p * 8 + K_TPARAMS, TPARAMS, this.sc.private, T.sym("<type params>"));
+    let old = this.enter(p * 8 + K_TPARAMS, TPARAMS, if (class_ >= 0) {
+      class_
+    } else {
+      this.sc.private
+    }, T.sym("<type params>"));
     for (i in 0..ll(f0(p))) {
       let x = li(f0(p), i);
       let n = f0(x);
@@ -681,7 +685,7 @@ class Builder {
     } else if (k == S_CLASS) {
       this.stmts(f3(n));
       this.bind(f0(n));
-      let o = this.tparams(f5(n));
+      let o = this.tparams(f5(n), class_: f0(n));
       this.stmts(f1(n));
       this.stmts(f4(n));
       if (o >= 0) {
