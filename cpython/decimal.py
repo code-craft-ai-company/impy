@@ -100,3 +100,4 @@ NaN
 
 from _pydecimal import *  # Impy: there is no _decimal in C
 from _pydecimal import __libmpdec_version__  # noqa: F401
+from _pydecimal import __all__, __getattr__

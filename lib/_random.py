@@ -28,7 +28,9 @@ class Random:
         y ^= y >> 11; y ^= y << 7 & 0x9d2c5680; y ^= y << 15 & 0xefc60000; return y ^ y >> 18
     def random(self, /): return ((self._u32() >> 5) * 67108864.0 + (self._u32() >> 6)) * (1.0 / 9007199254740992.0)
     def getrandbits(self, k, /):
+        k = range(k).stop
         if k < 0: raise ValueError("number of bits must be non-negative")
+        if k > 9223372036854775807: raise OverflowError("Python int too large to convert to C int")
         r = 0; s = 0
         while k > 0:
             x = self._u32()

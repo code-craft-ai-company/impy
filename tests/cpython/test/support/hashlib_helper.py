@@ -89,4 +89,6 @@ def _builtin(self, digestname):
 BuiltinHashFunctionsTrait._find_constructor = _builtin
 def _no_openssl(self, digestname): self.skipTest("requires OpenSSL")
 OpenSSLHashFunctionsTrait._find_constructor = _no_openssl
-def requires_builtin_hmac(): return _keep
+def requires_builtin_hmac(): return _skipper("_hmac")
+def requires_openssl_hashlib(): return _skipper("OpenSSL")
+def find_gil_minsize(modules_names, default=2048): return default

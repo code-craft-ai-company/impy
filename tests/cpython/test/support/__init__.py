@@ -74,7 +74,8 @@ def infinite_recursion(max_depth=None):
     old = sys.getrecursionlimit()
     try: sys.setrecursionlimit(max_depth or 1000); yield
     finally: sys.setrecursionlimit(old)
-def run_with_locale(catstr, *locales): return _same
+@contextlib.contextmanager
+def run_with_locale(catstr, *locales): yield
 def run_with_locales(catstr, *locales):
     def d(f):
         @functools.wraps(f)
@@ -993,3 +994,9 @@ def gc_threshold(*args):
     old = gc.get_threshold(); gc.set_threshold(*args)
     try: yield
     finally: gc.set_threshold(*old)
+HAVE_ASAN_FORK_BUG = False; _TPFLAGS_IMMUTABLETYPE = 1 << 8; _TPFLAGS_BASETYPE = 1 << 10; _TPFLAGS_HAVE_GC = 1 << 14
+def built_with_c_assertions(): return False
+def setswitchinterval(interval): pass
+def _absent(*a, **k): raise unittest.SkipTest("Impy has no such thing")
+inject_memory_error = inject_memory_error_cm = iter_builtin_types = iter_slot_wrappers = open_urlresource = run_in_subinterp_with_config = wait_process = PythonSymlink = _absent
+def optim_args_from_interpreter_flags(): return []

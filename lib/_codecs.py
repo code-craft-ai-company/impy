@@ -27,7 +27,7 @@ def lookup(encoding, /):
     n = _normalize_encoding(encoding).lower(); r = _cache.get(n)
     if r is not None: return r
     for f in _search:
-        r = f(encoding.replace(" ", "").lower() if False else n)
+        r = f(n)
         if r is not None:
             if not isinstance(r, tuple) or len(r) != 4: raise TypeError("codec search functions must return 4-tuples")
             break
@@ -97,12 +97,15 @@ def _partial(name, b, errors, final):
         elif name.startswith("utf-32"): n -= n % 4
         elif name in ("unicode-escape", "raw-unicode-escape"): return _unescape(b, errors, False, name[0] == "r")
     return _pair(name)[1](b[:n], errors)[0], n
-def encode(obj, encoding="utf-8", errors="strict"):
-    r = lookup(encoding).encode(obj, errors)
+def _run(c, how, encoding, o, errors):
+    try: return (c.encode if how == "encoding" else c.decode)(*((o,) if errors is None else (o, errors)))
+    except Exception as e: e.add_note(f"{how} with '{encoding}' codec failed"); raise
+def encode(obj, encoding="utf-8", errors=None):
+    r = _run(lookup(encoding), "encoding", encoding, obj, errors)
     if not isinstance(r, tuple) or len(r) != 2: raise TypeError("encoder must return a tuple (object, integer)")
     return r[0]
-def decode(obj, encoding="utf-8", errors="strict"):
-    r = lookup(encoding).decode(obj, errors)
+def decode(obj, encoding="utf-8", errors=None):
+    r = _run(lookup(encoding), "decoding", encoding, obj, errors)
     if not isinstance(r, tuple) or len(r) != 2: raise TypeError("decoder must return a tuple (object,integer)")
     return r[0]
 def _b(d):
@@ -270,7 +273,7 @@ def _other(o, how, errors):
         return t if type(t) in (str, bytes) else (bytes(t) if isinstance(t, bytes) else str.__str__(t)), int(i)
     enc, way = how; c = lookup(enc)
     if not c._is_text_encoding: raise LookupError(f"'{enc}' is not a text encoding; use codecs.{'encode' if way else 'decode'}() to handle arbitrary codecs")
-    r = (c.encode if way else c.decode)(o, errors)
+    r = _run(c, "encoding" if way else "decoding", enc, o, None if errors == "strict" else errors)
     if not isinstance(r, tuple) or len(r) != 2: raise TypeError(f"{'encoder' if way else 'decoder'} must return a tuple (object, integer)")
     if not isinstance(r[0], bytes if way else str): raise TypeError(f"'{enc}' {'encoder' if way else 'decoder'} returned '{type(r[0]).__name__}' instead of '{'bytes' if way else 'str'}'; use codecs.{'encode' if way else 'decode'}() to {'encode' if way else 'decode'} to arbitrary types")
     return r[0]

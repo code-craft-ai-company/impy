@@ -3,7 +3,7 @@
 
 from mem import (copyw, malloc, mfree, si);
 from names import (S___bases__, S___class__, C_0, C_LPAREN, C_MINUS, C_PLUS, C_RPAREN, C_UNDER, C_b, C_e, C_j, C_o, C_x, S__0tb, S___args__, S___bytes__, S___cause__, S___complex__, S___context__, S___float__, S___getitem__, S___index__, S___instancecheck__, S___int__, S___notes__, S___reversed__, S___subclasscheck__, S___traceback__, S___trunc__, S__empty, S_base, S_derive, S_doc, S_encoding, S_errors, S_exceptions, S_fdel, S_fget, S_fset, S_imag, S_iterable, S_keys, S_object, S_real, S_source, S_start, S_strict);
-from value import (T_ATTRERR, T_RECERR, K_CELL, T_CELL, T_ALIAS, FALSE, I_ENUM, I_FILTER, I_MAP, I_REV, I_REVDICT, I_ZIP, K_BOUND, K_BYTES, K_CLASS, K_CLASSM, K_COMPLEX, K_DICT, K_INST, K_LIST, K_MODULE, K_PROPERTY, K_RANGE, K_SET, K_SLICE, K_STATICM, K_STR, K_TUPLE, K_VIEW, NONE, TAG, T_BASEEXCGROUP, T_BOOL, T_BYTEARRAY, T_BYTES, T_CLASSMETHOD, T_COMPLEX, T_DICT, T_ENUMT, T_FILTERT, T_FLOAT, T_FROZENDICT, T_FROZENSET, T_INT, T_LIST, T_MAPT, T_MEMERR, T_METHOD, T_MODULE, T_NONETYPE, T_OBJECT, T_OVERFLOW, T_PROPERTY, T_RANGE, T_REVT, T_SET, T_SLICE, T_STATICMETHOD, T_STR, T_SUPER, T_TUPLE, T_TYPE, T_TYPEERR, T_UNION, T_VALUEERR, T_ZIPT, VNAN, a32, builder, built, by_n, by_p, bytes_of, cell1, cell2, cell3, cell4, cls, flags, flt, g_exc, g_nogc, int_of, is_f, is_i, is_seq, is_str, kind, push, putl, putn, puts, putu, seq_at, seq_n, seq_p, sn, sp, str_cmp, tuple2, vb, vbytes, vcomplex, vf, viter, vlist, vtuple, w1);
+from value import (intern_lit, char_len, putc, putb, is_ascii, char_at, list_of, T_ATTRERR, T_RECERR, K_CELL, T_CELL, T_ALIAS, FALSE, I_ENUM, I_FILTER, I_MAP, I_REV, I_REVDICT, I_ZIP, K_BOUND, K_BYTES, K_CLASS, K_CLASSM, K_COMPLEX, K_DICT, K_INST, K_LIST, K_MODULE, K_PROPERTY, K_RANGE, K_SET, K_SLICE, K_STATICM, K_STR, K_TUPLE, K_VIEW, NONE, TAG, T_BASEEXCGROUP, T_BOOL, T_BYTEARRAY, T_BYTES, T_CLASSMETHOD, T_COMPLEX, T_DICT, T_ENUMT, T_FILTERT, T_FLOAT, T_FROZENDICT, T_FROZENSET, T_INT, T_LIST, T_MAPT, T_MEMERR, T_METHOD, T_MODULE, T_NONETYPE, T_OBJECT, T_OVERFLOW, T_PROPERTY, T_RANGE, T_REVT, T_SET, T_SLICE, T_STATICMETHOD, T_STR, T_SUPER, T_TUPLE, T_TYPE, T_TYPEERR, T_UNION, T_VALUEERR, T_ZIPT, VNAN, a32, builder, built, by_n, by_p, bytes_of, cell1, cell2, cell3, cell4, cls, flags, flt, g_exc, g_nogc, int_of, is_f, is_i, is_seq, is_str, kind, push, putl, putn, puts, putu, seq_at, seq_n, seq_p, sn, sp, str_cmp, tuple2, vb, vbytes, vcomplex, vf, viter, vlist, vtuple, w1);
 from dict import (d_copy, d_key, d_keys, d_merge, d_n, d_name, d_put, d_set, is_dict, vdict, vset);
 from types import (lookup, c_meta, c_mro, c_name, err, err2, err_str, exc_is, i_cls, i_d, is_a, is_class, is_exc, is_inst, is_sub, plural, type_of, un, user_dunder, vinst, vmodule);
 from big import (int_negate, int_sub, int_mul, int_add, int_zero, as_i64, as_int, digit_val, g_i, int_digits, int_float, int_of_float, vint);
@@ -11,6 +11,7 @@ from num import (f2i, fabs, g_f, g_from, g_len, is_inf, is_nan, read_float, trim
 from host import (lossy);
 from ops import (g_reclimit, g_depth, range_size, range_part, make_range, index_obj, make_alias, call_method, cmp, cv0, cv1, dcall0, dcall1, g_cim, g_cre, getattr_opt, getitem, has, has_dunders, hidden, index, iter, len, mod_dict, num_float, or_else, set_add, to_c, to_list, to_seq, to_str, to_tuple, truth);
 from text import (argk, argor, bytes_like, decode, encode, kwget, sarg);
+from unicode import (U_DECIMAL, U_SPACE, uis);
 from call import (call, new_type, super_new);
 
 # The number written at p in this base (0: as in source code), or 0 when it is not one.
@@ -90,10 +91,45 @@ pub func text_of(v: uint64): uint64 {
     return if (kind(u) == K_BYTES) {
         lossy(by_p(u), by_n(u))
     } else if (is_str(u)) {
-        u
+        if (is_ascii(u)) {
+            u
+        } else {
+            plain_digits(u)
+        }
+    } else if (has(v, intern_lit("__buffer__")) > 1) {
+        let b = bytes_like(v);
+        if (b == 0) {
+            return 0;
+        }
+        lossy(by_p(b), by_n(b))
     } else {
         (0 as uint64)
     };
+}
+
+# The text with the decimal digits of any script as ASCII digits, and any blank as a space.
+@overflowWrapping
+func plain_digits(s: uint64): uint64 {
+    let o = builder();
+    let p = sp(s);
+    var i: uint64 = 0;
+    while (i < sn(s)) {
+        let c = char_at(p + i);
+        if (c >= 128 and uis(U_DECIMAL, c)) {
+            # they come in tens
+            var d: uint64 = 0;
+            while (uis(U_DECIMAL, c - d - 1)) {
+                d = d + 1;
+            }
+            putb(o, C_0 + d % 10);
+        } else if (c >= 128 and uis(U_SPACE, c)) {
+            putb(o, 32);
+        } else {
+            putc(o, c);
+        }
+        i = i + char_len(p + i);
+    }
+    return built(o);
 }
 
 # int(v)
@@ -110,19 +146,16 @@ pub func to_int(v: uint64): uint64 {
         if (f != 0) {
             return int_result(v, f, "__int__ returned non-int (type %t)");
         }
-        let g = has(v, S___index__);
+        let g = if (as_int(un(v)) != 0) {
+            (0 as uint64)
+        } else {
+            has(v, S___index__)
+        };
         if (g == 1) {
             return 0;
         }
         if (g != 0) {
             return int_result(v, g, "__index__ returned non-int (type %t)");
-        }
-        let h = has(v, S___trunc__);
-        if (h == 1) {
-            return 0;
-        }
-        if (h != 0) {
-            return int_result(v, h, "__trunc__ returned non-Integral (type %t)");
         }
     }
     let u = un(v);
@@ -286,7 +319,7 @@ pub func to_complex(a: uint64, n: uint64, kw: uint64): uint64 {
         if (im != 0) {
             return err(T_TYPEERR, "complex() can't take second arg if first is a string");
         }
-        let c = parse_complex(un(re));
+        let c = parse_complex(text_of(re));
         return if (c == 0) {
             err(T_VALUEERR, "complex() arg is a malformed string")
         } else {
@@ -441,6 +474,13 @@ pub func construct(k: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
             return 0;
         }
         let base = argk(a, n, kw, 1, S_base);
+        if (kw != 0 and seq_n(kw) > 0 and (seq_n(kw) > 1 or seq_at(kw, 0) != S_base)) {
+            return err(T_TYPEERR, "int() got an unexpected keyword argument '%s'", seq_at(kw, if (seq_at(kw, 0) == S_base) {
+                (1 as uint64)
+            } else {
+                (0 as uint64)
+            }));
+        }
         if (n == 0) {
             return if (base != 0) {
                 err(T_TYPEERR, "int() missing string argument")
@@ -1485,6 +1525,9 @@ pub func eg_part(e: uint64, l: uint64): uint64 {
     if (g == 0) {
         return 0;
     }
+    if (not is_a(g, T_BASEEXCGROUP)) {
+        return err(T_TYPEERR, "derive must return an instance of BaseExceptionGroup");
+    }
     if (is_exc(g) and is_exc(e)) {
         eg_keep(e, g, S___traceback__);
         eg_keep(e, g, S__0tb);
@@ -1499,7 +1542,11 @@ pub func eg_part(e: uint64, l: uint64): uint64 {
 pub func eg_keep(e: uint64, g: uint64, name: uint64): void {
     let v = d_name(i_d(e), name);
     if (v != 0 and d_name(i_d(g), name) == 0) {
-        d_put(i_d(g), name, v);
+        d_put(i_d(g), name, if (kind(v) == K_LIST) {
+            list_of(seq_p(v), seq_n(v)) # each group has its own notes
+        } else {
+            v
+        });
     }
 }
 

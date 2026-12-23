@@ -269,6 +269,8 @@ pub class Scopes {
         if (v == V_FAST) {
           if (this.s[this.at].kind == TPARAMS) {
             this.errors.node(r, i"nonlocal binding not allowed for type parameter '{$text(n)$}'");
+          } else {
+            this.capture(i, this.at, n); # even if nothing uses it
           }
         } else {
           this.errors.node(r, i"no binding for nonlocal '{$text(n)$}' found");

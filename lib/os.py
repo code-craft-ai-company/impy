@@ -103,3 +103,6 @@ def times(): t = _rt.clock(1) / 1e9; return (t, 0.0, 0.0, 0.0, t)
 class terminal_size(tuple):
     columns = property(lambda s: s[0]); lines = property(lambda s: s[1])
     def __repr__(self): return f"os.terminal_size(columns={self[0]}, lines={self[1]})"
+class DirEntry:
+    def __new__(cls, *a): raise TypeError("cannot create 'posix.DirEntry' instances")
+    __class_getitem__ = classmethod(lambda c, i: __import__("types").GenericAlias(c, i))

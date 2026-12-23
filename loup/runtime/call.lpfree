@@ -11,7 +11,7 @@ from value import (g_own, g_outer, K_TUPLE, T_ATTRERR, intern_lit, is_lit, put, 
 from dict import (vset, MISSING, d_del, d_key, d_len, d_n, d_name, d_put, d_room, d_set, d_val, is_dict, vdict);
 from types import (context, classes_changed, err2, c_bases, g_loaded, GEN_DONE, INFO_SIMPLE, c_builtin, c_kind, c_meta, c_mro, c_name, cache_clear, code_at, code_flags, code_npos, code_param, code_slots, err, err_str, exc_is, f_code, f_defaults, f_kwdefaults, f_qualname, g_modules, gen_func, i_cls, i_d, i_payload, is_a, is_class, is_inst, is_native, is_sub, lookup, lookup_user, m_name, m_state, make_exc, plural, seq_has, tname, type_of, un, vclass, vfunc, vinst);
 from gc import (subclasses);
-from ops import (or_else, note, f_attr, object_setattr, alias_class, set_add, truth, mod_raw, mod_get, no_method, setitem, call_here, g_depth, g_reclimit, NATIVE_FIELDS_SET, args_room, bind, callk, cv0, cv1, dcall0, dcall2, find, g_returned, getattr, getattr_opt, has, info, info_init, iter, len, next, rfind, setattr, stop_value, to_list, to_seq);
+from ops import (g_deep, deeper, or_else, note, f_attr, object_setattr, alias_class, set_add, truth, mod_raw, mod_get, no_method, setitem, call_here, g_depth, g_reclimit, NATIVE_FIELDS_SET, args_room, bind, callk, cv0, cv1, dcall0, dcall2, find, g_returned, getattr, getattr_opt, has, info, info_init, iter, len, next, rfind, setattr, stop_value, to_list, to_seq);
 
 pub var g_budget: int = 0; # calls of `rt_poll` left before a program counts as running away
 pub var g_ystate: int = 0; # where the generator that just yielded goes on; -1 when it did not yield
@@ -87,7 +87,12 @@ pub func call(f: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
         if (b == 0) {
             return 0;
         }
-        return call(b, a, n, kw);
+        if (not deeper()) {
+            return 0;
+        }
+        let r = call(b, a, n, kw);
+        g_deep = g_deep - 1;
+        return r;
     }
     if (k == K_STATICM) {
         return call(w1(f), a, n, kw);
@@ -1597,6 +1602,13 @@ pub func last_dot(s: uint64): uint64 {
 @overflowWrapping
 pub func import_module(name: uint64): uint64 {
     let m0 = d_name(g_loaded + 8, name);
+    if (is_lit(name, "builtins")) {
+        # those written in Python, if the program has them
+        let b = d_name(g_modules + 8, intern_lit("_builtins"));
+        if (b != 0 and m_state(b) == 0 and import_module(intern_lit("_builtins")) == 0) {
+            return 0;
+        }
+    }
     if (m0 == 0 and is_lit(name, "os.path")) {
         let r = import_module(intern_lit("posixpath"));
         if (r != 0) {

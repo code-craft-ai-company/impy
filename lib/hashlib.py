@@ -12,6 +12,10 @@ def new(name, data=b"", **kwargs):
     f = _all.get(name) or _all.get(name.lower().replace("-", "_") if name.lower().startswith("sha3") else name.lower().replace("-", ""))
     if f is None: raise ValueError("unsupported hash type " + name)
     return f(data, **kwargs)
+def __get_builtin_constructor(name):
+    if name not in _all: raise ValueError("unsupported hash type " + name)
+    return _all[name]
+__builtin_constructor_cache = {}
 def file_digest(fileobj, digest, /, *, _bufsize=2**18):
     h = new(digest) if isinstance(digest, str) else digest()
     if hasattr(fileobj, "getbuffer"): h.update(fileobj.getbuffer()); return h

@@ -148,7 +148,7 @@ def ldexp(x, i, /):
         k = int(m * 9007199254740992.0); s = -1021 - n; a = abs(k); r = a >> s if s < 60 else 0; rest = a - (r << s) if s < 60 else a; half = 1 << s - 1
         if s < 60 and (rest > half or rest == half and r & 1): r += 1
         return copysign(r * 5e-324, x)
-    return m * 2.0 ** (n - 1) * 2.0
+    return m * 2.0 * 2.0 ** (n - 1)
 def isclose(a, b, *, rel_tol=1e-09, abs_tol=0.0):
     a = _f(a); b = _f(b)
     if rel_tol < 0 or abs_tol < 0: raise ValueError("tolerances must be non-negative")

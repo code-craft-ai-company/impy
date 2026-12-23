@@ -240,6 +240,8 @@ def _reduce(obj, proto=0):
     if obj is NotImplemented: return "NotImplemented"
     if type(obj) is type(_OWN.m): return getattr, (obj.__self__, obj.__func__.__name__)
     cls = type(obj); builtin = next(c for c in cls.__mro__ if c.__module__ == "builtins")
+    if isinstance(obj, (set, frozenset)): return cls, (list(obj),), obj.__getstate__()
+    if isinstance(obj, bytearray): return cls, (bytes(obj),) if proto > 2 else (obj.decode("latin-1"), "latin-1") if obj else (), obj.__getstate__()
     if cls is range or cls is slice: return cls, (obj.start, obj.stop, obj.step)
     if isinstance(obj, BaseException):
         s = obj.__getstate__(); args = obj.args

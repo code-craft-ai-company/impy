@@ -239,6 +239,8 @@ pub func init_methods(): void {
     wrap_native(T_BYTES, S_fromhex, K_CLASSM);
     wrap_native(T_BYTEARRAY, S_fromhex, K_CLASSM);
     wrap_native(T_FLOAT, S_fromhex, K_CLASSM);
+    wrap_native(T_FLOAT, intern_lit("from_number"), K_CLASSM);
+    wrap_native(T_COMPLEX, intern_lit("from_number"), K_CLASSM);
     wrap_native(T_OBJECT, S___init_subclass__, K_CLASSM);
     wrap_native(T_TYPE, S___prepare__, K_CLASSM);
     wrap_native(T_OBJECT, S___subclasshook__, K_CLASSM);

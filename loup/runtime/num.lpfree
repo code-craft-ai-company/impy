@@ -113,9 +113,10 @@ pub func ldexp(x: float, k: int): float {
         r = r * pow2(1000);
         n = n - 1000;
     }
-    while (n < 0 - 1000) {
-        r = r * pow2(0 - 1000);
-        n = n + 1000;
+    # The last step makes up for more than 53 bits, so that a result below the normal range is rounded only once.
+    while (n < 0 - 1022) {
+        r = r * pow2(0 - 969);
+        n = n + 969;
     }
     return r * pow2(n);
 }
