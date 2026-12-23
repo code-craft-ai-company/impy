@@ -19,6 +19,7 @@ def _once(fill="..."):
 _alias = type(list[int])
 class deque:
     """A list-like sequence optimized for data accesses near its endpoints."""
+    __module__ = "collections"
     # A list with unused places in front, how many there are, and how often the length changed.
     def __new__(cls, *a, **k): self = object.__new__(cls); self._l = []; self._h = self._s = 0; self._m = None; return self
     def __init__(self, iterable=(), maxlen=None):
@@ -155,6 +156,7 @@ class _deque_reverse_iterator(_deque_iterator):
         self._i += 1; return d._l[-1 - i]
 class defaultdict(dict):
     """dict subclass that calls a factory function to supply missing values."""
+    __module__ = "collections"
     default_factory = None
     def __init__(self, default_factory=None, /, *a, **k):
         if default_factory is not None and not callable(default_factory): raise TypeError("first argument must be callable or None")
@@ -178,6 +180,7 @@ class defaultdict(dict):
 def _factory(self): return repr(self.default_factory)
 class OrderedDict(dict):
     """Dictionary that remembers insertion order"""
+    __module__ = "collections"
     def __init__(self, other=(), /, **k): OrderedDict.update(self, other, **k)
     def update(self, other=(), /, **k):
         if isinstance(other, dict) and type(self).__setitem__ is _set and not k and type(other).__iter__ is _each: dict.update(self, other); return

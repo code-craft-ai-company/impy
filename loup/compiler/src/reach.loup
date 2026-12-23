@@ -391,11 +391,11 @@ pub class Reach {
         while (j >= first and not (at[0] >= start(this.defs[j]) and at[0] < end(this.defs[j]))) {
           j -= 1;
         }
-        if (j >= first) {
+        if (j >= first and kind(this.defs[j]) != S_CLASS) { # the body of a class runs with the module
           this.def_imports[j].push(i * 65536 + k);
           continue;
         }
-        if (at.len() > 1) {
+        if (j < first and at.len() > 1) {
           this.lazy.push([i, k]);
           for (n in at.slice(1)) {
             this.after(this.node_of[i], text(n), 0 - this.lazy.len());

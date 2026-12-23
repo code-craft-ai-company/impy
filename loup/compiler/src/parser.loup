@@ -2044,11 +2044,13 @@ pub class Parser {
     if (v > 1114111) {
       fail(i - 2, n + 2, "(unicode error) 'unicodeescape' codec can't decode bytes: illegal Unicode character");
     }
-    utf8(edits: o, if (v >= 55296 and v < 57344) {
-      65533
+    if (v >= 55296 and v < 57344) {
+      # a Loup string cannot hold a surrogate; `link` puts it back
+      utf8(edits: o, 1114111);
+      utf8(edits: o, 1110016 + v - 55296);
     } else {
-      v
-    });
+      utf8(edits: o, v);
+    }
   }
   ## The value of string source text. Bytes are returned as characters 0 to 255.
   func unescape(s: int, e: int, fl: int, braces: bool): string {

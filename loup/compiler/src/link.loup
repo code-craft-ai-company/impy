@@ -795,8 +795,19 @@ func latin1(s: string): list[int] {
 }
 func utf8(s: string): list[int] {
   let o: list[int] = [];
-  for (i in 0..s.byteLength()) {
+  let n = s.byteLength();
+  var i = 0;
+  while (i < n) {
+    if (i + 8 <= n and s.byteAt(i) == 244 and s.byteAt(i + 1) == 143 and s.byteAt(i + 2) == 191 and s.byteAt(i + 3) == 191 and s.byteAt(i + 4) == 244 and s.byteAt(i + 5) == 143 and s.byteAt(i + 6) < 160) {
+      # a surrogate, as the parser wrote it: U+10FFFF and U+10F000 to U+10F7FF
+      o.push(237);
+      o.push(s.byteAt(i + 6) + 32);
+      o.push(s.byteAt(i + 7));
+      i += 8;
+      continue;
+    }
     o.push(s.byteAt(i));
+    i += 1;
   }
   return o;
 }

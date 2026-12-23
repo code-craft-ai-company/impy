@@ -987,3 +987,9 @@ class Stopwatch:
 
 
 def darwin_malloc_err_warning(name): pass
+@contextlib.contextmanager
+def gc_threshold(*args):
+    import gc
+    old = gc.get_threshold(); gc.set_threshold(*args)
+    try: yield
+    finally: gc.set_threshold(*old)

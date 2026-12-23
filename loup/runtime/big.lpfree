@@ -9,7 +9,6 @@ from hooks import (h_fneg);
 from names import (C_0, C_MINUS, C_UNDER);
 from value import (K_BIG, TAG, by_n, by_p, hexdigit, int_of, is_bool, kind, putb, puti, putu, vi32);
 from types import (un);
-from ops import (len, next);
 
 pub var g_lp: buffer[uint64, 4]; # address of the limbs
 pub var g_ln: buffer[uint64, 4]; # how many

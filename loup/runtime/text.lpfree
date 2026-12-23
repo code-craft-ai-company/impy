@@ -6,14 +6,14 @@
 from mem import (copyb, eqb, si, stop, ui, unbits, zerow);
 from hooks import (h_call, h_to_int);
 from names import (C_0, C_1, C_9, C_BANG, C_CARET, C_COLON, C_COMMA, C_DOT, C_EQUALS, C_GT, C_HASH, C_LBRACE, C_LBRACKET, C_LPAREN, C_LT, C_MINUS, C_PERCENT, C_PLUS, C_QUERY, C_QUOTE, C_RBRACE, C_RBRACKET, C_RPAREN, C_SEMI, C_STAR, C_UE, C_UF, C_UG, C_UL, C_UNDER, C_UX, C_a, C_b, C_c, C_d, C_e, C_f, C_g, C_h, C_i, C_j, C_l, C_n, C_o, C_r, C_s, C_u, C_x, C_z, S___float__, S___format__, S___getitem__, S___index__, S___int__, S___missing__, S__empty, S_backslashreplace, S_count, S_encoding, S_errors, S_ignore, S_keepends, S_maxsplit, S_replace, S_sep, S_strict, S_tabsize, S_xmlcharrefreplace);
-from value import (T_MEMERR, MOST, tuple2, FALSE, K_BYTES, K_COMPLEX, K_LIST, K_STR, K_TUPLE, NOLIMIT, NONE, TAG, TRUE, T_INDEXERR, T_LOOKUPERR, T_OVERFLOW, T_STR, T_TYPEERR, T_UNIDECERR, T_UNIENCERR, T_VALUEERR, ascii_str, builder, built, by_n, by_p, char_at, char_len, cls, count_chars, drop_builder, ends, flags, flt, g_exc, g_sp, intern, intern_at, is_ascii, is_f, is_lit, is_seq, is_str, kind, known, lit, push, put, putb, putc, putl, putn, puts, putu, putx, reverse, schars, seq_at, seq_n, seq_p, sn, sp, str_char, str_of, str_room, tuple3, vb, vbytes, vi32, vlist, vtuple, w1, w2);
+from value import (g_nogc, T_MEMERR, MOST, tuple2, FALSE, K_BYTES, K_COMPLEX, K_LIST, K_STR, K_TUPLE, NOLIMIT, NONE, TAG, TRUE, T_INDEXERR, T_LOOKUPERR, T_OVERFLOW, T_STR, T_TYPEERR, T_UNIDECERR, T_UNIENCERR, T_VALUEERR, ascii_str, builder, built, by_n, by_p, char_at, char_len, cls, count_chars, drop_builder, ends, flags, flt, g_exc, g_sp, intern, intern_at, is_ascii, is_f, is_lit, is_seq, is_str, kind, known, lit, push, put, putb, putc, putl, putn, puts, putu, putx, reverse, schars, seq_at, seq_n, seq_p, sn, sp, str_char, str_of, str_room, tuple3, vb, vbytes, vi32, vlist, vtuple, w1, w2);
 from dict import (MISSING, d_get, d_key, d_n, d_set, d_val, is_dict, vdict);
-from types import (err, err_str, exc_is, key_err, lookup, tname, un, user_dunder);
+from types import (i_d, make_exc, err, err_str, exc_is, key_err, lookup, tname, un, user_dunder);
 from big import (as_i64, as_int, g_i, int_float, int_neg, put_mag);
 from unicode import (TO_LOWER, TO_TITLE, TO_UPPER, U_HIDDEN, U_IDMORE, U_IDSTART, U_LOWER, U_SPACE, U_TITLE, U_UPPER, put_case, put_lower, str_case, ualnum, uis);
 from num import (digits, fabs, finite, fsign, g_dexp, g_f, is_digit, is_inf, is_nan, put_digits, put_exp, put_expo, put_fixed, put_float, put_general);
 from host import (g_bad, utf8_valid);
-from ops import (cv3, own_native, args_room, as_float, char_off, dcall0, dcall1, find, getattr, getitem, has, has_dunders, index, iter, len, put_escape, repr, rfind, to_list, to_seq, to_str, truth);
+from ops import (uni_fields, cv3, own_native, args_room, as_float, char_off, dcall0, dcall1, find, getattr, getitem, has, has_dunders, index, iter, len, put_escape, repr, rfind, to_list, to_seq, to_str, truth);
 
 # A keyword argument, or 0.
 @overflowWrapping
@@ -2767,91 +2767,158 @@ pub func encode(a: uint64, n: uint64, kw: uint64): uint64 {
             return o;
         }
     }
-    var i: uint64 = 0;
-    var at: uint64 = 0;
-    if (c <= 4) {
-        let lim: uint64 = if (c <= 2) {
-            (0 as uint64) # anything but surrogates
-        } else if (c == 3) {
-            (128 as uint64)
-        } else {
-            (256 as uint64)
-        };
-        while (i < m) {
-            let u = char_at(p + i);
-            if (u < lim) {
-                putb(o, u);
-                i = i + char_len(p + i);
-                at = at + 1;
-                continue;
-            }
-            if (lim == 0 and not surrogate(u)) {
-                putc(o, u);
-                i = i + char_len(p + i);
-                at = at + 1;
-                continue;
-            }
-            if (how != S_ignore and how != S_replace and how != S_backslashreplace and how != S_xmlcharrefreplace) {
-                var j = i;
-                var k: uint64 = 0;
-                while (j < m and char_at(p + j) >= lim and (lim != 0 or surrogate(char_at(p + j)))) {
-                    j = j + char_len(p + j);
-                    k = k + 1;
-                }
-                let b = builder();
-                putb(b, C_QUOTE);
-                putl(b, codec_name(c));
-                putl(b, "' codec can't encode character");
-                if (k == 1) {
-                    putl(b, " '");
-                    put_escape(b, u);
-                    putl(b, "' in position ");
-                    putu(b, at);
-                } else {
-                    putl(b, "s in position ");
-                    putu(b, at);
-                    putb(b, C_MINUS);
-                    putu(b, at + k - 1);
-                }
-                if (lim == 0) {
-                    putl(b, ": surrogates not allowed");
-                } else {
-                    putl(b, ": ordinal not in range(");
-                    putu(b, lim);
-                    putb(b, C_RPAREN);
-                }
-                return err_str(T_UNIENCERR, built(b));
-            }
-            if (how == S_replace) {
-                putb(o, C_QUERY);
-            } else if (how == S_backslashreplace) {
-                put_escape(o, u);
-            } else if (how == S_xmlcharrefreplace) {
-                putl(o, "&#");
-                putu(o, u);
-                putb(o, C_SEMI);
-            }
-            i = i + char_len(p + i);
-            at = at + 1;
-        }
-        return o;
-    }
     let w = c >> 3;
     let big = (c & 15) == 2;
-    if ((c & 15) == 0) {
+    if (c > 4 and (c & 15) == 0) {
         putw(o, 0xFEFF, w, false);
     }
+    let roots = args_room(2);
+    bufSetU64(roots, 0, s);
+    bufSetU64(roots, 1, o);
+    let had = g_sp;
+    g_sp = roots + 16;
+    var i: uint64 = 0;
+    var at: uint64 = 0;
     while (i < m) {
         let u = char_at(p + i);
-        i = i + char_len(p + i);
-        if (w == 2 and u > 0xFFFF) {
-            putw(o, 0xD7C0 + (u >> 10), 2, big);
-            putw(o, 0xDC00 + (u & 1023), 2, big);
+        if (encodable(u, c)) {
+            put_encoded(o, u, c);
+            i = i + char_len(p + i);
+            at = at + 1;
+            continue;
+        }
+        # a run of characters that the encoding does not have
+        var j = i;
+        var k: uint64 = 0;
+        var low = true;
+        while (j < m and not encodable(char_at(p + j), c)) {
+            let x = char_at(p + j);
+            low = low and x >= 0xDC80 and x < 0xDD00;
+            j = j + char_len(p + j);
+            k = k + 1;
+        }
+        let escapes = is_lit(how, "surrogateescape") and low and c <= 4;
+        let passes = is_lit(how, "surrogatepass") and c > 4;
+        if (how == S_ignore or how == S_replace or how == S_backslashreplace or how == S_xmlcharrefreplace or escapes or passes) {
+            while (i < j) {
+                let x = char_at(p + i);
+                i = i + char_len(p + i);
+                if (escapes) {
+                    putb(o, x - 0xDC00);
+                } else if (passes) {
+                    putw(o, x, w, big);
+                } else if (how != S_ignore) {
+                    let b = builder();
+                    if (how == S_replace) {
+                        putb(b, C_QUERY);
+                    } else if (how == S_backslashreplace) {
+                        put_escape(b, x);
+                    } else {
+                        putl(b, "&#");
+                        putu(b, x);
+                        putb(b, C_SEMI);
+                    }
+                    let r = built(b);
+                    for (var q: uint64 = 0; q < sn(r); q = q + 1) {
+                        put_encoded(o, bufGetU8(r, 16 + q), c);
+                    }
+                }
+            }
+            at = at + k;
+            continue;
+        }
+        let e = uni_exc(T_UNIENCERR, c, s, at, at + k, if (c == 3) {
+            "ordinal not in range(128)"
+        } else if (c == 4) {
+            "ordinal not in range(256)"
         } else {
-            putw(o, u, w, big);
+            "surrogates not allowed"
+        });
+        let r = handled(e, how);
+        if (r == 0) {
+            g_sp = had;
+            return 0;
+        }
+        let y = seq_at(r, 0);
+        if (is_str(y)) {
+            var q: uint64 = 0;
+            while (q < sn(y)) {
+                let x = char_at(sp(y) + q);
+                if (not encodable(x, c)) {
+                    g_exc = e;
+                    g_sp = had;
+                    return 0;
+                }
+                put_encoded(o, x, c);
+                q = q + char_len(sp(y) + q);
+            }
+        } else {
+            put(o, by_p(y), by_n(y));
+        }
+        at = index(seq_at(r, 1));
+        i = 0;
+        for (var q: uint64 = 0; q < at and i < m; q = q + 1) {
+            i = i + char_len(p + i);
         }
     }
+    g_sp = had;
     return o;
+}
+
+# Whether an encoding has this character.
+@overflowWrapping
+func encodable(u: uint64, c: uint64): bool {
+    return if (c == 3) {
+        u < 128
+    } else if (c == 4) {
+        u < 256
+    } else {
+        not surrogate(u)
+    };
+}
+
+@overflowWrapping
+func put_encoded(o: uint64, u: uint64, c: uint64): void {
+    if (c <= 2) {
+        putc(o, u);
+    } else if (c <= 4) {
+        putb(o, u);
+    } else if (c < 32 and u > 0xFFFF) {
+        putw(o, 0xD7C0 + (u >> 10), 2, (c & 15) == 2);
+        putw(o, 0xDC00 + (u & 1023), 2, (c & 15) == 2);
+    } else {
+        putw(o, u, c >> 3, (c & 15) == 2);
+    }
+}
+
+# UnicodeEncodeError or UnicodeDecodeError.
+@overflowWrapping
+func uni_exc(id: uint64, c: uint64, object: uint64, from_: uint64, to: uint64, why: string): uint64 {
+    let had = g_nogc;
+    g_nogc = had + 1;
+    let l = vtuple(5);
+    bufSetU64(l, 1, lit(codec_name(c)));
+    bufSetU64(l, 2, object);
+    bufSetU64(l, 3, TAG | from_);
+    bufSetU64(l, 4, TAG | to);
+    bufSetU64(l, 5, lit(why));
+    let e = make_exc(id, l);
+    uni_fields(i_d(e), l);
+    g_nogc = had;
+    return e;
+}
+
+# What the error handler of this name makes of an exception: a tuple (text, position); or 0, with the exception pending.
+@overflowWrapping
+func handled(e: uint64, how: uint64): uint64 {
+    if (how == S_strict or is_lit(how, "surrogateescape") or is_lit(how, "surrogatepass")) {
+        g_exc = e;
+        return 0;
+    }
+    if (g_codec_hook == 0) {
+        return err(T_LOOKUPERR, "unknown error handler name '%s'", how);
+    }
+    return cv3(g_codec_hook, e, NONE, how);
 }
 
 # Deal with n bad bytes at p the way `how` says; false when it is an error.
@@ -2873,26 +2940,45 @@ pub func fix_bad(o: uint64, p: uint64, n: uint64, how: uint64): bool {
     return false;
 }
 
+# Bad bytes from i on, k of them: do what `how` says and tell where to go on, or MISSING with an exception.
 @overflowWrapping
-pub func decode_error(c: uint64, p: uint64, at: uint64, k: uint64, why: string): uint64 {
-    let o = builder();
-    putb(o, C_QUOTE);
-    putl(o, codec_name(c));
-    putl(o, "' codec can't decode byte");
-    if (k == 1) {
-        putl(o, " 0x");
-        putx(o, bufGetU8(p, at), 2);
-        putl(o, " in position ");
-        putu(o, at);
-    } else {
-        putl(o, "s in position ");
-        putu(o, at);
-        putb(o, C_MINUS);
-        putu(o, at + k - 1);
+func bad_bytes(o: uint64, b: uint64, skip: uint64, i: uint64, k: uint64, c: uint64, how: uint64, why: string): uint64 {
+    let p = by_p(b) + skip;
+    let m = by_n(b) - skip;
+    if (fix_bad(o, p + i, k, how)) {
+        return i + k;
     }
-    putl(o, ": ");
-    putl(o, why);
-    return err_str(T_UNIDECERR, built(o));
+    if (is_lit(how, "surrogateescape")) {
+        var j = i;
+        while (j < i + k and bufGetU8(p, j) >= 128) {
+            putc(o, 0xDC00 + bufGetU8(p, j));
+            j = j + 1;
+        }
+        if (j > i) {
+            return j;
+        }
+    }
+    if (is_lit(how, "surrogatepass")) {
+        let w = c >> 3;
+        if (c <= 2) {
+            if (i + 3 <= m and bufGetU8(p, i) == 0xED and bufGetU8(p, i + 1) >= 0xA0 and bufGetU8(p, i + 1) < 0xC0 and (bufGetU8(p, i + 2) & 0xC0) == 0x80) {
+                putc(o, 0xD000 + ((bufGetU8(p, i + 1) & 63) << 6) + (bufGetU8(p, i + 2) & 63));
+                return i + 3;
+            }
+        } else if (w > 0 and i + w <= m) {
+            let u = getw(p, i, w, (c & 15) == 2);
+            if (surrogate(u)) {
+                putc(o, u);
+                return i + w;
+            }
+        }
+    }
+    let r = handled(uni_exc(T_UNIDECERR, c, b, i + skip, i + skip + k, why), how);
+    if (r == 0) {
+        return MISSING;
+    }
+    puts(o, seq_at(r, 0));
+    return index(seq_at(r, 1)) - skip;
 }
 
 @overflowWrapping
@@ -2939,34 +3025,55 @@ pub func decode(a: uint64, n: uint64, kw: uint64): uint64 {
     if (kind(b) != K_BYTES) {
         return err(T_TYPEERR, "decoding to str: need a bytes-like object, %t found", bufGetU64(a, 0));
     }
-    var p = by_p(b);
-    var m = by_n(b);
+    let p0 = by_p(b);
+    var skip: uint64 = 0;
     let o = builder();
+    let roots = args_room(2);
+    bufSetU64(roots, 0, b);
+    bufSetU64(roots, 1, o);
+    let had = g_sp;
+    g_sp = roots + 16;
+    if (c == 2 and by_n(b) >= 3 and bufGetU8(p0, 0) == 0xEF and bufGetU8(p0, 1) == 0xBB and bufGetU8(p0, 2) == 0xBF) {
+        skip = 3;
+    }
+    let ok = decode_to(o, b, skip, c, how);
+    g_sp = had;
+    return if (ok) {
+        built(o)
+    } else {
+        (0 as uint64)
+    };
+}
+
+@overflowWrapping
+func decode_to(o: uint64, b: uint64, skip: uint64, sort: uint64, how: uint64): bool {
+    var c = sort;
+    let p = by_p(b) + skip;
+    let m = by_n(b) - skip;
     var i: uint64 = 0;
     if (c == 4) {
         while (i < m) {
             putc(o, bufGetU8(p, i));
             i = i + 1;
         }
-        return built(o);
+        return true;
     }
     if (c == 3) {
         while (i < m) {
             let x = bufGetU8(p, i);
             if (x < 128) {
                 putb(o, x);
-            } else if (not fix_bad(o, p + i, 1, how)) {
-                return decode_error(c, p, i, 1, "ordinal not in range(128)");
+                i = i + 1;
+                continue;
             }
-            i = i + 1;
+            i = bad_bytes(o, b, skip, i, 1, c, how, "ordinal not in range(128)");
+            if (i == MISSING) {
+                return false;
+            }
         }
-        return built(o);
+        return true;
     }
     if (c <= 2) {
-        if (c == 2 and m >= 3 and bufGetU8(p, 0) == 0xEF and bufGetU8(p, 1) == 0xBB and bufGetU8(p, 2) == 0xBF) {
-            p = p + 3;
-            m = m - 3;
-        }
         while (i < m) {
             let k = utf8_valid(p + i, m - i);
             put(o, p + i, k);
@@ -2980,18 +3087,18 @@ pub func decode(a: uint64, n: uint64, kw: uint64): uint64 {
                 g_bad
             };
             let first = bufGetU8(p, i);
-            if (not fix_bad(o, p + i, bad, how)) {
-                return decode_error(c, p, i, bad, if (g_bad == 0) {
-                    "unexpected end of data"
-                } else if (first < 0xC2 or first >= 0xF5) {
-                    "invalid start byte"
-                } else {
-                    "invalid continuation byte"
-                });
+            i = bad_bytes(o, b, skip, i, bad, c, how, if (g_bad == 0) {
+                "unexpected end of data"
+            } else if (first < 0xC2 or first >= 0xF5) {
+                "invalid start byte"
+            } else {
+                "invalid continuation byte"
+            });
+            if (i == MISSING) {
+                return false;
             }
-            i = i + bad;
         }
-        return built(o);
+        return true;
     }
     let w = c >> 3;
     var big = (c & 15) == 2; # the byte order is part of the name in errors
@@ -3008,31 +3115,46 @@ pub func decode(a: uint64, n: uint64, kw: uint64): uint64 {
     } else {
         (1 as uint64)
     });
-    while (i + w <= m) {
-        var u = getw(p, i, w, big);
+    while (i < m) {
+        if (i + w > m) {
+            i = bad_bytes(o, b, skip, i, m - i, c, how, "truncated data");
+            if (i == MISSING) {
+                return false;
+            }
+            continue;
+        }
+        let u = getw(p, i, w, big);
+        if (u < 0x110000 and not surrogate(u)) {
+            putc(o, u);
+            i = i + w;
+            continue;
+        }
+        var why = if (w == 2) {
+            "illegal encoding"
+        } else if (surrogate(u)) {
+            "code point in surrogate code point range(0xd800, 0xe000)"
+        } else {
+            "code point not in range(0x110000)"
+        };
         var k = w;
-        var ok = u < 0x110000 and (u < 0xD800 or u > 0xDFFF);
-        if (w == 2 and u >= 0xD800 and u < 0xDC00 and i + 4 <= m) {
-            let v = getw(p, i + 2, 2, big);
-            if (v >= 0xDC00 and v < 0xE000) {
-                u = ((u - 0xD7C0) << 10) + v - 0xDC00;
-                k = 4;
-                ok = true;
+        if (w == 2 and u < 0xDC00) {
+            if (i + 4 <= m) {
+                let v = getw(p, i + 2, 2, big);
+                if (v >= 0xDC00 and v < 0xE000) {
+                    putc(o, ((u - 0xD7C0) << 10) + v - 0xDC00);
+                    i = i + 4;
+                    continue;
+                }
+                why = "illegal UTF-16 surrogate";
+            } else {
+                k = m - i;
+                why = "unexpected end of data";
             }
         }
-        if (ok) {
-            putc(o, u);
-        } else if (not fix_bad(o, p + i, w, how)) {
-            return decode_error(c, p, i, w, if (w == 2) {
-                "illegal encoding"
-            } else {
-                "code point not in range(0x110000)"
-            });
+        i = bad_bytes(o, b, skip, i, k, c, how, why);
+        if (i == MISSING) {
+            return false;
         }
-        i = i + k;
     }
-    if (i < m and not fix_bad(o, p + i, m - i, how)) {
-        return decode_error(c, p, m - 1, 1, "truncated data");
-    }
-    return built(o);
+    return true;
 }

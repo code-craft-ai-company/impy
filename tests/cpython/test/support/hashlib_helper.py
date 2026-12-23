@@ -89,3 +89,4 @@ def _builtin(self, digestname):
 BuiltinHashFunctionsTrait._find_constructor = _builtin
 def _no_openssl(self, digestname): self.skipTest("requires OpenSSL")
 OpenSSLHashFunctionsTrait._find_constructor = _no_openssl
+def requires_builtin_hmac(): return _keep

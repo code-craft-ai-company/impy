@@ -1048,6 +1048,7 @@ def _process_class(cls, init, repr, eq, order, unsafe_hash, frozen,
         def __repr__(self):
             return f"{self.__class__.__qualname__}({', '.join([f'{name}={getattr(self, name)!r}' for name in shown])})"
         func_builder.add_fn('__repr__', __repr__)
+        __repr__.__wrapped__.__qualname__ = f"__create_fn__.<locals>.{cls.__qualname__}.__repr__"  # what pprint asks for
 
     names = tuple([f.name for f in field_list if f.compare])
     if eq:

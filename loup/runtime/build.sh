@@ -10,6 +10,10 @@ llvm="${LOUP_LLVM:-$(command -v loup-llvm || true)}"
 out="${1:-build/rt.wasm}"
 mkdir -p build "$(dirname "$out")"
 t="build/rt"
+# Loup 1.36.1 only notices an import cycle where the import that closes it is the first of its file. Otherwise it goes on and
+# mixes up functions of the same name.
+awk '/^from [a-z]+ import/ { f = FILENAME; sub(/\.lpfree$/, "", f); print f, $2 }' ./*.lpfree | sed 's|^\./||' | tsort >/dev/null \
+  || { echo "the runtime's modules import each other in a circle" >&2; exit 1; }
 # `library`: the module has no main function and exports its @cexport functions
 "$llvm" main.lpfree "$t.ll" wasm32 library
 # The linker (compiler/src/reach.loup) leaves out builtins a program cannot name, so each stays a function and is exported.

@@ -261,6 +261,13 @@ def _surrogatepass(e):
 _handlers = {"strict": strict_errors, "ignore": ignore_errors, "replace": replace_errors, "xmlcharrefreplace": xmlcharrefreplace_errors, "backslashreplace": backslashreplace_errors, "namereplace": namereplace_errors, "surrogateescape": _surrogateescape, "surrogatepass": _surrogatepass}
 def _other(o, how, errors):
     """`str.encode` and `bytes.decode` with an encoding that they do not know themselves."""
+    if how is None:  # what to do about an error: the text and where to go on
+        r = lookup_error(errors)(o); w = isinstance(o, UnicodeEncodeError)
+        if type(r) is not tuple or len(r) != 2 or not isinstance(r[0], (str, bytes) if w else str) or not isinstance(r[1], int): raise TypeError("encoding error handler must return (str/bytes, int) tuple" if w else "decoding error handler must return (str, int) tuple")
+        t, i = r; n = len(o.object)
+        if i < 0: i += n
+        if not 0 <= i <= n: raise IndexError(f"position {r[1]} from error handler out of bounds")
+        return t if type(t) in (str, bytes) else (bytes(t) if isinstance(t, bytes) else str.__str__(t)), int(i)
     enc, way = how; c = lookup(enc)
     if not c._is_text_encoding: raise LookupError(f"'{enc}' is not a text encoding; use codecs.{'encode' if way else 'decode'}() to handle arbitrary codecs")
     r = (c.encode if way else c.decode)(o, errors)

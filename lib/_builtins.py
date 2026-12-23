@@ -4,7 +4,7 @@ lazy from _memoryview import memoryview
 
 class _File:
     def __init__(self, name, mode, enc):
-        self.name = name; self.mode = mode; self.closed = False; self.encoding = enc
+        self.name = self._path = name; self.mode = mode; self.closed = False; self.encoding = enc
         self._bin = "b" in mode; m = mode.replace("b", "").replace("t", "") or "?"; self._w = m[0] in "wax" or "+" in m; self._r = m[0] == "r" or "+" in m; self._pos = 0; self._dirty = False
         if m not in ("r", "w", "a", "x", "r+", "w+", "a+", "x+"): raise ValueError(f"invalid mode: {mode!r}")
         if m[0] == "x" and _rt.exists(name): raise FileExistsError(17, "File exists", name)
@@ -37,7 +37,7 @@ class _File:
     def tell(self): return self._pos
     def truncate(self, n=None): n = self._pos if n is None else n; self._buf = self._buf[:n]; self._dirty = True; return n
     def flush(self):
-        if self._dirty: _rt.write_text(self.name, self._buf); self._dirty = False
+        if self._dirty: _rt.write_text(self._path, self._buf); self._dirty = False
     def close(self):
         if not self.closed: self.flush(); self.closed = True
     def readable(self): return self._r
@@ -49,6 +49,7 @@ class _File:
 
 def open(file, mode="r", buffering=-1, encoding=None, errors=None, newline=None, closefd=True, opener=None):
     if hasattr(file, "__fspath__"): file = file.__fspath__()
+    if isinstance(file, bytes): f = _File(file.decode("utf-8", "surrogateescape"), mode, encoding); f.name = file; f._path = file.decode("utf-8", "surrogateescape"); return f
     return _File(file, mode, encoding)
 
 class sentinel:
@@ -73,7 +74,16 @@ class InterruptedError(OSError): pass
 class ProcessLookupError(OSError): pass
 class PythonFinalizationError(RuntimeError): pass
 class TabError(IndentationError): pass
-class UnicodeTranslateError(UnicodeError): pass
+class UnicodeTranslateError(UnicodeError):
+    def __init__(self, object, start, end, reason, /):
+        super().__init__(object, start, end, reason)
+        if not isinstance(object, str): raise TypeError(f"argument 1 must be str, not {type(object).__name__}")
+        self.encoding = None; self.object = object; self.start = start.__index__(); self.end = end.__index__(); self.reason = reason
+    def __str__(self):
+        if not hasattr(self, "object"): return ""
+        s = self.object; n = len(s); i = min(max(self.start, 0), max(n - 1, 0)); j = min(max(self.end, 1), n)
+        if i < n and j == i + 1: c = ord(s[i]); return "can't translate character '" + (f"\\x{c:02x}" if c < 256 else f"\\u{c:04x}" if c < 65536 else f"\\U{c:08x}") + f"' in position {i}: {self.reason}"
+        return f"can't translate characters in position {i}-{j - 1}: {self.reason}"
 class BytesWarning(Warning): pass
 class EncodingWarning(Warning): pass
 class ImportWarning(Warning): pass

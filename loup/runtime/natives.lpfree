@@ -8,15 +8,15 @@
 from mem import (copyw, bits, g_box, si, ui, unbits, zerow);
 from hooks import (h_format_exc);
 from names import (S___reduce__, S__0slots, C_0, C_CARET, C_DOT, C_GT, C_LT, C_MINUS, C_PLUS, C_p, C_x, S__0typelike, S___abs__, S___abstractmethods__, S___aiter__, S___anext__, S___call__, S___ceil__, S___dict__, S___dir__, S___divmod__, S___float__, S___floor__, S___index__, S___init__, S___new__, S___notes__, S___pow__, S___rdivmod__, S___round__, S___stdout__, S___trunc__, S__empty, S_args, S_base, S_byteorder, S_bytes_per_sep, S_capitalize, S_center, S_code, S_count, S_default, S_delete, S_end, S_endswith, S_errno, S_exceptions, S_exp, S_expandtabs, S_file, S_filename, S_find, S_flush, S_index, S_isalnum, S_isalpha, S_isascii, S_isdigit, S_islower, S_isspace, S_istitle, S_isupper, S_keepends, S_key, S_length, S_ljust, S_lower, S_lstrip, S_message, S_mod, S_name, S_name_from, S_ndigits, S_number, S_obj, S_partition, S_path, S_removeprefix, S_removesuffix, S_replace, S_reverse, S_rfind, S_rindex, S_rjust, S_rpartition, S_rsplit, S_rstrip, S_send, S_sep, S_signed, S_split, S_start, S_startswith, S_stdout, S_strerror, S_strip, S_swapcase, S_sys, S_title, S_upper, S_value, S_write, S_zfill);
-from value import (I_GET, I_ZIP, I_MAP, I_FILTER, I_ENUM, K_RANGE, cell3, T_MEMERR, MOST, K_TUPLE, T_DVALUES, K_ITER, I_REVDICT, I_DICT, char_len, I_STR, I_REV, I_BIGRANGE, I_RANGE, I_SEQ, g_stack, K_GEN, count_chars, set_flags, K_STR, FALSE, I_ASTEP, I_CALL, I_CORO, K_BOUND, K_BYTES, K_CLASS, K_COMPLEX, K_FUNC, K_INST, K_LIST, K_MODULE, K_NATIVE, K_PROPERTY, K_SET, K_STATICM, NOLIMIT, NONE, NOTIMPL, TAG, TRUE, T_ALIAS, T_ASYNCGEN, T_ATTRERR, T_BASEEXC, T_BASEEXCGROUP, T_BUILTINFN, T_BYTEARRAY, T_BYTES, T_CLASSMETHOD, T_COMPLEX, T_COROUTINE, T_COROWRAP, T_DICT, T_DITEMS, T_DKEYS, T_ENUMT, T_EOFERR, T_EXCGROUP, T_FILTERT, T_FLOAT, T_FNFERR, T_FROZENDICT, T_FROZENSET, T_FUNCTION, T_GENERATOR, T_GENEXIT, T_IMPORTERR, T_INDEXERR, T_INT, T_ISDIRERR, T_ITERATOR, T_KEYERR, T_LIST, T_MAPT, T_METHOD, T_NAMEERR, T_NOTIMPLERR, T_OBJECT, T_OSERR, T_OVERFLOW, T_PERMERR, T_PROPERTY, T_RANGE, T_REVT, T_SET, T_SLICE, T_STATICMETHOD, T_STOPITER, T_STR, T_SYSEXIT, T_TUPLE, T_TYPE, T_TYPEERR, T_VALUEERR, T_ZERODIV, T_ZIPT, a32, ascii_str, builder, built, by_free, by_n, by_p, by_remove, by_room, by_splice, bytes_of, cell2, cell4, char_at, cls, drop_builder, ends, flags, flt, g_argv, g_exc, g_handled, g_nogc, g_sp, g_stopval, int_of, intern, intern_at, intern_lit, is_ascii, is_f, is_i, is_lit, is_seq, is_str, kind, known, list_add, list_clear, list_insert, list_of, list_remove, list_take, lit, push, put, putb, puti, putl, puts, putx, reverse, schars, seq_at, seq_n, seq_p, sn, sp, str_char, str_of, tuple1, tuple2, tuple3, tuple_of, vb, vbytes, vcomplex, vf, viter, vlist, vtuple, vview, w1, w2, w3, w4);
-from dict import (MISSING, d_del, d_del_at, d_free, d_get, d_key, d_keys, d_n, d_name, d_put, d_set, d_take, dict_copy, set_copy, vdict);
+from value import (T_UNIENCERR, T_UNIDECERR, K_DICT, T_SYNTAXERR, T_MODULE, T_NONETYPE, I_GET, I_ZIP, I_MAP, I_FILTER, I_ENUM, K_RANGE, cell3, T_MEMERR, MOST, K_TUPLE, T_DVALUES, K_ITER, I_REVDICT, I_DICT, char_len, I_STR, I_REV, I_BIGRANGE, I_RANGE, I_SEQ, g_stack, K_GEN, count_chars, set_flags, K_STR, FALSE, I_ASTEP, I_CALL, I_CORO, K_BOUND, K_BYTES, K_CLASS, K_COMPLEX, K_FUNC, K_INST, K_LIST, K_MODULE, K_NATIVE, K_PROPERTY, K_SET, K_STATICM, NOLIMIT, NONE, NOTIMPL, TAG, TRUE, T_ALIAS, T_ASYNCGEN, T_ATTRERR, T_BASEEXC, T_BASEEXCGROUP, T_BUILTINFN, T_BYTEARRAY, T_BYTES, T_CLASSMETHOD, T_COMPLEX, T_COROUTINE, T_COROWRAP, T_DICT, T_DITEMS, T_DKEYS, T_ENUMT, T_EOFERR, T_EXCGROUP, T_FILTERT, T_FLOAT, T_FNFERR, T_FROZENDICT, T_FROZENSET, T_FUNCTION, T_GENERATOR, T_GENEXIT, T_IMPORTERR, T_INDEXERR, T_INT, T_ISDIRERR, T_ITERATOR, T_KEYERR, T_LIST, T_MAPT, T_METHOD, T_NAMEERR, T_NOTIMPLERR, T_OBJECT, T_OSERR, T_OVERFLOW, T_PERMERR, T_PROPERTY, T_RANGE, T_REVT, T_SET, T_SLICE, T_STATICMETHOD, T_STOPITER, T_STR, T_SYSEXIT, T_TUPLE, T_TYPE, T_TYPEERR, T_VALUEERR, T_ZERODIV, T_ZIPT, a32, ascii_str, builder, built, by_free, by_n, by_p, by_remove, by_room, by_splice, bytes_of, cell2, cell4, char_at, cls, drop_builder, ends, flags, flt, g_argv, g_exc, g_handled, g_nogc, g_sp, g_stopval, int_of, intern, intern_at, intern_lit, is_ascii, is_f, is_i, is_lit, is_seq, is_str, kind, known, list_add, list_clear, list_insert, list_of, list_remove, list_take, lit, push, put, putb, puti, putl, puts, putx, reverse, schars, seq_at, seq_n, seq_p, sn, sp, str_char, str_of, tuple1, tuple2, tuple3, tuple_of, vb, vbytes, vcomplex, vf, viter, vlist, vtuple, vview, w1, w2, w3, w4);
+from dict import (d_val, is_dict, MISSING, d_del, d_del_at, d_free, d_get, d_key, d_keys, d_n, d_name, d_put, d_set, d_take, dict_copy, set_copy, vdict);
 from types import (c_bases, cache_clear, user_dunder, m_name, g_caller, g_loaded, is_native, c_builtin, c_kind, c_meta, c_mro, classes_changed, code_flags, err, err2, exc_is, f_code, g_builtins, g_modules, i_cls, i_d, i_payload, is_class, is_exc, is_inst, is_sub, key_err, lookup, m_state, make_exc, type_of, un, vnative);
 from big import (as_i64, as_int, bobj, digit_val, g_i, g_ln, g_lp, g_quot, g_rem, int_abs, int_add, int_bits, int_cmp, int_digits, int_divmod, int_float, int_gcd, int_mod, int_modpow, int_mul, int_neg, int_negate, int_odd, int_popcount, int_pow, int_ratio, int_shl, int_shr, int_sqrt, int_sub, load, norm, put_mag, vint, vu64);
 from unicode import (TO_FOLD, TO_LOWER, TO_UPPER, U_ALPHA, U_DECIMAL, U_DIGIT, U_LOWER, U_NUMERIC, U_SPACE, U_UPPER, str_case, str_title);
 from num import (copysign, dec_float, digits, fabs, facos, facosh, fasin, fasinh, fatan, fatan2, fatanh, fcbrt, fceil, fcos, fcosh, fexp, fexpm1, ffloor, fhypot, finite, float_text, flog, flog10, flog1p, flog2, fmod, fnear, fneg, fpow, fsin, fsinh, fsqrt, ftan, ftanh, ftrunc, g_dexp, g_f, g_from, g_len, is_inf, is_nan, is_whole, pow2, read_float, spells, trim);
 from host import (clock, emit, env_var, eprint, file_exists, flush, g_fault, g_out, lossy, read_file, read_line, read_packed, remove_file, sleep_ns, write_file);
 from gc import (weak_new, g_weak_hook, g_atexit, count_objects, g_threshold, subclasses);
-from ops import (is_word, eq, alias_repr, note, alias_class, index_obj, range_len, set_traceback, mod_sync, char_off, g_reclimit, attr, fields_eq, fields_set, args_room, as_float, bind, binop, call_method, callv, cmp, contains, cv0, cv1, cv2, dcall0, dcall1, dcall2, delitem, dict_set, eqi, exc_str, find, g_from_ix, g_returned, g_step, g_to_ix, getattr, getattr_opt, getitem, group_str, has, has_dunders, hash, index, inst_getattr, iter, len, make_alias, make_union, mod_get, next, no_attr, num_float, object_setattr, or_else, put_exc_repr, put_object_repr, put_repr, repr, set_add, set_op, setattr, setitem, slice_ix, to_list, to_seq, to_str, to_tuple, truth, type_setattr, unary, unhashable_as);
+from ops import (uni_fields, inst_item, syntax_field, is_word, eq, alias_repr, note, alias_class, index_obj, range_len, set_traceback, mod_sync, char_off, g_reclimit, attr, fields_eq, fields_set, args_room, as_float, bind, binop, call_method, callv, cmp, contains, cv0, cv1, cv2, dcall0, dcall1, dcall2, delitem, dict_set, eqi, exc_str, find, g_from_ix, g_returned, g_step, g_to_ix, getattr, getattr_opt, getitem, group_str, has, has_dunders, hash, index, inst_getattr, iter, len, make_alias, make_union, mod_get, next, no_attr, num_float, object_setattr, or_else, put_exc_repr, put_object_repr, put_repr, repr, set_add, set_op, setattr, setitem, slice_ix, to_list, to_seq, to_str, to_tuple, truth, type_setattr, unary, unhashable_as);
 from text import (g_codec_hook, writable, argk, argor, ascii, byte_of, bytes_down, bytes_like, bytes_up, bytes_via, decode, encode, format, format_builtin, has_affix, kwget, sarg, str_affix, str_all, str_capitalize, str_count, str_expandtabs, str_find, str_format, str_format_map, str_index, str_iscase, str_isident, str_isprintable, str_istitle, str_join, str_just, str_maketrans, str_partition, str_replace, str_split, str_splitlines, str_strip, str_swapcase, str_translate, str_zfill);
 from json import (json_read, json_write);
 from sre import (simple_case, sre_code, sre_match);
@@ -42,7 +42,7 @@ pub func def_native(t: uint64, s: uint64, lo: uint64, hi: uint64, id: uint64): v
         (255 as uint64)
     } else {
         hi + 1
-    }, if (t == T_OBJECT or t == T_TYPE or t == T_BASEEXC) {
+    }, if (t == T_OBJECT or t == T_TYPE or t == T_BASEEXC or id == 21) { # `__getitem__` looks for `__missing__` itself
         (2 as uint64)
     } else {
         (3 as uint64)
@@ -107,6 +107,10 @@ pub func n_object_repr_(a: uint64, n: uint64, kw: uint64): uint64 {
         }
     } else if (is_inst(v) and i_payload(v) == 0) {
         put_object_repr(o, v, true);
+    } else if (is_inst(v) and (kind(i_payload(v)) == K_SET or kind(i_payload(v)) == K_DICT and flags(i_payload(v)) != 0)) {
+        if (put_repr(o, v) == 0) {
+            return 0;
+        }
     } else {
         let t66 = put_repr(o, un(v));
         if (t66 == 0) {
@@ -364,7 +368,13 @@ pub func n_object_iter_(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_object_getitem_(a: uint64, n: uint64, kw: uint64): uint64 {
-    return getitem(un(bufGetU64(a, 0)), bufGetU64(a, 1));
+    let o = bufGetU64(a, 0);
+    let p = un(o);
+    return if (p != o and is_dict(p)) {
+        inst_item(o, bufGetU64(a, 1))
+    } else {
+        getitem(p, bufGetU64(a, 1))
+    };
 }
 
 @overflowWrapping
@@ -503,13 +513,58 @@ pub func n_baseexc_init_(a: uint64, n: uint64, kw: uint64): uint64 {
             let k = seq_at(kw, i);
             if ((k == S_name or k == S_obj or k == S_path or k == S_name_from) and (is_sub(c, cls(T_ATTRERR)) or is_sub(c, cls(T_NAMEERR)) or is_sub(c, cls(T_IMPORTERR)))) {
                 d_put(d, k, bufGetU64(a, n + i));
+            } else if (is_sub(c, cls(T_IMPORTERR))) {
+                return err(T_TYPEERR, "%n() got an unexpected keyword argument '%s'", c, k);
             } else if (has_native(c, S___init__) and has_native(c, S___new__)) {
                 return err(T_TYPEERR, "%n() takes no keyword arguments", c);
             }
         }
     }
+    if (is_sub(c, cls(T_SYNTAXERR))) {
+        for (var i: uint64 = 0; i < 8; i = i + 1) {
+            d_put(d, syntax_field(i), NONE);
+        }
+        d_put(d, syntax_field(0), first);
+        if (m > 1) {
+            let l = to_tuple(bufGetU64(a, 2));
+            if (l == 0) {
+                return 0;
+            }
+            if (seq_n(l) < 4 or seq_n(l) == 5 or seq_n(l) > 6) {
+                return err(T_TYPEERR, "function takes at least 4 arguments (%d given)", TAG | seq_n(l));
+            }
+            for (var i: uint64 = 0; i < seq_n(l); i = i + 1) {
+                d_put(d, syntax_field(i + 1), seq_at(l, i));
+            }
+        }
+    }
+    if (is_sub(c, cls(T_UNIDECERR)) or is_sub(c, cls(T_UNIENCERR))) {
+        if (m != 5) {
+            return err(T_TYPEERR, "function takes exactly 5 arguments (%d given)", TAG | m);
+        }
+        let l = tuple_of(a + 8, m);
+        let decodes = is_sub(c, cls(T_UNIDECERR));
+        for (var i: uint64 = 0; i < 5; i = i + 1) {
+            let x = seq_at(l, i);
+            if (i == 2 or i == 3) {
+                if (not is_i(un(x))) {
+                    return err(T_TYPEERR, "'%t' object cannot be interpreted as an integer", x);
+                }
+            } else if (i == 1 and decodes) {
+                if (kind(un(x)) != K_BYTES) {
+                    return err(T_TYPEERR, "a bytes-like object is required, not '%t'", x);
+                }
+            } else if (not is_str(un(x))) {
+                return err(T_TYPEERR, "argument %d must be str, not %t", TAG | (i + 1), x);
+            }
+        }
+        uni_fields(d, l);
+    }
     if (is_sub(c, cls(T_STOPITER))) {
         d_put(d, S_value, first);
+    }
+    if (is_sub(c, cls(T_IMPORTERR)) and m == 1) {
+        d_put(d, intern_lit("msg"), first);
     }
     if (is_sub(c, cls(T_SYSEXIT))) {
         d_put(d, S_code, if (m > 1) {
@@ -537,6 +592,9 @@ pub func n_baseexc_init_(a: uint64, n: uint64, kw: uint64): uint64 {
         });
         if (m > 2) {
             d_put(d, S_args, tuple_of(a + 8, 2));
+        }
+        if (m > 4) {
+            d_put(d, intern_lit("filename2"), bufGetU64(a, 5));
         }
     }
     if (is_sub(c, cls(T_BASEEXCGROUP))) {
@@ -573,6 +631,24 @@ pub func n_baseexc_with_traceback(a: uint64, n: uint64, kw: uint64): uint64 {
         return 0;
     }
     return bufGetU64(a, 0);
+}
+
+@overflowWrapping
+pub func n_baseexc_setstate(a: uint64, n: uint64, kw: uint64): uint64 {
+    let s = bufGetU64(a, 1);
+    if (s == NONE) {
+        return NONE;
+    }
+    if (not is_dict(s)) {
+        return err(T_TYPEERR, "state is not a dictionary");
+    }
+    for (var i: uint64 = 0; i < d_n(s + 8); i = i + 1) {
+        let k = d_key(s + 8, i);
+        if (k != 0 and setattr(bufGetU64(a, 0), intern(k), d_val(s + 8, i)) > 1) {
+            return 0;
+        }
+    }
+    return NONE;
 }
 
 @overflowWrapping
@@ -2042,11 +2118,21 @@ pub func exc_of(a: uint64, n: uint64): uint64 {
         return v;
     }
     if (is_class(e) and is_sub(e, cls(T_BASEEXC))) {
-        return if (v == NONE) {
+        let x = if (v == NONE) {
             cv0(e)
         } else {
             cv1(e, v)
         };
+        if (x != 0 and not is_exc(x)) {
+            let bad = err(T_TYPEERR, "calling %r should have returned an instance of BaseException, not %r", e, type_of(x));
+        }
+        if (x != 0 and is_exc(x)) {
+            return x;
+        }
+        # what went wrong is thrown instead
+        let y = g_exc;
+        g_exc = 0;
+        return y;
     }
     return if (is_exc(e)) {
         e
@@ -2074,11 +2160,7 @@ pub func n_generator_close(a: uint64, n: uint64, kw: uint64): uint64 {
     if (kind(bufGetU64(a, 0)) == K_ITER and a32(bufGetU64(a, 0)) == I_ASTEP) {
         return n_iterator_close(a, n, kw);
     }
-    let t84 = gen_close(bufGetU64(a, 0));
-    if (t84 == 0) {
-        return 0;
-    }
-    return NONE;
+    return gen_close(bufGetU64(a, 0));
 }
 
 @overflowWrapping
@@ -3047,7 +3129,13 @@ pub func py_abs(v: uint64): uint64 {
         return vf(fabs(flt(u)));
     }
     if (kind(u) == K_COMPLEX) {
-        return vf(fhypot(unbits(w1(u)), unbits(w2(u))));
+        let re = unbits(w1(u));
+        let im = unbits(w2(u));
+        let r = fhypot(re, im);
+        if (r - r != 0.0 and re - re == 0.0 and im - im == 0.0) {
+            return err(T_OVERFLOW, "absolute value too large");
+        }
+        return vf(r);
     }
     let i = as_int(u);
     return if (i == 0) {
@@ -6115,6 +6203,9 @@ pub func call_native(id: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
         400 => {
             return n_iterator_length_hint(a, n, kw);
         }
+        406 => {
+            return n_baseexc_setstate(a, n, kw);
+        }
         405 => {
             return n_rt_iter_rest(a, n, kw);
         }
@@ -6169,8 +6260,15 @@ pub func def_natives(): void {
     def_all(T_OBJECT, "__getitem__ 1 1 21;__setitem__ 2 2 22;__delitem__ 1 1 23;__contains__ 1 1 24;");
     def_all(T_TYPE, "mro 0 0 25;__setattr__ 2 2 26;__delattr__ 1 1 27;__new__ 1 3 28;__init__ 0 255 29;");
     def_all(T_ALIAS, "__repr__ 0 0 404;");
+    for (var t = T_DKEYS; t <= T_DITEMS; t = t + 1) {
+        def_all(t, "__repr__ 0 0 2;");
+    }
+    def_all(T_SLICE, "__repr__ 0 0 2;");
+    def_all(T_NONETYPE, "__repr__ 0 0 2;");
+    def_all(T_FUNCTION, "__repr__ 0 0 2;");
+    def_all(T_MODULE, "__repr__ 0 0 2;");
     def_all(T_TYPE, "__call__ 0 255 30;__subclasses__ 0 0 31;__instancecheck__ 1 1 32;__subclasscheck__ 1 1 33;__prepare__ 0 255 391;");
-    def_all(T_BASEEXC, "__init__ 0 255 34;with_traceback 1 1 35;add_note 1 1 36;");
+    def_all(T_BASEEXC, "__init__ 0 255 34;with_traceback 1 1 35;add_note 1 1 36;__setstate__ 1 1 406;");
     def_all(T_BASEEXCGROUP, "__str__ 0 0 37;derive 1 1 38;split 1 1 39;subgroup 1 1 40;");
     def_all(T_LIST, "append 1 1 41;extend 1 1 42;insert 2 2 43;pop 0 1 44;remove 1 1 45;clear 0 0 46;copy 0 0 47;");
     def_all(T_LIST, "reverse 0 0 48;index 1 3 49;count 1 1 50;sort 0 0 51;__init__ 0 1 52;__reversed__ 0 0 53;");

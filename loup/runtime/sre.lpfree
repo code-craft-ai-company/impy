@@ -210,13 +210,13 @@ func at_place(k: uint64, p: uint64): bool {
         return p == g_end;
     }
     let uni = k >= 10;
-    let a = p > g_base and uni_word(ch(before(p)), uni);
-    let b = p < g_end and uni_word(ch(p), uni);
+    let a = p > g_base and is_word(ch(before(p)), uni);
+    let b = p < g_end and is_word(ch(p), uni);
     return (a != b) == (k == 3 or k == 8 or k == 10);
 }
 
 @overflowWrapping
-func uni_word(c: uint64, uni: bool): bool {
+func is_word(c: uint64, uni: bool): bool {
     return if (uni) {
         c == 95 or ualnum(c)
     } else {

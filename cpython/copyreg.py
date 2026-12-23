@@ -241,6 +241,12 @@ def _reduce(obj, proto=0):
     if type(obj) is type(_OWN.m): return getattr, (obj.__self__, obj.__func__.__name__)
     cls = type(obj); builtin = next(c for c in cls.__mro__ if c.__module__ == "builtins")
     if cls is range or cls is slice: return cls, (obj.start, obj.stop, obj.step)
+    if isinstance(obj, BaseException):
+        s = obj.__getstate__(); args = obj.args
+        if isinstance(obj, ImportError): s = {**(s or {}), **{k: v for k in ("name", "path") if (v := getattr(obj, k)) is not None}}
+        elif isinstance(obj, OSError) and len(args) == 2 and obj.filename is not None:
+            args = (*args, obj.filename) if obj.filename2 is None else (*args, obj.filename, None, obj.filename2)
+        return (cls, args, s) if s else (cls, args)
     if cls.__name__ in ("iterator", "reversed", "enumerate", "map", "filter", "zip") and (rest := _iter_rest(obj)) is not None: return rest if type(rest) is tuple else (iter, (rest,))
     if proto < 2:
         if builtin in _PLAIN or builtin is cls and cls is not object: raise TypeError(f"cannot pickle {cls.__name__!r} object")

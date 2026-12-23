@@ -36,7 +36,10 @@ mappingproxy.__module__ = "builtins"; MappingProxyType = mappingproxy
 class LazyImportType: pass
 class CapsuleType: pass
 class FrameLocalsProxyType: pass
-def coroutine(f): return f
+def coroutine(func):
+    if not callable(func): raise TypeError("types.coroutine() expects a callable")
+    if type(func) is FunctionType: setattr(func, "\0coroutine", True)
+    return func
 DynamicClassAttribute = property
 CodeType = type(_f.__code__); BuiltinMethodType = type(len); MethodWrapperType = WrapperDescriptorType = MethodDescriptorType = ClassMethodDescriptorType = type(str.join)
 def _tb():

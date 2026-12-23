@@ -139,16 +139,16 @@ def b2a_uu(data, /, *, backtick=False):
 def a2b_uu(data, /):
     s = _in(data)
     if not s: raise Error("Missing length byte")
-    n = s[0] - 32 & 63; o = bytearray(); acc = k = 0; i = 1
+    n = s[0] - 32 & 63; o = bytearray(); acc = bits = 0; i = 1
     while len(o) < n:
-        c = s[i] if i < len(s) else 0
-        if c in b"\r\n" or i >= len(s): c = 32
+        c = s[i] if i < len(s) else 32
+        if c in b"\r\n": c = 32
         elif c < 32 or c > 96: raise Error("Illegal char")
-        i += 1; acc = acc << 6 | c - 32 & 63; k += 1
-        if k == 4: o += acc.to_bytes(3); acc = k = 0
+        i += 1; acc = acc << 6 | c - 32 & 63; bits += 6
+        if bits >= 8: bits -= 8; o.append(acc >> bits & 255); acc &= (1 << bits) - 1
     for c in s[i:]:
         if c not in b" `\r\n": raise Error("Trailing garbage")
-    return bytes(o[:n])
+    return bytes(o)
 def b2a_qp(data, quotetabs=False, istext=True, header=False):
     d = _data(data); o = bytearray(); line = 0; n = len(d); i = 0; crlf = d.find(b"\n") > 0 and d[d.find(b"\n") - 1] == 13; nl = b"\r\n" if crlf else b"\n"
     while i < n:

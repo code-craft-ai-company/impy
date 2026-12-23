@@ -6,10 +6,10 @@
 
 from mem import (call_code, copyw, malloc, obj, ui, zerow);
 from hooks import (h_repr, h_call_native, h_construct, h_sort_list);
-from names import (S__empty, S___orig_class__, S_register, C_UNDER, S___prepare__, S___getitem__, C_DOT, C_QUOTE, C_s, S__0slots, S___abstractmethods__, S___await__, S___call__, S___cause__, S___class_getitem__, S___classcell__, S___context__, S___dict__, S___eq__, S___hash__, S___init__, S___init_subclass__, S___isabstractmethod__, S___mro_entries__, S___new__, S___orig_bases__, S___origin__, S___qualname__, S___set_name__, S___slots__, S_args, S_close, S_metaclass, S_name, S_replace, S_send, S_sorted, S_throw);
-from value import (K_TUPLE, T_ATTRERR, intern_lit, is_lit, put, starts, g_stack, FALSE, I_ASTEP, I_CORO, K_AGVAL, K_BOUND, K_CELL, K_CLASS, K_CLASSM, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_MODULE, K_NATIVE, K_PROPERTY, K_STATICM, K_SUPER, NONE, TRUE, T_ALIAS, T_BASEEXC, T_BOOL, T_BYTEARRAY, T_DICT, T_ELLIPSIST, T_FEXISTS, T_FNFERR, T_FUNCTION, T_GENERATOR, T_GENEXIT, T_IMPORTERR, T_ISDIRERR, T_LIST, T_MODNOTFOUND, T_NONETYPE, T_NOTDIRERR, T_OBJECT, T_OSERR, T_PERMERR, T_RANGE, T_RECERR, T_RUNTIMEERR, T_SET, T_SLICE, T_STOPASYNC, T_STOPITER, T_TIMEOUTERR, T_TYPE, T_TYPEERR, T_VALUEERR, a32, ascii_str, builder, built, by_n, cell1, cell3, cls, flags, g_exc, g_handled, g_nogc, g_sent, g_sp, g_stack_end, g_stopval, int_of, intern, intern_at, is_i, is_str, kind, list_add, list_of, list_remove, lit, push, putb, putl, puts, putu, seq_at, seq_n, seq_p, set_flags, sn, sp, str_eq, tuple_of, vlist, vtuple, w1, w2, w3, w4);
+from names import (S___next__, S__empty, S___orig_class__, S_register, C_UNDER, S___prepare__, S___getitem__, C_DOT, C_QUOTE, C_s, S__0slots, S___abstractmethods__, S___await__, S___call__, S___cause__, S___class_getitem__, S___classcell__, S___context__, S___dict__, S___eq__, S___hash__, S___init__, S___init_subclass__, S___isabstractmethod__, S___mro_entries__, S___new__, S___orig_bases__, S___origin__, S___qualname__, S___set_name__, S___slots__, S_args, S_close, S_metaclass, S_name, S_replace, S_send, S_sorted, S_throw);
+from value import (g_own, g_outer, K_TUPLE, T_ATTRERR, intern_lit, is_lit, put, starts, g_stack, FALSE, I_ASTEP, I_CORO, K_AGVAL, K_BOUND, K_CELL, K_CLASS, K_CLASSM, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_MODULE, K_NATIVE, K_PROPERTY, K_STATICM, K_SUPER, NONE, TRUE, T_ALIAS, T_BASEEXC, T_BOOL, T_BYTEARRAY, T_DICT, T_ELLIPSIST, T_FEXISTS, T_FNFERR, T_FUNCTION, T_GENERATOR, T_GENEXIT, T_IMPORTERR, T_ISDIRERR, T_LIST, T_MODNOTFOUND, T_NONETYPE, T_NOTDIRERR, T_OBJECT, T_OSERR, T_PERMERR, T_RANGE, T_RECERR, T_RUNTIMEERR, T_SET, T_SLICE, T_STOPASYNC, T_STOPITER, T_TIMEOUTERR, T_TYPE, T_TYPEERR, T_VALUEERR, a32, ascii_str, builder, built, by_n, cell1, cell3, cls, flags, g_exc, g_handled, g_nogc, g_sent, g_sp, g_stack_end, g_stopval, int_of, intern, intern_at, is_i, is_str, kind, list_add, list_of, list_remove, lit, push, putb, putl, puts, putu, seq_at, seq_n, seq_p, set_flags, sn, sp, str_eq, tuple_of, vlist, vtuple, w1, w2, w3, w4);
 from dict import (vset, MISSING, d_del, d_key, d_len, d_n, d_name, d_put, d_room, d_set, d_val, is_dict, vdict);
-from types import (classes_changed, err2, c_bases, g_loaded, GEN_DONE, INFO_SIMPLE, c_builtin, c_kind, c_meta, c_mro, c_name, cache_clear, code_at, code_flags, code_npos, code_param, code_slots, err, err_str, exc_is, f_code, f_defaults, f_kwdefaults, f_qualname, g_modules, gen_func, i_cls, i_d, i_payload, is_a, is_class, is_inst, is_native, is_sub, lookup, lookup_user, m_name, m_state, make_exc, plural, seq_has, tname, type_of, un, vclass, vfunc, vinst);
+from types import (context, classes_changed, err2, c_bases, g_loaded, GEN_DONE, INFO_SIMPLE, c_builtin, c_kind, c_meta, c_mro, c_name, cache_clear, code_at, code_flags, code_npos, code_param, code_slots, err, err_str, exc_is, f_code, f_defaults, f_kwdefaults, f_qualname, g_modules, gen_func, i_cls, i_d, i_payload, is_a, is_class, is_inst, is_native, is_sub, lookup, lookup_user, m_name, m_state, make_exc, plural, seq_has, tname, type_of, un, vclass, vfunc, vinst);
 from gc import (subclasses);
 from ops import (or_else, note, f_attr, object_setattr, alias_class, set_add, truth, mod_raw, mod_get, no_method, setitem, call_here, g_depth, g_reclimit, NATIVE_FIELDS_SET, args_room, bind, callk, cv0, cv1, dcall0, dcall2, find, g_returned, getattr, getattr_opt, has, info, info_init, iter, len, next, rfind, setattr, stop_value, to_list, to_seq);
 
@@ -292,7 +292,7 @@ pub func call_func(f: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
     let fl = code_flags(c);
     let plain = (fl & 3) == 0 and kw == 0 and n == code_npos(c) and bufGetU32(c, 4) == 0;
     if ((fl & 12) != 0) {
-        let m = code_slots(c);
+        let m = code_slots(c) + 1; # and the exception it was handling when it yielded
         let g = obj(K_GEN, 24);
         let q = malloc(m * 8);
         zerow(q, m);
@@ -691,21 +691,37 @@ pub func gen_send(g: uint64, sent: uint64): uint64 {
             return err(T_TYPEERR, "can't send non-None value to a just-started %s", c_name(type_of(g)));
         }
     }
-    if (g_depth >= g_reclimit or g_sp + 16 > g_stack_end) {
+    if (g_depth >= g_reclimit or g_sp + 32 > g_stack_end) {
         return err(T_RECERR, "maximum recursion depth exceeded");
     }
     let s = g_sp;
     let handled = g_handled;
     bufSetU64(s, 0, g);
     bufSetU64(s, 1, handled);
-    g_sp = s + 16;
+    let outer = g_outer;
+    let was = g_own;
+    bufSetU64(s, 2, outer);
+    bufSetU64(s, 3, was);
+    g_sp = s + 32;
     g_depth = g_depth + 1;
     g_sent = sent;
+    let own = bufGetU32(g, 1) + (bufGetU32(g, 2) - 1) * 8;
+    g_outer = handled;
+    g_own = bufGetU64(own, 0);
+    if (g_own != 0) {
+        g_handled = g_own;
+    }
+    if (sent == 0) {
+        context(g_exc);
+    }
     g_ystate = 0 - 1;
     set_flags(g, 1);
     let r = call_code(bufGetU32(c, 0), bufGetU32(g, 1), f, st);
     set_flags(g, 0);
+    bufSetU64(own, 0, g_own);
+    g_own = was;
     g_handled = handled;
+    g_outer = outer;
     g_depth = g_depth - 1;
     g_sp = s;
     let ys = g_ystate;
@@ -723,12 +739,12 @@ pub func gen_send(g: uint64, sent: uint64): uint64 {
     }
     if (exc_is(T_STOPITER) or (exc_is(T_STOPASYNC) and (code_flags(c) & 12) == 12)) {
         let e = g_exc;
-        let was = if (exc_is(T_STOPITER)) {
+        let what = if (exc_is(T_STOPITER)) {
             "%s raised StopIteration"
         } else {
             "%s raised StopAsyncIteration"
         };
-        let x = err(T_RUNTIMEERR, was, if ((code_flags(c) & 12) == 12) {
+        let x = err(T_RUNTIMEERR, what, if ((code_flags(c) & 12) == 12) {
             lit("async generator")
         } else {
             c_name(type_of(g))
@@ -866,24 +882,24 @@ pub func gen_close(it: uint64): uint64 {
                 return 0;
             }
         }
-        return 1;
+        return NONE;
     }
     if (bufGetU32(g, 3) == 0 or bufGetU32(g, 3) == GEN_DONE) {
         bufSetU32(g, 3, GEN_DONE);
-        return 1;
+        return NONE;
     }
     g_exc = make_exc(T_GENEXIT, vtuple(0));
     let r = gen_send(g, 0);
     if (r != 0) {
         return if (g_returned) {
-            (1 as uint64)
+            r
         } else {
             err(T_RUNTIMEERR, "%s ignored GeneratorExit", c_name(type_of(g)))
         };
     }
     if (exc_is(T_GENEXIT) or exc_is(T_STOPITER)) {
         g_exc = 0;
-        return 1;
+        return NONE;
     }
     return 0;
 }
@@ -937,7 +953,7 @@ pub func astep(st: uint64, sent: uint64): uint64 {
 
 @overflowWrapping
 pub func awaitable(v: uint64): uint64 {
-    if (kind(v) == K_GEN and (code_flags(f_code(gen_func(v))) & 12) == 8) {
+    if (kind(v) == K_GEN and ((code_flags(f_code(gen_func(v))) & 12) == 8 or f_attr(gen_func(v), intern_lit("\0coroutine")) != 0)) {
         return v;
     }
     if (kind(v) == K_ITER and (a32(v) == I_ASTEP or a32(v) == I_CORO)) {
@@ -954,7 +970,13 @@ pub func awaitable(v: uint64): uint64 {
     if (r == 0) {
         return 0;
     }
-    return iter(r);
+    if (kind(r) == K_GEN and (code_flags(f_code(gen_func(r))) & 12) == 8) {
+        return err(T_TYPEERR, "__await__() must return an iterator, not coroutine");
+    }
+    if (kind(r) != K_GEN and kind(r) != K_ITER and has(r, S___next__) < 2) {
+        return err(T_TYPEERR, "__await__() must return an iterator, not %t", r);
+    }
+    return r;
 }
 
 # ---------------------------------------------------------------- making classes
