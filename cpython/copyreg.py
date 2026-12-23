@@ -263,14 +263,14 @@ def _reduce(obj, proto=0):
         r = _reconstructor, (cls, builtin, state); s = obj.__getstate__()
         return (*r, s) if s else r
     kwargs = {}
-    if hasattr(obj, "__getnewargs_ex__"):
+    if hasattr(cls, "__getnewargs_ex__"):
         got = obj.__getnewargs_ex__()
         if not isinstance(got, tuple): raise TypeError(f"__getnewargs_ex__ should return a tuple, not '{type(got).__name__}'")
         if len(got) != 2: raise ValueError(f"__getnewargs_ex__ should return a tuple of length 2, not {len(got)}")
         args, kwargs = got
         if not isinstance(args, tuple): raise TypeError(f"first item of the tuple returned by __getnewargs_ex__ must be a tuple, not '{type(args).__name__}'")
         if not isinstance(kwargs, dict): raise TypeError(f"second item of the tuple returned by __getnewargs_ex__ must be a dict, not '{type(kwargs).__name__}'")
-    elif hasattr(obj, "__getnewargs__"):
+    elif hasattr(cls, "__getnewargs__"):
         args = obj.__getnewargs__()
         if not isinstance(args, tuple): raise TypeError(f"__getnewargs__ should return a tuple, not '{type(args).__name__}'")
     elif builtin is frozendict: args = (dict(obj),)

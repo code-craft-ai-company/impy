@@ -1320,33 +1320,31 @@ pub func new_type(meta: uint64, name: uint64, bases: uint64, ns: uint64, kv: uin
             all = false;
         }
     }
-    if (sl != 0) {
-        if (all) {
-            let l = vlist(4);
-            if (is_str(sl)) {
-                push(l, private(c, intern(sl)));
-            } else {
-                let x = to_seq(sl);
-                if (x == 0) {
-                    return 0;
-                }
-                for (var i: uint64 = 0; i < seq_n(x); i = i + 1) {
-                    let y = seq_at(x, i);
-                    if (not is_str(y)) {
-                        return err(T_TYPEERR, "__slots__ items must be strings, not '%t'", y);
-                    }
-                    push(l, private(c, intern(y)));
-                }
+    if (sl != 0 and all) {
+        let l = vlist(4);
+        if (is_str(sl)) {
+            push(l, private(c, intern(sl)));
+        } else {
+            let x = to_seq(sl);
+            if (x == 0) {
+                return 0;
             }
-            for (var i: uint64 = 0; i < seq_n(bs); i = i + 1) {
-                let s = lookup(seq_at(bs, i), S__0slots);
-                if (s != 0) {
-                    list_add(l, seq_p(s), seq_n(s));
+            for (var i: uint64 = 0; i < seq_n(x); i = i + 1) {
+                let y = seq_at(x, i);
+                if (not is_str(y)) {
+                    return err(T_TYPEERR, "__slots__ items must be strings, not '%t'", y);
                 }
+                push(l, private(c, intern(y)));
             }
-            if (not seq_has(l, S___dict__)) {
-                d_put(d, S__0slots, l);
+        }
+        for (var i: uint64 = 0; i < seq_n(bs); i = i + 1) {
+            let s = lookup(seq_at(bs, i), S__0slots);
+            if (s != 0) {
+                list_add(l, seq_p(s), seq_n(s));
             }
+        }
+        if (not seq_has(l, S___dict__)) {
+            d_put(d, S__0slots, l);
         }
     } else if (some) {
         d_put(d, S__0slots, NONE);

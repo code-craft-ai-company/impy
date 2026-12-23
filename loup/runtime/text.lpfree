@@ -6,14 +6,14 @@
 from mem import (copyb, eqb, si, stop, ui, unbits, zerow);
 from hooks import (h_call, h_to_int);
 from names import (C_0, C_1, C_9, C_BANG, C_CARET, C_COLON, C_COMMA, C_DOT, C_EQUALS, C_GT, C_HASH, C_LBRACE, C_LBRACKET, C_LPAREN, C_LT, C_MINUS, C_PERCENT, C_PLUS, C_QUERY, C_QUOTE, C_RBRACE, C_RBRACKET, C_RPAREN, C_SEMI, C_STAR, C_UE, C_UF, C_UG, C_UL, C_UNDER, C_UX, C_a, C_b, C_c, C_d, C_e, C_f, C_g, C_h, C_i, C_j, C_l, C_n, C_o, C_r, C_s, C_u, C_x, C_z, S___float__, S___format__, S___getitem__, S___index__, S___int__, S___missing__, S__empty, S_backslashreplace, S_count, S_encoding, S_errors, S_ignore, S_keepends, S_maxsplit, S_replace, S_sep, S_strict, S_tabsize, S_xmlcharrefreplace);
-from value import (g_nogc, T_MEMERR, MOST, tuple2, FALSE, K_BYTES, K_COMPLEX, K_LIST, K_STR, K_TUPLE, NOLIMIT, NONE, TAG, TRUE, T_INDEXERR, T_LOOKUPERR, T_OVERFLOW, T_STR, T_TYPEERR, T_UNIDECERR, T_UNIENCERR, T_VALUEERR, ascii_str, builder, built, by_n, by_p, char_at, char_len, cls, count_chars, drop_builder, ends, flags, flt, g_exc, g_sp, intern, intern_at, is_ascii, is_f, is_lit, is_seq, is_str, kind, known, lit, push, put, putb, putc, putl, putn, puts, putu, putx, reverse, schars, seq_at, seq_n, seq_p, sn, sp, str_char, str_of, str_room, tuple3, vb, vbytes, vi32, vlist, vtuple, w1, w2);
+from value import (tuple_of, g_nogc, T_MEMERR, MOST, tuple2, FALSE, K_BYTES, K_COMPLEX, K_LIST, K_STR, K_TUPLE, NOLIMIT, NONE, TAG, TRUE, T_INDEXERR, T_LOOKUPERR, T_OVERFLOW, T_STR, T_TYPEERR, T_UNIDECERR, T_UNIENCERR, T_VALUEERR, ascii_str, builder, built, by_n, by_p, char_at, char_len, cls, count_chars, drop_builder, ends, flags, flt, g_exc, g_sp, intern, intern_at, is_ascii, is_f, is_lit, is_seq, is_str, kind, known, lit, push, put, putb, putc, putl, putn, puts, putu, putx, reverse, schars, seq_at, seq_n, seq_p, sn, sp, str_char, str_of, str_room, tuple3, vb, vbytes, vi32, vlist, vtuple, w1, w2);
 from dict import (MISSING, d_get, d_key, d_n, d_set, d_val, is_dict, vdict);
 from types import (is_inst, i_d, make_exc, err, err_str, exc_is, key_err, lookup, tname, un, user_dunder);
-from big import (as_i64, as_int, g_i, int_float, int_neg, put_mag);
+from big import (vint, as_i64, as_int, g_i, int_float, int_neg, put_mag);
 from unicode import (TO_LOWER, TO_TITLE, TO_UPPER, U_HIDDEN, U_IDMORE, U_IDSTART, U_LOWER, U_SPACE, U_TITLE, U_UPPER, put_case, put_lower, str_case, ualnum, uis);
 from num import (digits, fabs, finite, fsign, g_dexp, g_f, is_digit, is_inf, is_nan, put_digits, put_exp, put_expo, put_fixed, put_float, put_general);
 from host import (g_bad, utf8_valid);
-from ops import (gather, buffer_of, uni_fields, cv3, own_native, args_room, as_float, char_off, dcall0, dcall1, find, getattr, getitem, has, has_dunders, index, iter, len, put_escape, repr, rfind, to_list, to_seq, to_str, truth);
+from ops import (slice_part, gather, buffer_of, uni_fields, cv3, own_native, args_room, as_float, char_off, dcall0, dcall1, find, getattr, getitem, has, has_dunders, index, iter, len, put_escape, repr, rfind, to_list, to_seq, to_str, truth);
 
 # A keyword argument, or 0.
 @overflowWrapping
@@ -71,7 +71,7 @@ pub func bound(v: uint64, n: int, other: int): int {
     if (v == 0 or v == NONE) {
         return other;
     }
-    let i = si(index(v));
+    let i = si(slice_part(v, 0));
     return if (i < 0) {
         if (i + n < 0) {
             0
@@ -2501,6 +2501,130 @@ pub func up_arg(x: uint64, num: bool): uint64 {
     return x;
 }
 
+# The optional start and end arguments of a method of bytes, in `g_lo` and `g_hi`; 0 when they leave nothing.
+@overflowWrapping
+func byte_bounds(b: uint64, a: uint64, n: uint64): uint64 {
+    let m = by_n(b) as int;
+    let lo = bound(argor(a, n, 2, 0), m, 0);
+    if (g_exc != 0) {
+        return 2;
+    }
+    let hi = bound(argor(a, n, 3, 0), m, m);
+    if (g_exc != 0) {
+        return 2;
+    }
+    g_lo = ui(lo);
+    g_hi = if (hi > m) {
+        by_n(b)
+    } else {
+        ui(hi)
+    };
+    return if (g_lo > g_hi) {
+        (0 as uint64)
+    } else {
+        (1 as uint64)
+    };
+}
+
+pub const FIND: uint64 = 0;
+pub const RFIND: uint64 = 1;
+pub const INDEX: uint64 = 2;
+pub const RINDEX: uint64 = 3;
+pub const COUNT: uint64 = 4;
+
+# bytes.find and the like, for bytes or one byte.
+@overflowWrapping
+pub func byte_search(a: uint64, n: uint64, how: uint64): uint64 {
+    let x = bufGetU64(a, 1);
+    var y = buffer_of(x);
+    if (y == 0) {
+        return 0;
+    }
+    if (kind(y) != K_BYTES) {
+        if (is_str(y) or as_int(y) == 0 and has(x, S___index__) < 2) {
+            return err(T_TYPEERR, "argument should be integer or bytes-like object, not '%t'", x);
+        }
+        let c = byte_of(x);
+        if (g_exc != 0) {
+            return 0;
+        }
+        y = vbytes(1, 0);
+        putb(y, c);
+    }
+    # after the arguments, whose __index__ may change a bytearray
+    let b = un(bufGetU64(a, 0));
+    let ok = byte_bounds(b, a, n);
+    if (ok > 1) {
+        return 0;
+    }
+    if (ok == 1 and g_hi <= by_n(b)) {
+        let p = by_p(b) + g_lo;
+        let m = g_hi - g_lo;
+        if (how == COUNT) {
+            return TAG | (if (by_n(y) == 0) {
+                m + 1
+            } else {
+                count_of(p, m, by_p(y), by_n(y))
+            });
+        }
+        let r = if (how == FIND or how == INDEX) {
+            find(p, m, by_p(y), by_n(y))
+        } else {
+            rfind(p, m, by_p(y), by_n(y))
+        };
+        if (r != MISSING) {
+            return TAG | (r + g_lo);
+        }
+    }
+    return if (how == COUNT) {
+        TAG
+    } else if (how == INDEX or how == RINDEX) {
+        err(T_VALUEERR, "subsection not found")
+    } else {
+        vint(0 - 1)
+    };
+}
+
+@overflowWrapping
+pub func byte_affix(a: uint64, n: uint64, end: bool): uint64 {
+    let x = bufGetU64(a, 1);
+    let l = if (kind(x) == K_TUPLE) {
+        x
+    } else {
+        tuple_of(a + 8, 1)
+    };
+    let b = un(bufGetU64(a, 0));
+    let ok = byte_bounds(b, a, n);
+    if (ok > 1) {
+        return 0;
+    }
+    for (var i: uint64 = 0; i < seq_n(l); i = i + 1) {
+        let y = buffer_of(seq_at(l, i));
+        if (y == 0) {
+            return 0;
+        }
+        if (kind(y) != K_BYTES) {
+            if (l == x) {
+                return err(T_TYPEERR, "a bytes-like object is required, not '%t'", seq_at(l, i));
+            }
+            return if (end) {
+                err(T_TYPEERR, "endswith first arg must be bytes or a tuple of bytes, not %t", x)
+            } else {
+                err(T_TYPEERR, "startswith first arg must be bytes or a tuple of bytes, not %t", x)
+            };
+        }
+        let m = by_n(y);
+        if (ok == 1 and g_hi <= by_n(b) and m <= g_hi - g_lo and eqb(by_p(b) + (if (end) {
+            g_hi - m
+        } else {
+            g_lo
+        }), by_p(y), m)) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
 # Call the str method of this name. `num`: the first argument may be an int, `just`: only bytes arguments change.
 @overflowWrapping
 pub func bytes_via(name: uint64, a: uint64, n: uint64, kw: uint64, num: bool, just: bool, two: bool): uint64 {
@@ -2613,9 +2737,12 @@ pub func bytes_like(v: uint64): uint64 {
 
 @overflowWrapping
 pub func byte_of(v: uint64): uint64 {
-    let i = index(v);
+    var i = index(v);
     if (g_exc != 0) {
-        return 0;
+        if (not exc_is(T_OVERFLOW)) {
+            return 0;
+        }
+        i = 256;
     }
     if (i > 255) {
         return err(T_VALUEERR, "byte must be in range(0, 256)");

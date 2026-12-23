@@ -17,7 +17,7 @@ from num import (copysign, dec_float, digits, fabs, facos, facosh, fasin, fasinh
 from host import (utf8_valid, clock, emit, env_var, eprint, file_exists, flush, g_fault, g_out, lossy, read_file, read_line, read_packed, remove_file, sleep_ns, write_file);
 from gc import (weak_new, g_weak_hook, g_atexit, count_objects, g_threshold, subclasses);
 from ops import (gather_some, may_collect, gather, buffer_of, set_key, uni_fields, inst_item, syntax_field, is_word, eq, alias_repr, note, alias_class, index_obj, range_len, set_traceback, mod_sync, char_off, g_reclimit, attr, fields_eq, fields_set, args_room, as_float, bind, binop, call_method, callv, cmp, contains, cv0, cv1, cv2, dcall0, dcall1, dcall2, delitem, dict_set, eqi, exc_str, find, g_from_ix, g_returned, g_step, g_to_ix, getattr, getattr_opt, getitem, group_str, has, has_dunders, hash, index, inst_getattr, iter, len, make_alias, make_union, mod_get, next, no_attr, num_float, object_setattr, or_else, put_exc_repr, put_object_repr, put_repr, repr, set_add, set_op, setattr, setitem, slice_ix, to_list, to_seq, to_str, to_tuple, truth, type_setattr, unary, unhashable_as);
-from text import (g_codec_hook, writable, argk, argor, ascii, byte_of, bytes_down, bytes_like, bytes_up, bytes_via, decode, encode, format, format_builtin, has_affix, kwget, sarg, str_affix, str_all, str_capitalize, str_count, str_expandtabs, str_find, str_format, str_format_map, str_index, str_iscase, str_isident, str_isprintable, str_istitle, str_join, str_just, str_maketrans, str_partition, str_replace, str_split, str_splitlines, str_strip, str_swapcase, str_translate, str_zfill);
+from text import (byte_affix, COUNT, RINDEX, INDEX, RFIND, FIND, byte_search, g_codec_hook, writable, argk, argor, ascii, byte_of, bytes_down, bytes_like, bytes_up, bytes_via, decode, encode, format, format_builtin, has_affix, kwget, sarg, str_affix, str_all, str_capitalize, str_count, str_expandtabs, str_find, str_format, str_format_map, str_index, str_iscase, str_isident, str_isprintable, str_istitle, str_join, str_just, str_maketrans, str_partition, str_replace, str_split, str_splitlines, str_strip, str_swapcase, str_translate, str_zfill);
 from json import (json_read, json_write);
 from sre import (simple_case, sre_code, sre_match);
 from call import (mro_merge, awaitable, call, g_budget, gen_close, gen_send, has_native, import_module, object_new, send_any, throw_into);
@@ -131,7 +131,41 @@ pub func n_object_str_(a: uint64, n: uint64, kw: uint64): uint64 {
             return to_str(i_payload(v));
         }
     }
-    return repr(v);
+    return if (is_str(v)) {
+        v
+    } else {
+        repr(v)
+    };
+}
+
+# Whether v is of one of the builtin types that say themselves what they compare with.
+@overflowWrapping
+func same_family(v: uint64): bool {
+    let k = kind(v);
+    return is_f(v) or as_int(v) != 0 or k == K_COMPLEX or k == K_STR or k == K_BYTES or k == K_LIST or k == K_TUPLE or k == K_SET or is_dict(v);
+}
+
+# Whether the type of v compares itself with w, rather than leaving that to w.
+@overflowWrapping
+func suits(v: uint64, w: uint64): bool {
+    if (not same_family(v)) {
+        return true;
+    }
+    let k = kind(v);
+    if (as_int(v) != 0) {
+        return as_int(w) != 0;
+    }
+    if (is_f(v)) {
+        return is_f(w) or as_int(w) != 0;
+    }
+    if (k == K_COMPLEX) {
+        return kind(w) == K_COMPLEX or is_f(w) or as_int(w) != 0;
+    }
+    return if (is_dict(v)) {
+        is_dict(w)
+    } else {
+        kind(w) == k
+    };
 }
 
 # An instance of a class that is not made from a builtin one: a builtin leaves the comparison to it.
@@ -147,8 +181,13 @@ pub func n_object_eq_(a: uint64, n: uint64, kw: uint64): uint64 {
         if (foreign(bufGetU64(a, 1))) {
             return NOTIMPL;
         }
+        if (not suits(un(v), un(bufGetU64(a, 1)))) {
+            return NOTIMPL;
+        }
         let r = cmp(0, un(v), un(bufGetU64(a, 1)));
-        return if (r == FALSE and type_of(un(v)) != type_of(un(bufGetU64(a, 1)))) {
+        return if (same_family(un(v))) {
+            r
+        } else if (r == FALSE and type_of(un(v)) != type_of(un(bufGetU64(a, 1)))) {
             NOTIMPL
         } else {
             r
@@ -168,8 +207,13 @@ pub func n_object_ne_(a: uint64, n: uint64, kw: uint64): uint64 {
         if (foreign(bufGetU64(a, 1))) {
             return NOTIMPL;
         }
+        if (not suits(un(v), un(bufGetU64(a, 1)))) {
+            return NOTIMPL;
+        }
         let r = cmp(1, un(v), un(bufGetU64(a, 1)));
-        return if (r == TRUE and type_of(un(v)) != type_of(un(bufGetU64(a, 1)))) {
+        return if (same_family(un(v))) {
+            r
+        } else if (r == TRUE and type_of(un(v)) != type_of(un(bufGetU64(a, 1)))) {
             NOTIMPL
         } else {
             r
@@ -201,7 +245,7 @@ pub func order(op: uint64, a: uint64): uint64 {
     if (un(v) == v and is_inst(v)) {
         return NOTIMPL;
     }
-    if (foreign(bufGetU64(a, 1))) {
+    if (foreign(bufGetU64(a, 1)) or not suits(un(v), un(bufGetU64(a, 1)))) {
         return NOTIMPL;
     }
     return soft(cmp(op, un(v), un(bufGetU64(a, 1))));
@@ -2647,27 +2691,27 @@ pub func n_bytes_rsplit(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_bytes_find(a: uint64, n: uint64, kw: uint64): uint64 {
-    return bytes_via(S_find, a, n, kw, true, false, false);
+    return byte_search(a, n, FIND);
 }
 
 @overflowWrapping
 pub func n_bytes_rfind(a: uint64, n: uint64, kw: uint64): uint64 {
-    return bytes_via(S_rfind, a, n, kw, true, false, false);
+    return byte_search(a, n, RFIND);
 }
 
 @overflowWrapping
 pub func n_bytes_index(a: uint64, n: uint64, kw: uint64): uint64 {
-    return bytes_via(S_index, a, n, kw, true, false, false);
+    return byte_search(a, n, INDEX);
 }
 
 @overflowWrapping
 pub func n_bytes_rindex(a: uint64, n: uint64, kw: uint64): uint64 {
-    return bytes_via(S_rindex, a, n, kw, true, false, false);
+    return byte_search(a, n, RINDEX);
 }
 
 @overflowWrapping
 pub func n_bytes_count(a: uint64, n: uint64, kw: uint64): uint64 {
-    return bytes_via(S_count, a, n, kw, true, false, false);
+    return byte_search(a, n, COUNT);
 }
 
 @overflowWrapping
@@ -2677,12 +2721,12 @@ pub func n_bytes_replace(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_bytes_startswith(a: uint64, n: uint64, kw: uint64): uint64 {
-    return bytes_via(S_startswith, a, n, kw, false, false, false);
+    return byte_affix(a, n, false);
 }
 
 @overflowWrapping
 pub func n_bytes_endswith(a: uint64, n: uint64, kw: uint64): uint64 {
-    return bytes_via(S_endswith, a, n, kw, false, false, false);
+    return byte_affix(a, n, true);
 }
 
 @overflowWrapping

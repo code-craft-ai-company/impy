@@ -41,6 +41,7 @@ class _Shake(_Sha3):
     __slots__ = (); _suffix = 0x1f; digest_size = 0
     def digest(self, length):
         if length < 0: raise ValueError("value must be positive")
+        if length >= 1 << 29: raise ValueError("value must be < 2**29")
         return self._out(length)
     def hexdigest(self, length): return self.digest(length).hex()
 class _sha3_224(_Sha3): __slots__ = (); name = "sha3_224"; digest_size = 28; block_size = 144
