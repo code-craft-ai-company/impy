@@ -1,3 +1,4 @@
+__c__ = True  # Impy: its functions do not become methods
 def _compare_digest(a, b, /):
     from _buffer import as_bytes
     if isinstance(a, str) and isinstance(b, str):

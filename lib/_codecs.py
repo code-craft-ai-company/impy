@@ -1,4 +1,6 @@
 """The codecs that are built in, and the search for others. `str.encode` knows the Unicode ones, ASCII and Latin-1 by itself."""
+__c__ = True  # Impy: its functions do not become methods
+import _rt
 from _buffer import as_bytes
 _errors = {}; _search = []; _cache = {}
 def _normalize_encoding(e):
@@ -257,3 +259,12 @@ def _surrogatepass(e):
     if isinstance(_want(e), UnicodeEncodeError): return e.object[e.start:e.end].encode(e.encoding, "surrogatepass"), e.end
     raise e
 _handlers = {"strict": strict_errors, "ignore": ignore_errors, "replace": replace_errors, "xmlcharrefreplace": xmlcharrefreplace_errors, "backslashreplace": backslashreplace_errors, "namereplace": namereplace_errors, "surrogateescape": _surrogateescape, "surrogatepass": _surrogatepass}
+def _other(o, how, errors):
+    """`str.encode` and `bytes.decode` with an encoding that they do not know themselves."""
+    enc, way = how; c = lookup(enc)
+    if not c._is_text_encoding: raise LookupError(f"'{enc}' is not a text encoding; use codecs.{'encode' if way else 'decode'}() to handle arbitrary codecs")
+    r = (c.encode if way else c.decode)(o, errors)
+    if not isinstance(r, tuple) or len(r) != 2: raise TypeError(f"{'encoder' if way else 'decoder'} must return a tuple (object, integer)")
+    if not isinstance(r[0], bytes if way else str): raise TypeError(f"'{enc}' {'encoder' if way else 'decoder'} returned '{type(r[0]).__name__}' instead of '{'bytes' if way else 'str'}'; use codecs.{'encode' if way else 'decode'}() to {'encode' if way else 'decode'} to arbitrary types")
+    return r[0]
+_rt.codec_hook(_other)

@@ -25,7 +25,6 @@ class Dialect:
         for n, v in (("delimiter", dl), ("escapechar", esc), ("quotechar", qc)):
             if v is not None and (v in "\r\n" or v == " " and n != "delimiter" and sk): raise ValueError(f"bad {n} value")
             if v is not None and v in lt: raise ValueError(f"bad {n} or lineterminator value")
-        if dl == " " and sk: raise ValueError("bad delimiter value")
         if dl == esc: raise ValueError("bad delimiter or escapechar value")
         if dl == qc: raise ValueError("bad delimiter or quotechar value")
         if esc is not None and esc == qc: raise ValueError("bad escapechar or quotechar value")
@@ -44,41 +43,40 @@ def get_dialect(name):
     try: return _dialects[name]
     except (KeyError, TypeError): raise Error("unknown dialect") from None
 def list_dialects(): return list(_dialects)
-def field_size_limit(*a):
+def field_size_limit(new_limit=_dialects, /):
     global _limit
     old = _limit
-    if a:
-        if not isinstance(a[0], int): raise TypeError("limit must be an integer")
-        _limit = a[0]
+    if new_limit is not _dialects:
+        if type(new_limit) is not int: raise TypeError("limit must be an integer")
+        if not -1 << 63 <= new_limit < 1 << 63: raise OverflowError("Python int too large to convert to C ssize_t")
+        _limit = new_limit
     return old
 class reader:
     __module__ = "_csv"
     def __init__(self, iterable, /, dialect=None, **k):
-        self._it = iter(iterable); self.dialect = Dialect(dialect, **k); self.line_num = 0
+        self._it = iter(iterable); self.dialect = Dialect(dialect, **k); self.line_num = 0; self._row = None
     def __iter__(self): return self
     def __next__(self):
         d = self.dialect; dl = d.delimiter; qc = d.quotechar if d.quoting != QUOTE_NONE else None; esc = d.escapechar; q = d.quoting; strict = d.strict; skip = d.skipinitialspace; dq = d.doublequote
-        row = []; f = ""; state = 0; quoted = False; plain = True  # 0 start of the line, 1 start of a field, 2 in one, 3 in quotes, 4 after a quote in quotes, 5/6 after an escape, 7 end of the line
+        row = self._row = []; f = ""; quoted = False
+        state = 0  # 0 start of the line, 1 start of a field, 2 in one, 3 in quotes, 4 after a quote in quotes, 5/6 after an escape, 7 end of the line, 8 after an escaped end of line
         stops = "\r\n" + dl + (esc or ""); qstops = (qc or "") + (esc or "")
-        def save(quoted):
+        def save():
             nonlocal f
             if not quoted:
-                if q == QUOTE_NONNUMERIC: row.append(float(f) if f else f)
-                elif q == QUOTE_STRINGS: row.append(None if f == "" else float(f))
-                elif q == QUOTE_NOTNULL: row.append(None if f == "" else f)
-                else: row.append(f)
-            else: row.append(f)
-            f = ""
+                if q == QUOTE_NONNUMERIC and f: f = float(f)
+                elif q == QUOTE_STRINGS: f = float(f) if f else None
+                elif q == QUOTE_NOTNULL and not f: f = None
+            row.append(f); f = ""
         while True:
             try: line = next(self._it)
             except StopIteration:
-                if (f or state == 1 or quoted) and state not in (0, 7):
-                    if strict and state in (3, 5, 6): raise Error("unexpected end of data") from None
-                    if state in (5, 6): f += "\n"
-                    save(quoted); return row
-                if row and state != 0: return row
+                if f or state == 3:
+                    if strict: raise Error("unexpected end of data") from None
+                    save(); self._row = None; return row
                 raise
             if not isinstance(line, str): raise Error(f"iterator should return strings, not {type(line).__name__} (the file should be opened in text mode)")
+            if self._row is not row: raise Error("iterator has already advanced the reader")
             self.line_num += 1; i = 0; n = len(line)
             while i < n:
                 c = line[i]; i += 1
@@ -90,16 +88,16 @@ class reader:
                     state = 1
                 if state == 1:
                     quoted = False
-                    if c in "\r\n": save(False); state = 7
+                    if c in "\r\n": save(); state = 7
                     elif c == qc: state = 3; quoted = True
                     elif c == esc: state = 5
                     elif c == " " and skip: pass
-                    elif c == dl: save(False)
+                    elif c == dl: save()
                     else: f = c; state = 2
-                elif state == 2:
-                    if c in "\r\n": save(quoted); state = 7
+                elif state == 2 or state == 8:
+                    if c in "\r\n": save(); state = 7
                     elif c == esc: state = 5
-                    elif c == dl: save(quoted); state = 1
+                    elif c == dl: save(); state = 1
                     else:
                         j = i
                         while j < n and line[j] not in stops: j += 1
@@ -112,19 +110,20 @@ class reader:
                         while j < n and line[j] not in qstops: j += 1
                         f += c + line[i:j]; i = j
                 elif state == 4:
-                    if q != QUOTE_NONE and c == qc: f += c; state = 3
-                    elif c == dl: save(True); state = 1
-                    elif c in "\r\n": save(True); state = 7
+                    if c == qc: f += c; state = 3
+                    elif c == dl: save(); state = 1
+                    elif c in "\r\n": save(); state = 7
                     elif not strict: f += c; state = 2
                     else: raise Error(f"'{dl}' expected after '{qc}'")
-                elif state == 5: f += c; state = 2
+                elif state == 5: f += c; state = 8 if c in "\r\n" else 2
                 elif state == 6: f += c; state = 3
                 if len(f) > _limit: raise Error(f"field larger than field limit ({_limit})")
-            if state in (2, 4): save(quoted); return row
-            if state == 1: save(False); return row
-            if state in (0, 7): return row
-            if state == 5: f += "\n"; state = 2; continue
-            if state == 6: f += "\n"; state = 3
+            if state == 1: quoted = False
+            if state in (1, 2, 4): save(); break
+            if state in (0, 7): break
+            if state == 5: f += "\n"; state = 2
+            elif state == 6: f += "\n"; state = 3
+        self._row = None; return row
 class writer:
     __module__ = "_csv"
     def __init__(self, fileobj, /, dialect=None, **k):
@@ -134,31 +133,35 @@ class writer:
     def writerow(self, row, /):
         try: row = iter(row)
         except TypeError: raise Error(f"iterable expected, not {type(row).__name__}") from None
-        d = self.dialect; dl = d.delimiter; qc = d.quotechar; esc = d.escapechar; q = d.quoting; lt = d.lineterminator; out = []
-        special = dl + (qc or "") + (esc or "") + lt + "\r\n"
+        d = self.dialect; dl = d.delimiter; qc = d.quotechar; esc = d.escapechar; q = d.quoting; lt = d.lineterminator; out = []; quoted = False; null = False
+        special = dl + (qc or "") + (esc or "") + lt + "\r\n"; spaced = dl == " " and d.skipinitialspace
         for x in row:
-            num = isinstance(x, (int, float)); s = x if isinstance(x, str) else "" if x is None else str(x)
-            want = q == QUOTE_ALL or q == QUOTE_NONNUMERIC and not num or q == QUOTE_STRINGS and isinstance(x, str) or q == QUOTE_NOTNULL and x is not None
-            o = ""; bad = False
+            null = x is None; s = x if isinstance(x, str) else "" if null else str(x)
+            quoted = q == QUOTE_ALL or q == QUOTE_NONNUMERIC and not (isinstance(x, (int, float)) or hasattr(type(x), "__float__") or hasattr(type(x), "__index__")) or q == QUOTE_STRINGS and isinstance(x, str) or q == QUOTE_NOTNULL and not null
+            if not s and spaced:
+                if q == QUOTE_NONE or null and q in (QUOTE_STRINGS, QUOTE_NOTNULL): raise Error("empty field must be quoted if delimiter is a space and skipinitialspace is true")
+                quoted = True
+            for c in special:
+                if c in s: break
+            else: out.append(qc + s + qc if quoted else s); continue
+            o = ""
             for c in s:
                 if c in special:
-                    if q == QUOTE_NONE: e = True
-                    elif c == qc:
-                        bad = True
-                        if d.doublequote: o += qc; e = False
-                        else: e = True; bad = want
-                    elif c == esc: e = True
-                    else: e = False; bad = True
-                    if e:
+                    escape = q == QUOTE_NONE
+                    if not escape:
+                        if c == qc:
+                            if d.doublequote: o += qc
+                            else: escape = True
+                        elif c == esc: escape = True
+                        if not escape: quoted = True
+                    if escape:
                         if esc is None: raise Error("need to escape, but no escapechar set")
                         o += esc
                 o += c
-            if not want and (bad or s.startswith(" ") and dl == " " and False): want = True
-            if not want and dl == " " and d.skipinitialspace: want = True
-            out.append((qc + o + qc if want and q != QUOTE_NONE else o, want))
-        if len(out) == 1 and out[0][0] == "":
-            if q == QUOTE_NONE or q in (QUOTE_STRINGS, QUOTE_NOTNULL): raise Error("single empty field record must be quoted")
-            out[0] = (qc + qc, True)
-        return self._w(dl.join([o for o, _ in out]) + lt)
+            out.append(qc + o + qc if quoted else o)
+        if len(out) == 1 and not out[0]:
+            if q == QUOTE_NONE or null and q in (QUOTE_STRINGS, QUOTE_NOTNULL): raise Error("single empty field record must be quoted")
+            out[0] = qc + qc
+        return self._w(dl.join(out) + lt)
     def writerows(self, rows, /):
         for r in rows: self.writerow(r)

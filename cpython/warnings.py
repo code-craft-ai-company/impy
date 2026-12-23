@@ -97,3 +97,4 @@ if not _warnings_defaults:
 
 del _warnings_defaults
 del _setup_defaults
+_runtime = _deprecated  # what _collections_abc calls here without an import

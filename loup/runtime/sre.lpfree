@@ -224,26 +224,26 @@ func is_word(c: uint64, uni: bool): bool {
     };
 }
 
-# Whether c is in the set whose code starts at pc.
+# Whether c is in the set whose code starts at pc. For a locale, u is c in the other case, and either will do.
 @overflowWrapping
-func in_set(pc0: uint64, c: uint64): bool {
+func in_set(pc0: uint64, c: uint64, u: uint64): bool {
     var pc = pc0;
     var ok = true;
     while (true) {
         let op = op_at(pc);
         pc = pc + 1;
         if (op == OP_LITERAL) {
-            if (c == op_at(pc)) {
+            if (c == op_at(pc) or u == op_at(pc)) {
                 return ok;
             }
             pc = pc + 1;
         } else if (op == OP_RANGE) {
-            if (c >= op_at(pc) and c <= op_at(pc + 1)) {
+            if ((c >= op_at(pc) and c <= op_at(pc + 1)) or (u >= op_at(pc) and u <= op_at(pc + 1))) {
                 return ok;
             }
             pc = pc + 2;
         } else if (op == OP_CHARSET) {
-            if (c < 256 and ((op_at(pc + (c >> 5)) >> (c & 31)) & 1) != 0) {
+            if (c < 256 and (((op_at(pc + (c >> 5)) >> (c & 31)) | (op_at(pc + (u >> 5)) >> (u & 31))) & 1) != 0) {
                 return ok;
             }
             pc = pc + 8;
@@ -265,8 +265,8 @@ func in_set(pc0: uint64, c: uint64): bool {
             }
             pc = pc + 64 + n * 8;
         } else if (op == OP_RANGE_UNI_IGNORE) {
-            let u = simple_case(TO_UPPER, c);
-            if ((c >= op_at(pc) and c <= op_at(pc + 1)) or (u >= op_at(pc) and u <= op_at(pc + 1))) {
+            let v = simple_case(TO_UPPER, c);
+            if ((c >= op_at(pc) and c <= op_at(pc + 1)) or (v >= op_at(pc) and v <= op_at(pc + 1))) {
                 return ok;
             }
             pc = pc + 2;
@@ -284,7 +284,7 @@ func accepts(pc: uint64, c: uint64): bool {
         return c == op_at(pc + 1);
     }
     if (op == OP_IN) {
-        return in_set(pc + 2, c);
+        return in_set(pc + 2, c, c);
     }
     if (op == OP_ANY) {
         return c != 10;
@@ -303,7 +303,11 @@ func accepts(pc: uint64, c: uint64): bool {
         let what = (op - OP_GROUPREF_IGNORE) & 3;
         let l = fold(c, how);
         if (what == 1) {
-            return in_set(pc + 2, l) or (how == 1 and c < 128 and in_set(pc + 2, simple_case(TO_UPPER, c)));
+            return in_set(pc + 2, l, if (how == 1 and l < 128) {
+                simple_case(TO_UPPER, l)
+            } else {
+                l
+            });
         }
         let x = op_at(pc + 1);
         let same = x == l or (how == 1 and fold(x, 1) == l);
@@ -859,7 +863,7 @@ pub func sre_match(code: uint64, text: uint64, from_: uint64, to: uint64, how: u
                     p = after(p);
                 }
             } else if (first != 0) {
-                while (p < g_end and not in_set(first, ch(p))) {
+                while (p < g_end and not in_set(first, ch(p), ch(p))) {
                     p = after(p);
                 }
             }

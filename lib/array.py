@@ -1,0 +1,136 @@
+"""Arrays of numbers. The items are a list; the bytes are made when asked for."""
+import sys, _struct
+from _buffer import as_bytes
+typecodes = "bBuwhHiIlLqQfd"
+_SIZE = {"b": 1, "B": 1, "u": 4, "w": 4, "h": 2, "H": 2, "i": 4, "I": 4, "l": 8, "L": 8, "q": 8, "Q": 8, "e": 2, "f": 4, "d": 8}
+_NAME = {"b": "signed char", "B": "unsigned byte integer", "h": "signed short integer", "H": "unsigned short", "i": "signed integer", "I": "unsigned int", "l": "signed long", "L": "unsigned long"}
+class array:
+    __slots__ = ("_t", "_l", "__weakref__", "__dict__"); __module__ = "array"
+    def __new__(cls, typecode, initializer=(), /, **kw):
+        if cls is array and kw: raise TypeError("array.array() takes no keyword arguments")
+        if not isinstance(typecode, str) or len(typecode) != 1: raise TypeError(f"array() argument 1 must be a unicode character, not {type(typecode).__name__}")
+        if typecode not in _SIZE: raise ValueError("bad typecode (must be b, B, u, w, h, H, i, I, l, L, q, Q, e, f or d)")
+        s = super().__new__(cls); s._t = typecode; s._l = []; i = initializer
+        if isinstance(i, str):
+            if typecode not in "uw": raise TypeError(f"cannot use a str to initialize an array with typecode '{typecode}'")
+            s._l = list(i)
+        elif isinstance(i, array):
+            if i._t in "uw" and typecode not in "uw": raise TypeError(f"cannot use a unicode array to initialize an array with typecode '{typecode}'")
+            s._l = list(i._l) if i._t == typecode else [s._one(x) for x in i._l]
+        elif isinstance(i, (bytes, bytearray)): s.frombytes(i)
+        else: s._l = [s._one(x) for x in i]
+        return s
+    def _one(self, x):
+        t = self._t
+        if t in "efd":
+            if isinstance(x, str): raise TypeError("must be real number, not str")
+            x = float(x); return x if t == "d" else _struct.unpack(t, _struct.pack(t, x))[0]
+        if t in "uw":
+            if not isinstance(x, str): raise TypeError(f"array item must be a unicode character, not {type(x).__name__}")
+            if len(x) != 1: raise TypeError(f"array item must be a string of length 1, not a string of length {len(x)}")
+            return str(x)
+        if not hasattr(x, "__index__"): raise TypeError(f"'{type(x).__name__}' object cannot be interpreted as an integer")
+        x = int(x.__index__()); b = _SIZE[t] * 8; lo, hi = (0, (1 << b) - 1) if t.isupper() else (-(1 << b - 1), (1 << b - 1) - 1)
+        if x < lo: raise OverflowError("can't convert negative int to unsigned" if t in "LQI" else f"{_NAME.get(t, 'int')} is less than minimum")
+        if x > hi: raise OverflowError("int too big to convert" if t in "lLqQ" else f"{_NAME.get(t, 'int')} is greater than maximum")
+        return x
+    typecode = property(lambda s: s._t); itemsize = property(lambda s: _SIZE[s._t])
+    def _same(self, o, what):
+        if not isinstance(o, array): raise TypeError(what % type(o).__name__)
+        if o._t != self._t: raise TypeError("bad argument type for built-in operation")
+        return o._l
+    def _new(self, l): a = array(self._t); a._l = l; return a
+    def append(self, x, /): self._l.append(self._one(x))
+    def extend(self, it, /):
+        if isinstance(it, array):
+            if it._t != self._t: raise TypeError("can only extend with array of same kind")
+            self._l.extend(list(it._l))
+        else:
+            for x in it: self._l.append(self._one(x))
+    def insert(self, i, x, /): self._l.insert(i, self._one(x))
+    def pop(self, i=-1, /):
+        if not self._l: raise IndexError("pop from empty array")
+        return self._l.pop(i)
+    def remove(self, x, /):
+        try: self._l.remove(x)
+        except ValueError: raise ValueError("array.remove(x): x not in array") from None
+    def index(self, x, start=0, stop=9223372036854775807, /):
+        try: return self._l.index(x, start, stop)
+        except ValueError: raise ValueError("array.index(x): x not in array") from None
+    def count(self, x, /): return self._l.count(x)
+    def clear(self): self._l.clear()
+    def reverse(self): self._l.reverse()
+    def tolist(self): return list(self._l)
+    def fromlist(self, l, /):
+        if not isinstance(l, list): raise TypeError("arg must be list")
+        n = [self._one(x) for x in l]; self._l.extend(n)
+    def tobytes(self):
+        if self._t in "uw": return b"".join([ord(c).to_bytes(4, "little") for c in self._l])
+        return bytes(self._l) if self._t == "B" else _struct.pack(f"={len(self._l)}{self._t}" if self._t not in "lL" else f"={len(self._l)}{'q' if self._t == 'l' else 'Q'}", *self._l)
+    def frombytes(self, b, /):
+        if isinstance(b, str): raise TypeError("a bytes-like object is required, not 'str'")
+        b = as_bytes(b); z = _SIZE[self._t]
+        if len(b) % z: raise ValueError("bytes length not a multiple of item size")
+        if self._t in "uw": self._l.extend([chr(int.from_bytes(b[i:i + 4], "little")) for i in range(0, len(b), 4)])
+        elif self._t == "B": self._l.extend(b)
+        else: self._l.extend(_struct.unpack(f"={len(b) // z}{ {'l': 'q', 'L': 'Q'}.get(self._t, self._t)}", b))
+    def fromfile(self, f, n, /):
+        if n < 0: raise ValueError("negative count")
+        z = _SIZE[self._t]; b = f.read(n * z)
+        if not isinstance(b, bytes): raise TypeError("read() didn't return bytes")
+        self.frombytes(b)
+        if len(b) != n * z: raise EOFError("read() didn't return enough bytes")
+    def tofile(self, f, /): f.write(self.tobytes())
+    def fromunicode(self, s, /):
+        if self._t not in "uw": raise ValueError("fromunicode() may only be called on unicode type arrays ('u' or 'w')")
+        if not isinstance(s, str): raise TypeError(f"fromunicode() argument must be str, not {type(s).__name__}")
+        self._l.extend(s)
+    def tounicode(self):
+        if self._t not in "uw": raise ValueError("tounicode() may only be called on unicode type arrays ('u' or 'w')")
+        return "".join(self._l)
+    def byteswap(self):
+        z = _SIZE[self._t]; b = self.tobytes(); self._l = []; self.frombytes(b"".join([b[i:i + z][::-1] for i in range(0, len(b), z)]))
+    def buffer_info(self): return id(self._l), len(self._l)
+    def __buffer__(self, flags):
+        t = self._t; m = memoryview(bytearray(self.tobytes())); return m if t == "B" else m.cast("I" if t in "uw" else t)
+    def __len__(self): return len(self._l)
+    def __iter__(self): return iter(self._l)
+    def __getitem__(self, i):
+        if isinstance(i, slice): return self._new(self._l[i])
+        if not hasattr(i, "__index__"): raise TypeError("array indices must be integers")
+        try: return self._l[i]
+        except IndexError: raise IndexError("array index out of range") from None
+    def __setitem__(self, i, x):
+        if isinstance(i, slice): self._l[i] = list(self._same(x, "can only assign array (not \"%s\") to array slice")); return
+        if not hasattr(i, "__index__"): raise TypeError("array indices must be integers")
+        x = self._one(x)
+        try: self._l[i] = x
+        except IndexError: raise IndexError("array assignment index out of range") from None
+    def __delitem__(self, i):
+        if not isinstance(i, slice) and not hasattr(i, "__index__"): raise TypeError("array indices must be integers")
+        try: del self._l[i]
+        except IndexError: raise IndexError("array assignment index out of range") from None
+    def __contains__(self, x): return x in self._l
+    def __add__(self, o): return self._new(self._l + self._same(o, "can only append array (not \"%s\") to array"))
+    def __iadd__(self, o):
+        if not isinstance(o, array): raise TypeError(f'can only extend with array (not "{type(o).__name__}")')
+        self.extend(o); return self
+    def __mul__(self, n): return self._new(self._l * n) if hasattr(n, "__index__") else NotImplemented
+    __rmul__ = __mul__
+    def __imul__(self, n):
+        if not hasattr(n, "__index__"): return NotImplemented
+        self._l *= n; return self
+    def __eq__(self, o): return self._l == o._l if isinstance(o, array) else NotImplemented
+    def __lt__(self, o): return self._l < o._l if isinstance(o, array) else NotImplemented
+    def __le__(self, o): return self._l <= o._l if isinstance(o, array) else NotImplemented
+    def __gt__(self, o): return self._l > o._l if isinstance(o, array) else NotImplemented
+    def __ge__(self, o): return self._l >= o._l if isinstance(o, array) else NotImplemented
+    __hash__ = None
+    def __copy__(self): a = type(self).__new__(type(self), self._t); a._l = list(self._l); return a
+    def __deepcopy__(self, memo): return self.__copy__()
+    def __reduce_ex__(self, p): return type(self), (self._t, list(self._l)) if self._t not in "uw" else (self._t, "".join(self._l)), getattr(self, "__dict__", None) or None
+    def __repr__(self): n = type(self).__name__; t = self._t; return f"{n}('{t}')" if not self._l else f"{n}('{t}', {''.join(self._l)!r})" if t in "uw" else f"{n}('{t}', {self._l!r})"
+    __class_getitem__ = classmethod(lambda cls, i: __import__("types").GenericAlias(cls, i))
+ArrayType = array
+def _array_reconstructor(cls, typecode, mformat, items): a = cls(typecode); a.frombytes(items); return a
+sys.modules.get("_collections_abc") and sys.modules["_collections_abc"].MutableSequence.register(array)

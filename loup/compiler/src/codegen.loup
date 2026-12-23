@@ -196,6 +196,30 @@ func binds(p: int, edits o: list[int]): void {
     }
   }
 }
+## Whether a call may make a class: the function has a capital or is `namedtuple` or the like, and the first argument is a name.
+func names_class(c: int): bool {
+  let fn_ = f0(c);
+  let a = f1(c);
+  if (ll(a) == 0 or kind(li(a, 0)) != STR or (kind(fn_) != NAME and kind(fn_) != ATTR)) {
+    return false;
+  }
+  let n = text(if (kind(fn_) == NAME) {
+    f0(fn_)
+  } else {
+    f1(fn_)
+  });
+  if (n != "namedtuple" and n != "make_dataclass" and n != "new_class" and (n.len() == 0 or n.byteAt(0) < 65 or n.byteAt(0) > 90)) {
+    return false;
+  }
+  let s = text(f0(li(a, 0)));
+  for (i in 0..s.len()) {
+    let b = s.byteAt(i);
+    if (not (b == 95 or (b | 32) >= 97 and (b | 32) <= 122 or i > 0 and b >= 48 and b <= 57)) {
+      return false;
+    }
+  }
+  return s.len() > 0;
+}
 pub class Gen {
   let p: Program;
   let m: Module;
@@ -1674,6 +1698,7 @@ pub class Gen {
     if (this.special(c)) {
       return;
     }
+    let makes = names_class(c);
     let fn_ = f0(c);
     let a = f1(c);
     let kw = f2(c);
@@ -1722,6 +1747,7 @@ pub class Gen {
       this.ptr(b);
       this.i32(n + 1);
       this.kwnames(kw);
+      this.caller(makes);
       this.rt("rt_callm");
     } else {
       let f = this.opd(fn_);
@@ -1731,9 +1757,17 @@ pub class Gen {
       this.ptr(b);
       this.i32(n);
       this.kwnames(kw);
+      this.caller(makes);
       this.rt("rt_call");
     }
     this.chk();
+  }
+  ## Says which module this is, for `sys._getframemodulename`.
+  safe modifier func caller(makes: bool): void {
+    if (makes) {
+      this.modv();
+      this.rt("rt_caller");
+    }
   }
   ## Collect arguments with `*` and `**` into a list and, if there are keywords, a dict in the next slot.
   safe modifier func collect_args(a: int, kw: int, extra: Opd): int {

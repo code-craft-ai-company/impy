@@ -17,6 +17,10 @@ from source import (Source);
 from tree import (ATTR, CALL, COMPARE, NAME, S_ASSIGN, S_CLASS, S_DEF, S_EXPR, S_FROM, S_IF, end, f0, f1, f2, f3, f4, f5, kids, kind, li, ll, start, text);
 const REFLECTIVE: string = "vars dir globals locals builtins __builtins__ __dict__ __getattribute__ getattr_static getmembers Formatter _rt eval exec";
 const PLAIN_DECORATORS: string = "property staticmethod classmethod abstractmethod contextmanager asynccontextmanager setter getter deleter final overload wraps lru_cache cache cached_property";
+## Whether the runtime, or an operator, may call a method of this name.
+func by_runtime(n: string): bool {
+  return n.startsWith("__") and n != "__signature__";
+}
 func part(c: int): bool {
   return c >= 97 and c <= 122 or c >= 65 and c <= 90 or c >= 48 and c <= 57 or c == 95 or c > 127;
 }
@@ -481,18 +485,19 @@ pub class Reach {
       return;
     }
     if (c == 0) {
-      if (not n.startsWith("__") and not this.names[at].has.containsKey(n)) {
+      if (not by_runtime(n) and not this.names[at].has.containsKey(n)) {
         this.after(at, n, j);
         return;
       }
     } else {
       if (this.inside.containsKey(i"{$c$} {$n$}")) {
         this.name(0 - 1, n);
-      } else if (not this.names[at].has.containsKey(text(f0(c)))) {
+      } else if (n != "__subclasshook__" and not this.names[at].has.containsKey(text(f0(c)))) {
+        # `isinstance` asks the subclasses of an abstract class too, whoever names them
         this.after(at, text(f0(c)), j);
         return;
       }
-      if (not n.startsWith("__") and not this.has.containsKey(n)) {
+      if (not by_runtime(n) and not this.has.containsKey(n)) {
         this.after(0 - 1, n, j);
         return;
       }

@@ -1,4 +1,5 @@
 """Bisection algorithms."""
+__c__ = True  # Impy: its functions do not become methods
 
 
 def insort_right(a, x, lo=0, hi=None, *, key=None):

@@ -6,10 +6,10 @@ from names import (C_0, C_LPAREN, C_MINUS, C_PLUS, C_RPAREN, C_UNDER, C_b, C_e, 
 from value import (T_ALIAS, FALSE, I_ENUM, I_FILTER, I_MAP, I_REV, I_REVDICT, I_ZIP, K_BOUND, K_BYTES, K_CLASS, K_CLASSM, K_COMPLEX, K_DICT, K_INST, K_LIST, K_MODULE, K_PROPERTY, K_RANGE, K_SET, K_SLICE, K_STATICM, K_STR, K_TUPLE, K_VIEW, NONE, TAG, T_BASEEXCGROUP, T_BOOL, T_BYTEARRAY, T_BYTES, T_CLASSMETHOD, T_COMPLEX, T_DICT, T_ENUMT, T_FILTERT, T_FLOAT, T_FROZENDICT, T_FROZENSET, T_INT, T_LIST, T_MAPT, T_MEMERR, T_METHOD, T_MODULE, T_NONETYPE, T_OBJECT, T_OVERFLOW, T_PROPERTY, T_RANGE, T_REVT, T_SET, T_SLICE, T_STATICMETHOD, T_STR, T_SUPER, T_TUPLE, T_TYPE, T_TYPEERR, T_UNION, T_VALUEERR, T_ZIPT, VNAN, a32, builder, built, by_n, by_p, bytes_of, cell1, cell2, cell3, cell4, cls, flags, flt, g_exc, g_nogc, int_of, is_f, is_i, is_seq, is_str, kind, push, putl, putn, puts, putu, seq_at, seq_n, seq_p, sn, sp, str_cmp, tuple2, vb, vbytes, vcomplex, vf, viter, vlist, vtuple, w1);
 from dict import (d_copy, d_key, d_keys, d_merge, d_n, d_name, d_put, d_set, is_dict, vdict, vset);
 from types import (c_meta, c_mro, c_name, err, err2, err_str, exc_is, i_cls, i_d, is_a, is_class, is_exc, is_inst, is_sub, plural, type_of, un, user_dunder, vinst, vmodule);
-from big import (as_i64, as_int, digit_val, g_i, int_digits, int_float, int_of_float, vint);
+from big import (int_zero, as_i64, as_int, digit_val, g_i, int_digits, int_float, int_of_float, vint);
 from num import (f2i, fabs, g_f, g_from, g_len, is_inf, is_nan, read_float, trim);
 from host import (lossy);
-from ops import (make_alias, call_method, cmp, cv0, cv1, dcall0, dcall1, g_cim, g_cre, getattr_opt, getitem, has, has_dunders, hidden, index, iter, len, mod_dict, num_float, or_else, set_add, to_c, to_list, to_seq, to_str, to_tuple, truth);
+from ops import (make_range, index_obj, make_alias, call_method, cmp, cv0, cv1, dcall0, dcall1, g_cim, g_cre, getattr_opt, getitem, has, has_dunders, hidden, index, iter, len, mod_dict, num_float, or_else, set_add, to_c, to_list, to_seq, to_str, to_tuple, truth);
 from text import (argk, argor, bytes_like, decode, encode, kwget, sarg);
 from call import (call, new_type, super_new);
 
@@ -590,28 +590,28 @@ pub func construct(k: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
         if (t52 == 0) {
             return 0;
         }
-        let p = index(x);
-        if (g_exc != 0) {
+        let p = index_obj(x);
+        if (p == 0) {
             return 0;
         }
         if (n == 1) {
-            return cell3(K_RANGE, 0, p, 1);
+            return make_range(TAG, p, TAG | 1);
         }
-        let q = index(bufGetU64(a, 1));
-        if (g_exc != 0) {
+        let q = index_obj(bufGetU64(a, 1));
+        if (q == 0) {
             return 0;
         }
         if (n == 2) {
-            return cell3(K_RANGE, p, q, 1);
+            return make_range(p, q, TAG | 1);
         }
-        let s = index(bufGetU64(a, 2));
-        if (g_exc != 0) {
+        let s = index_obj(bufGetU64(a, 2));
+        if (s == 0) {
             return 0;
         }
-        return if (s == 0) {
+        return if (int_zero(s)) {
             err(T_VALUEERR, "range() arg 3 must not be zero")
         } else {
-            cell3(K_RANGE, p, q, s)
+            make_range(p, q, s)
         };
     }
     if (k == T_SLICE) {

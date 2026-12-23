@@ -1,5 +1,6 @@
 """A small single-threaded event loop."""
 import _rt, heapq
+class coroutines: _is_coroutine = object()
 class CancelledError(BaseException): pass
 class InvalidStateError(Exception): pass
 class QueueEmpty(Exception): pass

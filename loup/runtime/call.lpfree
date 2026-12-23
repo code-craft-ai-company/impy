@@ -6,11 +6,11 @@
 
 from mem import (call_code, copyw, malloc, obj, ui, zerow);
 from hooks import (h_call_native, h_construct, h_sort_list);
-from names import (S___prepare__, S___getitem__, C_DOT, C_QUOTE, C_s, S__0slots, S___abstractmethods__, S___await__, S___call__, S___cause__, S___class_getitem__, S___classcell__, S___context__, S___dict__, S___eq__, S___hash__, S___init__, S___init_subclass__, S___isabstractmethod__, S___mro_entries__, S___new__, S___orig_bases__, S___origin__, S___qualname__, S___set_name__, S___slots__, S_args, S_close, S_metaclass, S_name, S_replace, S_send, S_sorted, S_throw);
-from value import (g_stack, FALSE, I_ASTEP, I_CORO, K_AGVAL, K_BOUND, K_CELL, K_CLASS, K_CLASSM, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_MODULE, K_NATIVE, K_PROPERTY, K_STATICM, K_SUPER, NONE, TRUE, T_ALIAS, T_BASEEXC, T_BOOL, T_BYTEARRAY, T_DICT, T_ELLIPSIST, T_FEXISTS, T_FNFERR, T_FUNCTION, T_GENERATOR, T_GENEXIT, T_IMPORTERR, T_ISDIRERR, T_LIST, T_MODNOTFOUND, T_NONETYPE, T_NOTDIRERR, T_OBJECT, T_OSERR, T_PERMERR, T_RANGE, T_RECERR, T_RUNTIMEERR, T_SET, T_SLICE, T_STOPASYNC, T_STOPITER, T_TIMEOUTERR, T_TYPE, T_TYPEERR, T_VALUEERR, a32, ascii_str, builder, built, by_n, cell1, cell3, cls, flags, g_exc, g_handled, g_nogc, g_sent, g_sp, g_stack_end, g_stopval, int_of, intern, intern_at, is_i, is_str, kind, list_add, list_of, list_remove, lit, push, putb, putl, puts, putu, seq_at, seq_n, seq_p, set_flags, sn, sp, str_eq, tuple_of, vlist, vtuple, w1, w2, w3, w4);
-from dict import (MISSING, d_del, d_key, d_len, d_n, d_name, d_put, d_room, d_set, d_val, is_dict, vdict);
-from types import (GEN_DONE, INFO_SIMPLE, c_builtin, c_kind, c_meta, c_mro, c_name, cache_clear, code_at, code_flags, code_npos, code_param, code_slots, err, err_str, exc_is, f_code, f_defaults, f_kwdefaults, f_qualname, g_modules, gen_func, i_cls, i_d, i_payload, is_a, is_class, is_inst, is_native, is_sub, lookup, lookup_user, m_name, m_state, make_exc, plural, seq_has, tname, type_of, un, vclass, vfunc, vinst);
-from ops import (setitem, call_here, g_depth, g_reclimit, NATIVE_FIELDS_SET, args_room, bind, callk, cv0, cv1, dcall0, dcall2, find, g_returned, getattr, getattr_opt, has, info, info_init, iter, len, next, rfind, setattr, stop_value, to_list, to_seq);
+from names import (S_register, C_UNDER, S___prepare__, S___getitem__, C_DOT, C_QUOTE, C_s, S__0slots, S___abstractmethods__, S___await__, S___call__, S___cause__, S___class_getitem__, S___classcell__, S___context__, S___dict__, S___eq__, S___hash__, S___init__, S___init_subclass__, S___isabstractmethod__, S___mro_entries__, S___new__, S___orig_bases__, S___origin__, S___qualname__, S___set_name__, S___slots__, S_args, S_close, S_metaclass, S_name, S_replace, S_send, S_sorted, S_throw);
+from value import (T_ATTRERR, intern_lit, is_lit, put, starts, g_stack, FALSE, I_ASTEP, I_CORO, K_AGVAL, K_BOUND, K_CELL, K_CLASS, K_CLASSM, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_MODULE, K_NATIVE, K_PROPERTY, K_STATICM, K_SUPER, NONE, TRUE, T_ALIAS, T_BASEEXC, T_BOOL, T_BYTEARRAY, T_DICT, T_ELLIPSIST, T_FEXISTS, T_FNFERR, T_FUNCTION, T_GENERATOR, T_GENEXIT, T_IMPORTERR, T_ISDIRERR, T_LIST, T_MODNOTFOUND, T_NONETYPE, T_NOTDIRERR, T_OBJECT, T_OSERR, T_PERMERR, T_RANGE, T_RECERR, T_RUNTIMEERR, T_SET, T_SLICE, T_STOPASYNC, T_STOPITER, T_TIMEOUTERR, T_TYPE, T_TYPEERR, T_VALUEERR, a32, ascii_str, builder, built, by_n, cell1, cell3, cls, flags, g_exc, g_handled, g_nogc, g_sent, g_sp, g_stack_end, g_stopval, int_of, intern, intern_at, is_i, is_str, kind, list_add, list_of, list_remove, lit, push, putb, putl, puts, putu, seq_at, seq_n, seq_p, set_flags, sn, sp, str_eq, tuple_of, vlist, vtuple, w1, w2, w3, w4);
+from dict import (vset, MISSING, d_del, d_key, d_len, d_n, d_name, d_put, d_room, d_set, d_val, is_dict, vdict);
+from types import (g_loaded, GEN_DONE, INFO_SIMPLE, c_builtin, c_kind, c_meta, c_mro, c_name, cache_clear, code_at, code_flags, code_npos, code_param, code_slots, err, err_str, exc_is, f_code, f_defaults, f_kwdefaults, f_qualname, g_modules, gen_func, i_cls, i_d, i_payload, is_a, is_class, is_inst, is_native, is_sub, lookup, lookup_user, m_name, m_state, make_exc, plural, seq_has, tname, type_of, un, vclass, vfunc, vinst);
+from ops import (set_add, truth, mod_raw, mod_get, no_method, setitem, call_here, g_depth, g_reclimit, NATIVE_FIELDS_SET, args_room, bind, callk, cv0, cv1, dcall0, dcall2, find, g_returned, getattr, getattr_opt, has, info, info_init, iter, len, next, rfind, setattr, stop_value, to_list, to_seq);
 
 pub var g_budget: int = 0; # calls of `rt_poll` left before a program counts as running away
 pub var g_ystate: int = 0; # where the generator that just yielded goes on; -1 when it did not yield
@@ -1065,7 +1065,17 @@ pub func marked_abstract(f: uint64): bool {
 pub func is_abstract(v: uint64): bool {
     let u = un(v);
     let k = kind(u);
-    return marked_abstract(u) or (k == K_PROPERTY and (marked_abstract(w1(u)) or marked_abstract(w2(u)))) or ((k == K_CLASSM or k == K_STATICM) and marked_abstract(w1(u)));
+    if (k == K_PROPERTY) {
+        return marked_abstract(w1(u)) or marked_abstract(w2(u)) or marked_abstract(w3(u));
+    }
+    if (k == K_CLASSM or k == K_STATICM) {
+        return is_abstract(w1(u));
+    }
+    if (k == K_INST) {
+        let a = getattr_opt(v, S___isabstractmethod__);
+        return a != 0 and truth(a) == 1;
+    }
+    return marked_abstract(u);
 }
 
 @overflowWrapping
@@ -1102,6 +1112,29 @@ pub func abstract_names(bs: uint64, d: uint64): uint64 {
         }
     }
     return out;
+}
+
+# A slot's name: `__x` has the name of the class in front.
+@overflowWrapping
+func private(c: uint64, s: uint64): uint64 {
+    let n = sn(s);
+    let p = sp(s);
+    if (n < 3 or not starts(s, "__") or (bufGetU8(p, n - 1) == C_UNDER and bufGetU8(p, n - 2) == C_UNDER)) {
+        return s;
+    }
+    let k = c_name(c);
+    var i: uint64 = 0;
+    while (i < sn(k) and bufGetU8(sp(k), i) == C_UNDER) {
+        i = i + 1;
+    }
+    if (i == sn(k)) {
+        return s;
+    }
+    let o = builder();
+    putb(o, C_UNDER);
+    put(o, sp(k) + i, sn(k) - i);
+    puts(o, s);
+    return intern(built(o));
 }
 
 # type(name, bases, ns, **keywords): the values of the keywords named in kw are at kv.
@@ -1143,7 +1176,7 @@ pub func new_type(meta: uint64, name: uint64, bases: uint64, ns: uint64, kv: uin
     for (var i: uint64 = 0; i < d_n(ns); i = i + 1) {
         let x = d_key(ns, i);
         if (is_str(x)) {
-            d_put(d, intern(x), d_val(ns, i));
+            d_put(d, intern(x), no_method(d_val(ns, i)));
         } else if (x != 0) {
             let t34 = d_set(d, x, d_val(ns, i));
             if (t34 > 1) {
@@ -1190,7 +1223,7 @@ pub func new_type(meta: uint64, name: uint64, bases: uint64, ns: uint64, kv: uin
         if (all) {
             let l = vlist(4);
             if (is_str(sl)) {
-                push(l, intern(sl));
+                push(l, private(c, intern(sl)));
             } else {
                 let x = to_seq(sl);
                 if (x == 0) {
@@ -1201,7 +1234,7 @@ pub func new_type(meta: uint64, name: uint64, bases: uint64, ns: uint64, kv: uin
                     if (not is_str(y)) {
                         return err(T_TYPEERR, "__slots__ items must be strings, not '%t'", y);
                     }
-                    push(l, intern(y));
+                    push(l, private(c, intern(y)));
                 }
             }
             for (var i: uint64 = 0; i < seq_n(bs); i = i + 1) {
@@ -1217,7 +1250,11 @@ pub func new_type(meta: uint64, name: uint64, bases: uint64, ns: uint64, kv: uin
     } else if (some) {
         d_put(d, S__0slots, NONE);
     }
-    let ab = abstract_names(bs, d);
+    let ab = if (meta == cls(T_TYPE)) {
+        vlist(0)
+    } else {
+        abstract_names(bs, d)
+    };
     if (ab == 0) {
         return 0;
     }
@@ -1227,8 +1264,12 @@ pub func new_type(meta: uint64, name: uint64, bases: uint64, ns: uint64, kv: uin
             had = true;
         }
     }
-    if (had or seq_n(ab) > 0) {
-        d_put(d, S___abstractmethods__, tuple_of(seq_p(ab), seq_n(ab)));
+    if (meta != cls(T_TYPE) and (had or seq_n(ab) > 0 or lookup(meta, S_register) != 0)) {
+        let s = vset(1);
+        d_put(d, S___abstractmethods__, s);
+        for (var i: uint64 = 0; i < seq_n(ab); i = i + 1) {
+            set_add(s, seq_at(ab, i));
+        }
     }
     if (cell > 1 and kind(cell) == K_CELL) {
         bufSetU64(cell, 1, c);
@@ -1450,12 +1491,32 @@ pub func last_dot(s: uint64): uint64 {
 
 @overflowWrapping
 pub func import_module(name: uint64): uint64 {
-    let m = d_name(g_modules + 8, name);
+    let m0 = d_name(g_loaded + 8, name);
+    if (m0 == 0 and is_lit(name, "os.path")) {
+        let r = import_module(intern_lit("posixpath"));
+        if (r != 0) {
+            d_put(g_loaded + 8, name, r);
+        }
+        return r;
+    }
+    if (m0 == NONE) {
+        let x = err(T_MODNOTFOUND, "import of %s halted; None in sys.modules", name);
+        return named(name);
+    }
+    let m = if (m0 != 0) {
+        m0
+    } else {
+        d_name(g_modules + 8, name)
+    };
     if (m == 0) {
         let x = err(T_MODNOTFOUND, "No module named '%s'", name);
         return named(name);
     }
     if (kind(m) != K_MODULE or m_state(m) != 0) {
+        if (m0 == 0) {
+            # a program took it out of `sys.modules`
+            d_put(g_loaded + 8, name, m);
+        }
         return m;
     }
     let dot = last_dot(name);
@@ -1469,6 +1530,7 @@ pub func import_module(name: uint64): uint64 {
         }
     }
     bufSetU32(m, 14, 1);
+    d_put(g_loaded + 8, name, m);
     let s = g_sp;
     bufSetU64(s, 0, vfunc(code_at(bufGetU32(m, 15)), 0, 0, 0, m, 0));
     g_sp = s + 8;
@@ -1476,6 +1538,7 @@ pub func import_module(name: uint64): uint64 {
     g_sp = s;
     if (r == 0) {
         bufSetU32(m, 14, 0);
+        let t0 = d_del(g_loaded + 8, name);
         return 0;
     }
     bufSetU32(m, 14, 2);
@@ -1493,11 +1556,25 @@ pub func import_module(name: uint64): uint64 {
 
 @overflowWrapping
 pub func import_from(m: uint64, name: uint64): uint64 {
-    let v = getattr_opt(m, name);
+    # a lazy import of a submodule in the package itself stands for the submodule
+    let lz = if (kind(m) == K_MODULE) {
+        mod_raw(m, name)
+    } else {
+        (0 as uint64)
+    };
+    let own = kind(lz) == K_LAZY and w1(lz) == m_name(m) and w2(lz) == name;
+    let v = if (own) {
+        (0 as uint64)
+    } else {
+        getattr_opt(m, name)
+    };
     if (v == 1) {
-        return 0;
-    }
-    if (v != 0) {
+        # the module's `__getattr__` does not know it either
+        if (kind(m) != K_MODULE or not exc_is(T_ATTRERR)) {
+            return 0;
+        }
+        g_exc = 0;
+    } else if (v != 0) {
         return v;
     }
     if (kind(m) == K_MODULE) {

@@ -1,7 +1,12 @@
 """JSON encoder and decoder. Plain data goes through `_rt.json_write` and `_rt.json_read`; the Python here does everything else and reports errors."""
 import _rt
+lazy from . import decoder, encoder, scanner
+lazy from .decoder import JSONDecoder
+lazy from .encoder import JSONEncoder
 class JSONDecodeError(ValueError):
+    __module__ = "json"
     def __init__(self, msg, doc, pos): self.msg = msg; self.doc = doc; self.pos = pos; self.lineno = doc.count("\n", 0, pos) + 1; self.colno = pos - doc.rfind("\n", 0, pos); super().__init__(f"{msg}: line {self.lineno} column {self.colno} (char {pos})")
+    def __reduce__(self): return self.__class__, (self.msg, self.doc, self.pos)
 _esc = {'"': '\\"', "\\": "\\\\", "\n": "\\n", "\r": "\\r", "\t": "\\t", "\f": "\\f", "\b": "\\b"}
 def _str(s, asc):
     o = []
@@ -11,7 +16,8 @@ def _str(s, asc):
             n = ord(c); o.append(f"\\u{n:04x}" if n < 65536 else f"\\u{0xd800 + (n - 65536 >> 10):04x}\\u{0xdc00 + (n - 65536 & 1023):04x}")
         else: o.append(c)
     return '"' + "".join(o) + '"'
-def dumps(o, *, skipkeys=False, ensure_ascii=True, check_circular=True, allow_nan=True, cls=None, indent=None, separators=None, default=None, sort_keys=False):
+def dumps(o, *, skipkeys=False, ensure_ascii=True, check_circular=True, allow_nan=True, cls=None, indent=None, separators=None, default=None, sort_keys=False, **kw):
+    if cls is not None or kw: return (cls or JSONEncoder)(skipkeys=skipkeys, ensure_ascii=ensure_ascii, check_circular=check_circular, allow_nan=allow_nan, indent=indent, separators=separators, default=default, sort_keys=sort_keys, **kw).encode(o)
     isep, ksep = separators or (("," if indent is not None else ", "), ": "); ind = " " * indent if isinstance(indent, int) else indent; act = set()
     if default is None and not sort_keys and type(isep) is type(ksep) is str and (ind is None or type(ind) is str) and (r := _rt.json_write(o, bool(ensure_ascii), isep, ksep, ind)) is not None: return r
     def num(f):
@@ -49,10 +55,15 @@ def dumps(o, *, skipkeys=False, ensure_ascii=True, check_circular=True, allow_na
         return go(default(o), lv)
     return go(o, 0)
 def dump(o, f, **k): f.write(dumps(o, **k))
-def loads(s, *, cls=None, object_hook=None, parse_float=None, parse_int=None, parse_constant=None, object_pairs_hook=None):
-    if isinstance(s, (bytes, bytearray)): s = s.decode()
+def loads(s, *, cls=None, object_hook=None, parse_float=None, parse_int=None, parse_constant=None, object_pairs_hook=None, array_hook=None, **kw):
+    if isinstance(s, (bytes, bytearray)): s = s.decode(detect_encoding(s), "surrogatepass")
     if not isinstance(s, str): raise TypeError(f"the JSON object must be str, bytes or bytearray, not {type(s).__name__}")
-    if object_hook is parse_float is parse_int is parse_constant is object_pairs_hook is None and (r := _rt.json_read(s)) is not NotImplemented: return r
+    if cls is not None or kw:
+        if s.startswith("\ufeff"): raise JSONDecodeError("Unexpected UTF-8 BOM (decode using utf-8-sig)", s, 0)
+        for k, v in (("object_hook", object_hook), ("object_pairs_hook", object_pairs_hook), ("parse_float", parse_float), ("parse_int", parse_int), ("parse_constant", parse_constant), ("array_hook", array_hook)):
+            if v is not None: kw[k] = v
+        return (cls or JSONDecoder)(**kw).decode(s)
+    if object_hook is parse_float is parse_int is parse_constant is object_pairs_hook is array_hook is None and (r := _rt.json_read(s)) is not NotImplemented: return r
     if s.startswith("\ufeff"): raise JSONDecodeError("Unexpected UTF-8 BOM (decode using utf-8-sig)", s, 0)
     n = len(s); pf = parse_float or float; pi = parse_int or int
     def ws(i):
@@ -100,15 +111,15 @@ def loads(s, *, cls=None, object_hook=None, parse_float=None, parse_int=None, pa
             d = dict(l); return (object_hook(d) if object_hook else d), i
         if c == "[":
             l = []; i = ws(i + 1)
-            if s[i:i+1] == "]": return l, i + 1
+            if s[i:i+1] == "]": return (array_hook(l) if array_hook else l), i + 1
             while True:
                 v, i = val(i); l.append(v); i = ws(i)
-                if s[i:i+1] == "]": return l, i + 1
+                if s[i:i+1] == "]": return (array_hook(l) if array_hook else l), i + 1
                 if s[i:i+1] != ",": raise JSONDecodeError("Expecting ',' delimiter", s, i)
                 q = i; i = ws(i + 1)
                 if s[i:i+1] == "]": raise JSONDecodeError("Illegal trailing comma before end of array", s, q)
         for t, v in (("null", None), ("true", True), ("false", False), ("NaN", float("nan")), ("Infinity", float("inf")), ("-Infinity", float("-inf"))):
-            if s.startswith(t, i): return v, i + len(t)
+            if s.startswith(t, i): return (parse_constant(t) if parse_constant and v is not None and v is not True and v is not False else v), i + len(t)
         j = i + (c == "-"); b = j
         while j < n and s[j] in "0123456789": j += 1
         if s[b:b+1] == "0": j = b + 1
@@ -127,3 +138,15 @@ def loads(s, *, cls=None, object_hook=None, parse_float=None, parse_int=None, pa
     if i != n: raise JSONDecodeError("Extra data", s, i)
     return v
 def load(f, **k): return loads(f.read(), **k)
+def detect_encoding(b):
+    s = b.startswith
+    if s((b"\xff\xfe\0\0", b"\0\0\xfe\xff")): return "utf-32"
+    if s((b"\xff\xfe", b"\xfe\xff")): return "utf-16"
+    if s(b"\xef\xbb\xbf"): return "utf-8-sig"
+    if len(b) >= 4:
+        if not b[0]: return "utf-16-be" if b[1] else "utf-32-be"
+        if not b[1]: return "utf-16-le" if b[2] or b[3] else "utf-32-le"
+    elif len(b) == 2:
+        if not b[0]: return "utf-16-be"
+        if not b[1]: return "utf-16-le"
+    return "utf-8"

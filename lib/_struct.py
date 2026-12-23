@@ -1,4 +1,5 @@
 """Bytes and numbers by a format."""
+__c__ = True  # Impy: its functions do not become methods
 import _rt
 from _buffer import as_bytes
 class error(Exception): __module__ = "struct"

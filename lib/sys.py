@@ -91,5 +91,6 @@ def _clear_type_cache(): pass
 _clear_internal_caches = _clear_type_cache
 def _is_gil_enabled(): return True
 def _is_interned(s): return _rt.intern(s) is s
+def _getframemodulename(depth=0): return _rt.caller()
 def is_stack_trampoline_active(): return False
 def get_lazy_imports(): return "normal"

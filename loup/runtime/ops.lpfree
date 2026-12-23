@@ -3,11 +3,11 @@
 
 from mem import (obj, call_code, bits, cmpb, copyb, copyw, eqb, si, stop, ui, unbits, wasm_fill, zerow);
 from hooks import (h_call_native, h_astep, h_bytes_like, h_bytes_percent, h_call, h_force_lazy, h_gen_send, h_percent);
-from names import (S___spec__, S___package__, S___post_init__, C_UNDER, C_0, C_COMMA, C_DOT, C_DQUOTE, C_EQUALS, C_GT, C_LBRACE, C_LBRACKET, C_LPAREN, C_LT, C_PLUS, C_QUOTE, C_RBRACE, C_RBRACKET, C_RPAREN, C_b, C_j, S__0slots, S__0tb, S__0typelike, S___abstractmethods__, S___add__, S___and__, S___annotate__, S___annotations__, S___args__, S___base__, S___bases__, S___bool__, S___call__, S___cause__, S___class__, S___class_getitem__, S___closure__, S___code__, S___contains__, S___context__, S___defaults__, S___delattr__, S___delete__, S___delitem__, S___dict__, S___doc__, S___eq__, S___file__, S___floordiv__, S___func__, S___ge__, S___get__, S___getattr__, S___getattribute__, S___getitem__, S___globals__, S___gt__, S___hash__, S___iadd__, S___iand__, S___ifloordiv__, S___ilshift__, S___imatmul__, S___imod__, S___imul__, S___index__, S___init__, S___invert__, S___ior__, S___ipow__, S___irshift__, S___isub__, S___iter__, S___itruediv__, S___ixor__, S___kwdefaults__, S___le__, S___len__, S___lshift__, S___lt__, S___matmul__, S___missing__, S___mod__, S___module__, S___mro__, S___mul__, S___name__, S___ne__, S___neg__, S___new__, S___next__, S___or__, S___origin__, S___parameters__, S___pos__, S___pow__, S___qualname__, S___radd__, S___rand__, S___repr__, S___rfloordiv__, S___rlshift__, S___rmatmul__, S___rmod__, S___rmul__, S___ror__, S___rpow__, S___rrshift__, S___rshift__, S___rsub__, S___rtruediv__, S___rxor__, S___self__, S___set__, S___setattr__, S___setitem__, S___str__, S___sub__, S___suppress_context__, S___traceback__, S___truediv__, S___type_params__, S___wrapped__, S___xor__, S__empty, S_ag_running, S_args, S_builtins, S_cell_contents, S_co_argcount, S_co_filename, S_co_firstlineno, S_co_flags, S_co_kwonlyargcount, S_co_name, S_co_posonlyargcount, S_co_qualname, S_co_varnames, S_code, S_cr_frame, S_cr_running, S_denominator, S_errno, S_exceptions, S_f_code, S_f_lineno, S_fdel, S_fget, S_filename, S_fset, S_gi_frame, S_gi_running, S_imag, S_message, S_name, S_numerator, S_obj, S_path, S_real, S_start, S_step, S_stop, S_strerror, S_tb_frame, S_tb_lineno, S_tb_next, S_value);
-from value import (intern_lit, intern, g_stack, set_flags, DBL, ELLIPSIS, FALSE, I_CALL, I_CORO, I_DICT, I_ENUM, I_FILTER, I_GET, I_MAP, I_RANGE, I_REV, I_REVDICT, I_SEQ, I_STR, I_ZIP, K_BIG, K_BOUND, K_BYTES, K_CELL, K_CLASS, K_CLASSM, K_COMPLEX, K_DICT, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_LIST, K_MODULE, K_NATIVE, K_PROPERTY, K_RANGE, K_SET, K_SLICE, K_STATICM, K_STR, K_SUPER, K_TUPLE, K_VIEW, NOLIMIT, NONE, NOTIMPL, TAG, TRUE, T_ALIAS, T_ATTRERR, T_BASEEXC, T_BASEEXCGROUP, T_BYTEARRAY, T_CODET, T_FRAMET, T_IMPORTERR, T_INDEXERR, T_INT, T_KEYERR, T_MEMERR, T_NAMEERR, T_NONETYPE, T_OBJECT, T_OSERR, T_OVERFLOW, T_RANGE, T_RECERR, T_RUNTIMEERR, T_STOPITER, T_SUPER, T_TRACEBACKT, T_TYPE, T_TYPEERR, T_UNION, T_VALUEERR, T_ZERODIV, VNAN, a32, ascii_str, builder, built, by_n, by_p, by_remove, by_room, by_splice, bytes_of, cell2, cell3, char_at, char_len, cls, flags, flt, g_exc, g_nogc, g_sp, g_stack_end, g_stopval, int_of, is_ascii, is_bool, is_f, is_i, is_lit, is_seq, is_str, kind, list_add, list_clear, list_of, list_remove, list_room, list_splice, push, put, putb, putc, puti, putl, puts, putu, putx, schars, seq_at, seq_n, seq_p, sn, sp, starts, str_char, str_cmp, str_eq, str_hash, str_of, str_room, tuple1, tuple2, tuple_of, vb, vbytes, vcomplex, vf, vi32, viter, vlist, vtuple, w1, w2, w3, w4);
+from names import (S___isabstractmethod__, S__0mapping, S__0sequence, S__0it, S___c__, S___spec__, S___package__, S___post_init__, C_UNDER, C_0, C_COMMA, C_DOT, C_DQUOTE, C_EQUALS, C_GT, C_LBRACE, C_LBRACKET, C_LPAREN, C_LT, C_PLUS, C_QUOTE, C_RBRACE, C_RBRACKET, C_RPAREN, C_b, C_j, S__0slots, S__0tb, S__0typelike, S___abstractmethods__, S___add__, S___and__, S___annotate__, S___annotations__, S___args__, S___base__, S___bases__, S___bool__, S___call__, S___cause__, S___class__, S___class_getitem__, S___closure__, S___code__, S___contains__, S___context__, S___defaults__, S___delattr__, S___delete__, S___delitem__, S___dict__, S___doc__, S___eq__, S___file__, S___floordiv__, S___func__, S___ge__, S___get__, S___getattr__, S___getattribute__, S___getitem__, S___globals__, S___gt__, S___hash__, S___iadd__, S___iand__, S___ifloordiv__, S___ilshift__, S___imatmul__, S___imod__, S___imul__, S___index__, S___init__, S___invert__, S___ior__, S___ipow__, S___irshift__, S___isub__, S___iter__, S___itruediv__, S___ixor__, S___kwdefaults__, S___le__, S___len__, S___lshift__, S___lt__, S___matmul__, S___missing__, S___mod__, S___module__, S___mro__, S___mul__, S___name__, S___ne__, S___neg__, S___new__, S___next__, S___or__, S___origin__, S___parameters__, S___pos__, S___pow__, S___qualname__, S___radd__, S___rand__, S___repr__, S___rfloordiv__, S___rlshift__, S___rmatmul__, S___rmod__, S___rmul__, S___ror__, S___rpow__, S___rrshift__, S___rshift__, S___rsub__, S___rtruediv__, S___rxor__, S___self__, S___set__, S___setattr__, S___setitem__, S___str__, S___sub__, S___suppress_context__, S___traceback__, S___truediv__, S___type_params__, S___wrapped__, S___xor__, S__empty, S_ag_running, S_args, S_builtins, S_cell_contents, S_co_argcount, S_co_filename, S_co_firstlineno, S_co_flags, S_co_kwonlyargcount, S_co_name, S_co_posonlyargcount, S_co_qualname, S_co_varnames, S_code, S_cr_frame, S_cr_running, S_denominator, S_errno, S_exceptions, S_f_code, S_f_lineno, S_fdel, S_fget, S_filename, S_fset, S_gi_frame, S_gi_running, S_imag, S_message, S_name, S_numerator, S_obj, S_path, S_real, S_start, S_step, S_stop, S_strerror, S_tb_frame, S_tb_lineno, S_tb_next, S_value);
+from value import (T_FROZENSET, T_LIST, cell1, I_BIGRANGE, intern_lit, intern, g_stack, set_flags, DBL, ELLIPSIS, FALSE, I_CALL, I_CORO, I_DICT, I_ENUM, I_FILTER, I_GET, I_MAP, I_RANGE, I_REV, I_REVDICT, I_SEQ, I_STR, I_ZIP, K_BIG, K_BOUND, K_BYTES, K_CELL, K_CLASS, K_CLASSM, K_COMPLEX, K_DICT, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_LIST, K_MODULE, K_NATIVE, K_PROPERTY, K_RANGE, K_SET, K_SLICE, K_STATICM, K_STR, K_SUPER, K_TUPLE, K_VIEW, NOLIMIT, NONE, NOTIMPL, TAG, TRUE, T_ALIAS, T_ATTRERR, T_BASEEXC, T_BASEEXCGROUP, T_BYTEARRAY, T_CODET, T_FRAMET, T_IMPORTERR, T_INDEXERR, T_INT, T_KEYERR, T_MEMERR, T_NAMEERR, T_NONETYPE, T_OBJECT, T_OSERR, T_OVERFLOW, T_RANGE, T_RECERR, T_RUNTIMEERR, T_STOPITER, T_SUPER, T_TRACEBACKT, T_TYPE, T_TYPEERR, T_UNION, T_VALUEERR, T_ZERODIV, VNAN, a32, ascii_str, builder, built, by_n, by_p, by_remove, by_room, by_splice, bytes_of, cell2, cell3, char_at, char_len, cls, flags, flt, g_exc, g_nogc, g_sp, g_stack_end, g_stopval, int_of, is_ascii, is_bool, is_f, is_i, is_lit, is_seq, is_str, kind, list_add, list_clear, list_of, list_remove, list_room, list_splice, push, put, putb, putc, puti, putl, puts, putu, putx, schars, seq_at, seq_n, seq_p, sn, sp, starts, str_char, str_cmp, str_eq, str_hash, str_of, str_room, tuple1, tuple2, tuple_of, vb, vbytes, vcomplex, vf, vi32, viter, vlist, vtuple, w1, w2, w3, w4);
 from dict import (d_quick, FAILED, MISSING, d_copy, d_del, d_free, d_get, d_init, d_key, d_keys, d_len, d_merge, d_n, d_name, d_put, d_set, d_take, d_val, dict_copy, is_dict, set_copy, vdict, vset);
 from types import (g_modules, g_code_objects, code_slots, GEN_DONE, INFO_GETATTR, INFO_SETATTR, INFO_SIMPLE, c_bases, c_builtin, c_kind, c_meta, c_mro, c_name, c_qualname, classes_changed, code_at, code_flags, code_npos, err, err1, err2, err_str, exc_is, f_annotate, f_closure, f_code, f_defaults, f_kwdefaults, f_module, f_name, f_qualname, g_reprs, g_ver, gen_func, i_cls, i_d, i_payload, is_class, is_exc, is_inst, is_native, is_sub, key_err, lookup, lookup_user, m_file, m_name, m_slots, plural, say, seq_has, tname, type_of, un, user_dunder, vinst);
-from big import (as_i64, as_int, big_i64, g_i, g_quot, g_rem, int_add, int_bitop, int_bits, int_cmp, int_divmod, int_float, int_mul, int_neg, int_negate, int_of_float, int_pow, int_ratio, int_shl, int_shr, int_sub, put_int, vint);
+from big import (int_abs, int_mod, int_zero, as_i64, as_int, big_i64, g_i, g_quot, g_rem, int_add, int_bitop, int_bits, int_cmp, int_divmod, int_float, int_mul, int_neg, int_negate, int_of_float, int_pow, int_ratio, int_shl, int_shr, int_sub, put_int, vint);
 from unicode import (U_HIDDEN, uis);
 from num import (copysign, f2i, fabs, fatan2, fcos, fexp, ffloor, fhypot, finite, flog, fmod, fneg, fpow, fsign, fsin, g_f, is_inf, is_nan, is_whole, put_float, py_fmod);
 
@@ -407,9 +407,6 @@ pub func getattr_opt(o: uint64, name: uint64): uint64 {
         if (name == S___doc__ or name == S___spec__ or name == S___package__) {
             return NONE;
         }
-        if (starts(name, "__")) {
-            return 0;
-        }
         let g = mod_get(o, S___getattr__);
         if (g == 1) {
             return 1;
@@ -630,6 +627,17 @@ pub func mod_slot(m: uint64, name: uint64): uint64 {
     };
 }
 
+# The same without what a lazy import stands for.
+@overflowWrapping
+pub func mod_raw(m: uint64, name: uint64): uint64 {
+    let p = mod_slot(m, name);
+    return if (p == 0) {
+        (0 as uint64)
+    } else {
+        bufGetU64(p, 0)
+    };
+}
+
 @overflowWrapping
 pub func mod_get(m: uint64, name: uint64): uint64 {
     let p = mod_slot(m, name);
@@ -714,7 +722,7 @@ pub func info_slow(c: uint64): uint64 {
         f = f | INFO_SETATTR;
     }
     let ab = lookup(c, S___abstractmethods__);
-    if (c_kind(c) == T_OBJECT and not c_builtin(c) and (init != 0 or is_native(i0)) and lookup_user(c, S___new__) == 0 and (meta == cls(T_TYPE) or lookup_user(meta, S___call__) == 0) and (ab == 0 or (is_seq(ab) and seq_n(ab) == 0))) {
+    if (c_kind(c) == T_OBJECT and not c_builtin(c) and (init != 0 or is_native(i0)) and lookup_user(c, S___new__) == 0 and (meta == cls(T_TYPE) or lookup_user(meta, S___call__) == 0) and (ab == 0 or len(ab) == 1)) {
         f = f | INFO_SIMPLE;
     }
     let s = lookup(c, S__0slots);
@@ -788,6 +796,22 @@ pub func set_desc(a: uint64, o: uint64, name: uint64, v: uint64): uint64 {
 }
 
 # `type.__setattr__`: honours the metaclass's own data descriptors, never its `__setattr__`.
+# What a class holds for v: a function that is builtin, or is so in CPython, does not become a method.
+@overflowWrapping
+pub func no_method(v: uint64): uint64 {
+    let k = kind(v);
+    if (k == K_NATIVE and bufGetU32(v, 6) == 0) {
+        return cell1(K_STATICM, v);
+    }
+    if (k == K_FUNC) {
+        let m = f_module(v);
+        if (kind(m) == K_MODULE and mod_get(m, S___c__) > 1 and f_name(v) == f_qualname(v)) {
+            return cell1(K_STATICM, v);
+        }
+    }
+    return v;
+}
+
 @overflowWrapping
 pub func type_setattr(o: uint64, name: uint64, v: uint64): uint64 {
     if (c_builtin(o)) {
@@ -812,7 +836,7 @@ pub func type_setattr(o: uint64, name: uint64, v: uint64): uint64 {
         return 1;
     }
     if (v != 0) {
-        return d_set(o + 8, name, v);
+        return d_set(o + 8, name, no_method(v));
     }
     if (d_del(o + 8, name) == 0) {
         return err2(T_ATTRERR, "type object '%n' has no attribute '%s'", o, name);
@@ -1375,6 +1399,22 @@ pub func class_special(c: uint64, n: uint64): uint64 {
     if (n == S___class__) {
         return c_meta(c);
     }
+    if (is_lit(n, "__flags__")) {
+        let ab = d_name(c + 8, S___abstractmethods__);
+        return TAG | (if (ab != 0 and len(ab) > 1) {
+            0x10_0000 as uint64
+        } else {
+            0 as uint64
+        }) | (if (lookup(c, S__0sequence) != 0) {
+            32 as uint64
+        } else {
+            0 as uint64
+        }) | (if (lookup(c, S__0mapping) != 0) {
+            64 as uint64
+        } else {
+            0 as uint64
+        });
+    }
     if (n == S___dict__) {
         return shown_dict(c + 8);
     }
@@ -1501,11 +1541,11 @@ pub func special_attr(o: uint64, n: uint64): uint64 {
     }
     if (k == K_RANGE) {
         return if (n == S_start) {
-            vint(w1(o))
+            range_part(o, 1)
         } else if (n == S_stop) {
-            vint(w2(o))
+            range_part(o, 2)
         } else if (n == S_step) {
-            vint(w3(o))
+            range_part(o, 3)
         } else {
             (0 as uint64)
         };
@@ -1538,6 +1578,8 @@ pub func special_attr(o: uint64, n: uint64): uint64 {
         }
         return if (n == S___name__) {
             getattr_opt(w1(o), n)
+        } else if (n == S___isabstractmethod__) {
+            vb(says_abstract(w1(o)) or says_abstract(w2(o)) or says_abstract(w3(o)))
         } else {
             (0 as uint64)
         };
@@ -1554,6 +1596,8 @@ pub func special_attr(o: uint64, n: uint64): uint64 {
     if (k == K_STATICM or k == K_CLASSM) {
         return if (n == S___func__ or n == S___wrapped__) {
             w1(o)
+        } else if (n == S___isabstractmethod__) {
+            vb(says_abstract(w1(o)))
         } else {
             getattr_opt(w1(o), n)
         };
@@ -1692,7 +1736,15 @@ pub func truth(v: uint64): uint64 {
     } else if (k == K_VIEW) {
         n = d_len(w1(v) + 8);
     } else if (k == K_RANGE) {
-        n = range_len(w1(v), w2(v), w3(v));
+        n = if (flags(v) != 0) {
+            if (int_zero(range_size(v))) {
+                (0 as uint64)
+            } else {
+                (1 as uint64)
+            }
+        } else {
+            range_len(w1(v), w2(v), w3(v))
+        };
     } else if (k == K_COMPLEX) {
         return if (unbits(w1(v)) == 0.0 and unbits(w2(v)) == 0.0) {
             (0 as uint64)
@@ -2025,6 +2077,9 @@ pub func cmp(op: uint64, a: uint64, b: uint64): uint64 {
         if ((ua != a or ub != b) and not is_sub(ta, cls(T_BASEEXC))) {
             return cmp(op, ua, ub);
         }
+        if (op < 2 and ta == tb and (ta == cls(T_ALIAS) or ta == cls(T_UNION))) {
+            return alias_eq(op, a, b, ta == cls(T_UNION));
+        }
         return cmp_default(op, a, b);
     }
     let o = ordnum(a, b);
@@ -2070,6 +2125,11 @@ pub func cmp(op: uint64, a: uint64, b: uint64): uint64 {
             return vb((x and y and p == g_cre and q == g_cim) == (op == 0));
         }
         if (ka == K_RANGE and kb == K_RANGE) {
+            if (flags(a) != 0 or flags(b) != 0) {
+                let n = range_size(a);
+                let same = int_cmp(n, range_size(b)) == 0 and (int_zero(n) or (int_cmp(range_part(a, 1), range_part(b, 1)) == 0 and (n == (TAG | 1) or int_cmp(range_part(a, 3), range_part(b, 3)) == 0)));
+                return vb(same == (op == 0));
+            }
             let n = range_len(w1(a), w2(a), w3(a));
             let same = n == range_len(w1(b), w2(b), w3(b)) and (n == 0 or (w1(a) == w1(b) and (n == 1 or w3(a) == w3(b))));
             return vb(same == (op == 0));
@@ -2292,7 +2352,7 @@ pub func hash_seq(v: uint64): uint64 {
 
 @overflowWrapping
 pub func hash_table(v: uint64, k: uint64): uint64 {
-    var h: uint64 = 1927868237;
+    var h: uint64 = 1927868237 * (d_len(v + 8) + 1);
     for (var i: uint64 = 0; i < d_n(v + 8); i = i + 1) {
         let x = d_key(v + 8, i);
         if (x == 0) {
@@ -2305,9 +2365,53 @@ pub func hash_table(v: uint64, k: uint64): uint64 {
         if (g_exc != 0) {
             return 0;
         }
-        h = h ^ (y * 0x9E37_79B9_7F4A_7C1);
+        h = h ^ ((y ^ (y << 16) ^ 89869747) * 3644798167);
     }
-    return h;
+    h = (h ^ (h >> 11) ^ (h >> 25)) * 69069 + 907133923;
+    return if (h == 0 - (1 as uint64)) {
+        590923713
+    } else {
+        h
+    };
+}
+
+@overflowWrapping
+func set_of(l: uint64, frozen: uint64): uint64 {
+    let y = vset(frozen);
+    for (var i: uint64 = 0; i < seq_n(l); i = i + 1) {
+        if (d_set(y + 8, seq_at(l, i), NONE) > 1) {
+            return 0;
+        }
+    }
+    return y;
+}
+
+# `list[int] == list[int]`; the members of a union may be in any order.
+@overflowWrapping
+func alias_eq(op: uint64, a: uint64, b: uint64, any_order: bool): uint64 {
+    let x = or_else(d_name(a + 8, S___args__), vtuple(0));
+    let y = or_else(d_name(b + 8, S___args__), vtuple(0));
+    if (any_order) {
+        let p = set_of(x, 0);
+        if (p == 0) {
+            return 0;
+        }
+        let q = set_of(y, 0);
+        return if (q == 0) {
+            q
+        } else {
+            cmp(op, p, q)
+        };
+    }
+    let r = cmp(0, or_else(d_name(a + 8, S___origin__), NONE), or_else(d_name(b + 8, S___origin__), NONE));
+    if (r != TRUE) {
+        return if (r == 0) {
+            r
+        } else {
+            vb(op == 1)
+        };
+    }
+    return cmp(op, x, y);
 }
 
 @overflowWrapping
@@ -2356,6 +2460,18 @@ pub func hash(v: uint64): uint64 {
                 return err(T_TYPEERR, "__hash__ method should return an integer");
             }
             return hash(i);
+        }
+        if (c == cls(T_ALIAS) or c == cls(T_UNION)) {
+            let g = or_else(d_name(v + 8, S___args__), vtuple(0));
+            if (c == cls(T_UNION)) {
+                let s = set_of(g, 1);
+                return if (s == 0) {
+                    s
+                } else {
+                    hash(s)
+                };
+            }
+            return mix(hash(or_else(d_name(v + 8, S___origin__), NONE)), hash(g));
         }
         return if (i_payload(v) == 0 or is_sub(c, cls(T_BASEEXC))) {
             v >> 4
@@ -2409,7 +2525,21 @@ pub func hash(v: uint64): uint64 {
         return h;
     }
     if (k == K_RANGE) {
-        return mix(mix(w1(v), w2(v)), w3(v));
+        # as (length, start, step), so that equal ranges have the same
+        let t = vtuple(3);
+        let n = range_size(v);
+        bufSetU64(seq_p(t), 0, n);
+        bufSetU64(seq_p(t), 1, if (int_zero(n)) {
+            NONE
+        } else {
+            range_part(v, 1)
+        });
+        bufSetU64(seq_p(t), 2, if (int_zero(n) or n == (TAG | 1)) {
+            NONE
+        } else {
+            range_part(v, 3)
+        });
+        return hash(t);
     }
     if (k == K_SLICE) {
         return hash(tuple_of(v + 8, 3));
@@ -2451,6 +2581,14 @@ pub func dict_set(d: uint64, k: uint64, v: uint64): uint64 {
         unhashable_as(k, "a dict key");
     }
     return r;
+}
+
+pub func says_abstract(f: uint64): bool {
+    if (f == NONE) {
+        return false;
+    }
+    let a = getattr_opt(f, S___isabstractmethod__);
+    return a != 0 and truth(a) == 1;
 }
 
 @overflowWrapping
@@ -2544,6 +2682,25 @@ pub func contains(c: uint64, x: uint64): uint64 {
         } else {
             eqi(r, seq_at(x, 1))
         };
+    }
+    if (k == K_RANGE and flags(c) != 0 and as_int(x) != 0) {
+        let i = as_int(x);
+        let a = range_part(c, 1);
+        let b = range_part(c, 2);
+        let s = range_part(c, 3);
+        let up = not int_neg(s);
+        if (if (up) {
+            int_cmp(i, a) >= 0 and int_cmp(i, b) < 0
+        } else {
+            int_cmp(i, a) <= 0 and int_cmp(i, b) > 0
+        }) {
+            return if (int_zero(int_mod(int_sub(i, a), s))) {
+                (1 as uint64)
+            } else {
+                (0 as uint64)
+            };
+        }
+        return 0;
     }
     if (k == K_RANGE and as_i64(x)) {
         let i = si(g_i);
@@ -3084,6 +3241,18 @@ pub func binop_any(op: uint64, a: uint64, b: uint64, inplace: bool): uint64 {
         }
         let ua = un(a);
         let ub = un(b);
+        if (op == 5 and (kind(ua) == K_STR or kind(ua) == K_BYTES)) {
+            let y = if (kind(ub) == K_TUPLE) {
+                ub
+            } else {
+                b
+            };
+            return if (kind(ua) == K_STR) {
+                h_percent(ua, y)
+            } else {
+                h_bytes_percent(ua, y)
+            };
+        }
         if (ua != a or ub != b) {
             return binop(if (inplace and ua == a) {
                 op | 16
@@ -3091,7 +3260,10 @@ pub func binop_any(op: uint64, a: uint64, b: uint64, inplace: bool): uint64 {
                 op
             }, ua, ub);
         }
-        return bad_operands(op, a, b, inplace);
+        # what a builtin type does with any object, as in `"%s" % x`
+        if (has_dunders(a) and op != 2) {
+            return bad_operands(op, a, b, inplace);
+        }
     }
     let ka = kind(a);
     let kb = kind(b);
@@ -3178,10 +3350,16 @@ pub func binop_any(op: uint64, a: uint64, b: uint64, inplace: bool): uint64 {
                 a
             };
             if (not as_i64(c)) {
-                if (as_int(c) != 0) {
-                    return err(T_OVERFLOW, "cannot fit 'int' into an index-sized integer");
+                if (as_int(c) == 0 and user_dunder(c, S___index__) == 0) {
+                    return err(T_TYPEERR, "can't multiply sequence by non-int of type '%t'", c);
                 }
-                return err(T_TYPEERR, "can't multiply sequence by non-int of type '%t'", c);
+                let i = index_obj(c);
+                if (i == 0) {
+                    return 0;
+                }
+                if (not as_i64(i)) {
+                    return err(T_OVERFLOW, "cannot fit '%t' into an index-sized integer", c);
+                }
             }
             return repeat(s, if (si(g_i) < 0) {
                 (0 as uint64)
@@ -3198,7 +3376,27 @@ pub func binop_any(op: uint64, a: uint64, b: uint64, inplace: bool): uint64 {
             return h_bytes_percent(a, b);
         }
     }
-    if ((ka == K_SET or ka == K_VIEW) and (kb == K_SET or kb == K_VIEW) and (op == 1 or op == 9 or op == 10 or op == 11)) {
+    let sa = ka == K_VIEW and a32(a) != 1;
+    let sb = kb == K_VIEW and a32(b) != 1;
+    if ((op == 1 or op == 9 or op == 10 or op == 11) and (sa or sb or ka == K_SET and kb == K_SET)) {
+        if (not (ka == K_SET or sa) or not (kb == K_SET or sb)) {
+            if (iter(if (ka == K_SET or sa) {
+                b
+            } else {
+                a
+            }) == 0) {
+                return 0;
+            }
+            let l = to_list(b);
+            if (l == 0) {
+                return 0;
+            }
+            let y = set_of(l, 0);
+            if (y == 0) {
+                return 0;
+            }
+            return set_op(op, a, y, false);
+        }
         return set_op(op, a, b, inplace);
     }
     if (op == 9 and ka == K_DICT and kb == K_DICT) {
@@ -3652,6 +3850,160 @@ pub func range_len(a: uint64, b: uint64, s: uint64): uint64 {
     };
 }
 
+# The integer that v stands for, as an object of the plain type.
+@overflowWrapping
+pub func index_obj(v: uint64): uint64 {
+    let i = as_int(v);
+    if (i != 0) {
+        return i;
+    }
+    let f = user_dunder(v, S___index__);
+    if (f == 0) {
+        return err(T_TYPEERR, "'%t' object cannot be interpreted as an integer", v);
+    }
+    let r = dcall0(v, f);
+    if (r == 0) {
+        return 0;
+    }
+    let j = as_int(r);
+    if (j == 0) {
+        return err(T_TYPEERR, "__index__ returned non-int (type %t)", r);
+    }
+    return j;
+}
+
+# A range of three int objects. Within 62 bits the sums that iteration makes cannot overflow.
+@overflowWrapping
+pub func make_range(a: uint64, b: uint64, s: uint64): uint64 {
+    if (is_word(a) and si(g_i) >> 61 == si(g_i) >> 63) {
+        let x = g_i;
+        if (is_word(b) and si(g_i) >> 61 == si(g_i) >> 63) {
+            let y = g_i;
+            if (is_word(s) and si(g_i) >> 61 == si(g_i) >> 63) {
+                return cell3(K_RANGE, x, y, g_i);
+            }
+        }
+    }
+    let r = cell3(K_RANGE, a, b, s);
+    set_flags(r, 1);
+    return r;
+}
+
+# The start (1), stop (2) or step (3) as an object.
+@overflowWrapping
+pub func range_part(r: uint64, i: uint64): uint64 {
+    let x = bufGetU64(r, i);
+    return if (flags(r) != 0) {
+        x
+    } else {
+        vint(x)
+    };
+}
+
+# How many numbers a range has, as an object.
+@overflowWrapping
+pub func range_size(r: uint64): uint64 {
+    if (flags(r) == 0) {
+        return vint(range_len(w1(r), w2(r), w3(r)));
+    }
+    let s = w3(r);
+    let up = not int_neg(s);
+    let d = if (up) {
+        int_sub(w2(r), w1(r))
+    } else {
+        int_sub(w1(r), w2(r))
+    };
+    if (int_zero(d) or int_neg(d)) {
+        return TAG;
+    }
+    int_divmod(int_sub(d, TAG | 1), int_abs(s));
+    return int_add(g_quot, TAG | 1);
+}
+
+# One end of a slice of n things, as `slice_end` does it.
+@overflowWrapping
+func big_end(v: uint64, n: uint64, none: uint64, up: bool): uint64 {
+    if (v == NONE) {
+        return none;
+    }
+    var i = index_obj(v);
+    if (i == 0) {
+        return 0;
+    }
+    let low = if (up) {
+        TAG
+    } else {
+        int_sub(TAG, TAG | 1)
+    };
+    let high = if (up) {
+        n
+    } else {
+        int_sub(n, TAG | 1)
+    };
+    if (int_neg(i)) {
+        i = int_add(i, n);
+        return if (int_cmp(i, low) < 0) {
+            low
+        } else {
+            i
+        };
+    }
+    return if (int_cmp(i, high) > 0) {
+        high
+    } else {
+        i
+    };
+}
+
+@overflowWrapping
+func big_range_item(o: uint64, i: uint64, sl: bool): uint64 {
+    let n = range_size(o);
+    if (sl) {
+        let st = if (w3(i) == NONE) {
+            TAG | 1
+        } else {
+            index_obj(w3(i))
+        };
+        if (st == 0) {
+            return 0;
+        }
+        if (int_zero(st)) {
+            return err(T_VALUEERR, "slice step cannot be zero");
+        }
+        let up = not int_neg(st);
+        let below = int_sub(TAG, TAG | 1);
+        let last = int_sub(n, TAG | 1);
+        let from_ = big_end(w1(i), n, if (up) {
+            TAG
+        } else {
+            last
+        }, up);
+        if (from_ == 0) {
+            return 0;
+        }
+        let to = big_end(w2(i), n, if (up) {
+            n
+        } else {
+            below
+        }, up);
+        if (to == 0) {
+            return 0;
+        }
+        return make_range(int_add(w1(o), int_mul(from_, w3(o))), int_add(w1(o), int_mul(to, w3(o))), int_mul(w3(o), st));
+    }
+    var j = index_obj(i);
+    if (j == 0) {
+        return 0;
+    }
+    if (int_neg(j)) {
+        j = int_add(j, n);
+    }
+    if (int_neg(j) or int_cmp(j, n) >= 0) {
+        return err(T_INDEXERR, "range object index out of range");
+    }
+    return int_add(w1(o), int_mul(j, w3(o)));
+}
+
 # How many elements, as a plain number plus one, so that 0 can stand for an exception.
 @overflowWrapping
 pub func len(v: uint64): uint64 {
@@ -3687,6 +4039,13 @@ pub func len(v: uint64): uint64 {
         return d_len(w1(u) + 8) + 1;
     }
     if (k == K_RANGE) {
+        if (flags(u) != 0) {
+            let n = range_size(u);
+            if (not is_word(n)) {
+                return err(T_OVERFLOW, "Python int too large to convert to C ssize_t");
+            }
+            return g_i + 1;
+        }
         return range_len(w1(u), w2(u), w3(u)) + 1;
     }
     return err(T_TYPEERR, "object of type '%t' has no len()", v);
@@ -3825,6 +4184,10 @@ pub func position(i: uint64, n: uint64, what: string): uint64 {
             puts(o, tname(i));
         }
         let x = err_str(T_TYPEERR, built(o));
+        return FAILED;
+    }
+    if (kind(un(i)) == K_BIG and not big_i64(un(i))) {
+        let x = err(T_INDEXERR, "cannot fit '%t' into an index-sized integer", i);
         return FAILED;
     }
     let k = si(index(i));
@@ -4024,6 +4387,9 @@ pub func getitem(o: uint64, i: uint64): uint64 {
         }
         return TAG | bufGetU8(by_p(o), j);
     }
+    if (k == K_RANGE and flags(o) != 0) {
+        return big_range_item(o, i, sl);
+    }
     if (k == K_RANGE) {
         let a = w1(o);
         let s = w3(o);
@@ -4057,6 +4423,9 @@ pub func getitem(o: uint64, i: uint64): uint64 {
             return err(T_TYPEERR, "type '%n' is not subscriptable", o);
         }
         if (c_builtin(o) or d_name(o + 8, S___type_params__) != 0 or d_name(o + 8, S___parameters__) != 0) {
+            return make_alias(o, i);
+        }
+        if (id >= T_LIST and id <= T_FROZENSET) {
             return make_alias(o, i);
         }
         return err(T_TYPEERR, "type '%n' is not subscriptable", o);
@@ -4300,15 +4669,22 @@ pub func iter(v: uint64): uint64 {
     if (k == K_LIST or k == K_TUPLE) {
         return viter(I_SEQ, v, 0, 0, 0);
     }
-    if (k == K_RANGE) {
+    if (k == K_RANGE and flags(v) == 0) {
         return viter(I_RANGE, w1(v), w2(v), w3(v), 0);
+    }
+    if (k == K_INST and d_name(i_d(v), S__0it) != 0) {
+        return d_name(i_d(v), S__0it);
     }
     if (user_dunder(v, S___iter__) != 0) {
         let f = user_dunder(v, S___iter__);
         if (f == NONE) {
             return err(T_TYPEERR, "'%t' object is not iterable", v);
         }
-        return dcall0(v, f);
+        let r = dcall0(v, f);
+        if (r != 0 and kind(r) != K_ITER and kind(r) != K_GEN and user_dunder(r, S___next__) == 0) {
+            return err(T_TYPEERR, "iter() returned non-iterator of type '%t'", r);
+        }
+        return r;
     }
     if (k == K_INST and i_payload(v) == 0 and user_dunder(v, S___getitem__) != 0) {
         return viter(I_GET, v, 0, 0, 0);
@@ -4330,6 +4706,9 @@ pub func iter(v: uint64): uint64 {
     }
     if (j == K_VIEW) {
         return viter(I_DICT, w1(u), 0, a32(u), d_len(w1(u) + 8));
+    }
+    if (j == K_RANGE and flags(u) != 0) {
+        return viter(I_BIGRANGE, w1(u), range_size(u), w3(u), 0);
     }
     if (j == K_RANGE) {
         return viter(I_RANGE, w1(u), w2(u), w3(u), 0);
@@ -4400,6 +4779,12 @@ pub func next(it: uint64): uint64 {
     if (k == K_GEN) {
         return gen_next(it);
     }
+    if (k == K_INST) {
+        let g = d_name(i_d(it), S__0it);
+        if (g != 0) {
+            return next(g);
+        }
+    }
     let f = has(it, S___next__);
     if (f == 1) {
         return 1;
@@ -4468,6 +4853,14 @@ pub func zip_error(n: uint64, m: uint64, longer: bool): uint64 {
 @overflowWrapping
 pub func next_other(it: uint64, which: uint64): uint64 {
     let a = w1(it);
+    if (which == I_BIGRANGE) {
+        if (int_zero(w2(it))) {
+            return 0;
+        }
+        bufSetU64(it, 1, int_add(a, w3(it)));
+        bufSetU64(it, 2, int_sub(w2(it), TAG | 1));
+        return a;
+    }
     if (which == I_STR) {
         let i = w2(it);
         if (i >= sn(a)) {
@@ -5208,12 +5601,12 @@ pub func put_repr(o: uint64, v: uint64): uint64 {
         }
     } else if (k == K_RANGE) {
         putl(o, "range(");
-        puti(o, w1(v));
+        put_int(o, range_part(v, 1));
         putl(o, ", ");
-        puti(o, w2(v));
-        if (w3(v) != 1) {
+        put_int(o, range_part(v, 2));
+        if (range_part(v, 3) != (TAG | 1)) {
             putl(o, ", ");
-            puti(o, w3(v));
+            put_int(o, range_part(v, 3));
         }
         putb(o, C_RPAREN);
     } else if (k == K_SLICE) {

@@ -9,6 +9,7 @@ for convenience.
 
 This is the pure Python implementation of the module.
 """
+__c__ = True  # Impy: its functions do not become methods
 
 __all__ = ['abs', 'add', 'and_', 'attrgetter', 'call', 'concat', 'contains', 'countOf',
            'delitem', 'eq', 'floordiv', 'ge', 'getitem', 'gt', 'iadd', 'iand',

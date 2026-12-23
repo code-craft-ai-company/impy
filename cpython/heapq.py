@@ -29,6 +29,7 @@ These two make it possible to view the heap as a regular Python list
 without surprises: heap[0] is the smallest item, and heap.sort()
 maintains the heap invariant!
 """
+__c__ = True  # Impy: its functions do not become methods
 
 # Original code by Kevin O'Connor, augmented by Tim Peters and Raymond Hettinger
 

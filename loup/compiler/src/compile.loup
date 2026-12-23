@@ -164,6 +164,7 @@ pub func compile(main: Source, argv: list[string], opt: Options): bytes {
         } else {
           n + "." + part
         };
+        n = real_name(n);
         if (n == "builtins" or n == "_rt" or seen.containsKey(n)) {
           continue;
         }
@@ -216,16 +217,16 @@ pub func compile(main: Source, argv: list[string], opt: Options): bytes {
             n + "." + part
           };
           if (m[0] < 0 or n != r) {
-            reach.link(k[0], n);
+            reach.link(k[0], real_name(n));
           }
         }
         if (m[0] >= 0) {
           let here = s.scopes.import_as[k[1]];
           for (j in 2..m.len()) {
             if (text(m[j]) == "*") {
-              reach.link(k[0], r);
+              reach.link(k[0], real_name(r));
             } else {
-              reach.link_name(k[0], r, text(m[j]), text(here[j - 2]));
+              reach.link_name(k[0], real_name(r), text(m[j]), text(here[j - 2]));
               reach.link(k[0], r + "." + text(m[j]));
             }
           }
@@ -311,6 +312,14 @@ pub func compile(main: Source, argv: list[string], opt: Options): bytes {
     let t = table(p, mods);
     return rt.link(p, t, mn, argt, reach);
   }
+}
+## `os.path` is another name of a module.
+func real_name(n: string): string {
+  return if (n == "os.path") {
+    "posixpath"
+  } else {
+    n
+  };
 }
 ## The module that an import of this source names, or "".
 func target(s: Source, m: list[int]): string {

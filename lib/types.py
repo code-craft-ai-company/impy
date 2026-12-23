@@ -11,7 +11,7 @@ class SimpleNamespace:
     def __repr__(self): return f"namespace({', '.join(f'{k}={v!r}' for k, v in self.__dict__.items())})"
     def __eq__(self, o): return self.__dict__ == o.__dict__ if isinstance(o, SimpleNamespace) else NotImplemented
     def __replace__(self, /, **k): return SimpleNamespace(**{**self.__dict__, **k})
-class MappingProxyType:
+class mappingproxy:
     def __init__(self, m): self._m = m
     def __getitem__(self, k): return self._m[k]
     def __iter__(self): return iter(self._m)
@@ -22,9 +22,17 @@ class MappingProxyType:
     def values(self): return self._m.values()
     def items(self): return self._m.items()
     def copy(self): return self._m.copy()
-    def __eq__(self, o): return self._m == (o._m if isinstance(o, MappingProxyType) else o)
+    def __eq__(self, o): return self._m == (o._m if isinstance(o, mappingproxy) else o)
     def __or__(self, o): return self._m | o
+    def __ror__(self, o): return o | self._m
+    def __reversed__(self): return reversed(self._m)
+    def __hash__(self): return hash(self._m)
     def __repr__(self): return f"mappingproxy({self._m!r})"
+    def __class_getitem__(cls, i): return GenericAlias(cls, i)
+mappingproxy.__module__ = "builtins"; MappingProxyType = mappingproxy
+class LazyImportType: pass
+class CapsuleType: pass
+class FrameLocalsProxyType: pass
 def coroutine(f): return f
 DynamicClassAttribute = property
 CodeType = type(_f.__code__); BuiltinMethodType = type(len); MethodWrapperType = WrapperDescriptorType = MethodDescriptorType = ClassMethodDescriptorType = type(str.join)

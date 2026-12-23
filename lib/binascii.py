@@ -1,4 +1,5 @@
 """Conversion between binary data and ASCII."""
+__c__ = True  # Impy: its functions do not become methods
 class Error(ValueError): pass
 class Incomplete(Exception): pass
 _AZ = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ"; _az = b"abcdefghijklmnopqrstuvwxyz"; _09 = b"0123456789"
@@ -13,7 +14,11 @@ def _in(d):
     return _data(d, "argument should be bytes, buffer or ASCII string, not ")
 def _data(d, msg="a bytes-like object is required, not "):
     if type(d) is bytes: return d
-    if isinstance(d, (bytes, bytearray)) or hasattr(d, "tobytes"): return bytes(d) if not hasattr(d, "tobytes") else d.tobytes()
+    if isinstance(d, (bytes, bytearray)) or hasattr(d, "tobytes"):
+        if hasattr(d, "c_contiguous") and not d.c_contiguous:
+            if msg[0] == "a" and msg[1] == " ": raise BufferError("memoryview: underlying buffer is not C-contiguous")
+            raise TypeError(f"{msg}'{type(d).__name__}'")
+        return bytes(d) if not hasattr(d, "tobytes") else d.tobytes()
     raise TypeError(f"{msg}'{type(d).__name__}'")
 def _alphabet(a, n):
     a = _data(a)
@@ -28,12 +33,13 @@ def hexlify(data, sep=None, bytes_per_sep=1):
 b2a_hex = hexlify
 def unhexlify(hexstr, /, *, ignorechars=b""):
     s = _in(hexstr); ignorechars = _data(ignorechars)
-    if ignorechars: s = bytes([c for c in s if c not in ignorechars or c in b"0123456789abcdefABCDEF"])
-    if len(s) & 1: raise Error("Odd-length string" if not ignorechars else "Odd number of hexadecimal digits")
-    try:
-        if s.isalnum() or not s: return bytes.fromhex(s.decode())
-    except ValueError: pass
-    raise Error("Non-hexadecimal digit found")
+    if s.isalnum() and not len(s) & 1:
+        try: return bytes.fromhex(s.decode())
+        except ValueError: pass
+    s = [c for c in s if c in b"0123456789abcdefABCDEF" or c not in ignorechars]
+    if any([c not in b"0123456789abcdefABCDEF" for c in s]): raise Error("Non-hexadecimal digit found")
+    if len(s) & 1: raise Error("Odd number of hexadecimal digits")
+    return bytes.fromhex(bytes(s).decode())
 a2b_hex = unhexlify
 def _bits(d, size, bits, table):
     """The digits of d, `size` bytes at a time."""
@@ -48,58 +54,39 @@ def b2a_base64(data, /, *, padded=True, wrapcol=0, newline=True, alphabet=BASE64
     return _wrap(s, wrapcol, 4) + (b"\n" if newline else b"")
 def b2a_base32(data, /, *, padded=True, wrapcol=0, alphabet=BASE32_ALPHABET):
     s, pad = _bits(_data(data), 5, 5, _alphabet(alphabet, 32)); return _wrap(s + b"=" * pad if padded else s, wrapcol, 8)
-def _maps(alphabet): return {c: i for i, c in enumerate(alphabet)}
 _no = object()
-def a2b_base64(data, /, *, strict_mode=_no, padded=True, alphabet=BASE64_ALPHABET, ignorechars=_no, canonical=False):
-    s = _in(data); m = _maps(_alphabet(alphabet, 64)); strict = bool(strict_mode) if strict_mode is not _no else ignorechars is not _no; ignore = b"" if ignorechars is _no else _data(ignorechars)
-    o = bytearray(); acc = 0; k = 0; pads = 0; done = False; first = True
-    for c in s:
-        if c == 61 and 61 not in m and padded:
-            pads += 1
-            if strict and 61 not in ignore:
-                if first: raise Error("Leading padding not allowed")
-                if k == 0: raise Error("Excess padding not allowed" if done or o else "Leading padding not allowed")
-                if k == 1: raise Error("Discontinuous padding not allowed") if False else Error(f"Invalid base64-encoded string: number of data characters ({len(o) // 3 * 4 + 1}) cannot be 1 more than a multiple of 4")
-            if k >= 2 and k + pads >= 4:
-                done = True
-                if not strict: break
-                if k + pads > 4 and 61 not in ignore: raise Error("Excess data after padding" if False else "Excess padding not allowed")
-            continue
-        v = m.get(c)
-        if v is None:
-            if strict and c not in ignore: raise Error("Only base64 data is allowed")
-            continue
-        first = False
-        if pads and strict: raise Error("Excess data after padding" if done else "Discontinuous padding not allowed")
-        pads = 0; acc = acc << 6 | v; k += 1
-        if k == 4: o += acc.to_bytes(3); acc = k = 0
-    if k:
-        if k == 1: raise Error(f"Invalid base64-encoded string: number of data characters ({len(o) // 3 * 4 + 1}) cannot be 1 more than a multiple of 4")
-        if padded and not done: raise Error("Incorrect padding")
-        if canonical and acc & (15 if k == 2 else 3): raise Error("Non-zero padding bits")
-        o += (acc >> 4).to_bytes(1) if k == 2 else (acc >> 2).to_bytes(2)
-    return bytes(o)
-def a2b_base32(data, /, *, padded=True, alphabet=BASE32_ALPHABET, ignorechars=b"", canonical=False):
-    s = _in(data); m = _maps(_alphabet(alphabet, 32)); ignorechars = _data(ignorechars); o = bytearray(); acc = k = pads = 0; count = 0
+def _decode(s, m, bits, size, name, strict, padded, ignore, canonical):
+    """The bytes for the digits in s, `bits` bits each and `size` of them to a group; ignore: what may stand between them."""
+    o = bytearray(); acc = k = pads = 0; full = size * bits // 8; bad = (1,) if size == 4 else (1, 3, 6); loose = not strict or 61 in ignore
     for c in s:
         if c == 61 and padded:
             pads += 1
-            if k == 0 and c not in ignorechars: raise Error("Excess padding not allowed" if o else "Leading padding not allowed")
-            continue
+            if k and k not in bad and k + pads <= size or loose: continue
+            if k in bad: break
+            raise Error("Excess padding not allowed" if k or o else "Leading padding not allowed")
         v = m.get(c)
         if v is None:
-            if c in ignorechars: continue
-            raise Error("Only base32 data is allowed")
-        if pads: raise Error("Excess data after padding" if k + pads >= 8 else "Discontinuous padding not allowed")
-        acc = acc << 5 | v; k += 1; count += 1
-        if k == 8: o += acc.to_bytes(5); acc = k = 0
+            if strict and c not in ignore: raise Error("Padding not allowed" if c == 61 else f"Only {name} data is allowed")
+            continue
+        if pads and not loose: raise Error("Excess data after padding" if k + pads == size else "Discontinuous padding not allowed")
+        pads = 0; acc = acc << bits | v; k += 1
+        if k == size: o += acc.to_bytes(full); acc = k = 0
     if k:
-        if k in (1, 3, 6): raise Error(f"Invalid base32-encoded string: number of data characters ({count}) cannot be 1, 3, or 6 more than a multiple of 8")
-        if padded and k + pads != 8: raise Error("Incorrect padding" if k + pads < 8 else "Excess padding not allowed")
-        n = k * 5 // 8; extra = k * 5 - n * 8
+        if k in bad: raise Error(f"Invalid {name}-encoded string: number of data characters ({len(o) // full * size + k}) cannot be {'1' if size == 4 else '1, 3, or 6'} more than a multiple of {size}")
+        if padded and k + pads < size: raise Error("Incorrect padding")
+        n = k * bits // 8; extra = k * bits - n * 8
         if canonical and acc & (1 << extra) - 1: raise Error("Non-zero padding bits")
         o += (acc >> extra).to_bytes(n)
     return bytes(o)
+def _maps(alphabet, n):
+    if not isinstance(alphabet, bytes): raise TypeError(f"argument 'alphabet' must be bytes, not {type(alphabet).__name__}")
+    _alphabet(alphabet, n); m = {c: i for i, c in enumerate(alphabet)}
+    if n < 85: m.pop(61, 0)
+    return m
+def a2b_base64(data, /, *, strict_mode=_no, padded=True, alphabet=BASE64_ALPHABET, ignorechars=_no, canonical=False):
+    ignore = b"" if ignorechars is _no else _data(ignorechars); return _decode(_in(data), _maps(alphabet, 64), 6, 4, "base64", bool(strict_mode) if strict_mode is not _no else ignorechars is not _no, padded, ignore, canonical)
+def a2b_base32(data, /, *, padded=True, alphabet=BASE32_ALPHABET, ignorechars=b"", canonical=False):
+    return _decode(_in(data), _maps(alphabet, 32), 5, 8, "base32", True, padded, _data(ignorechars), canonical)
 def _b85(d, table, pad, zero, fold):
     n = -len(d) % 4; d += bytes(n); o = bytearray(); last = len(d) - 4
     for i in range(0, len(d), 4):
@@ -111,54 +98,47 @@ def _b85(d, table, pad, zero, fold):
     return bytes(o[:len(o) - n] if n and not pad else o)
 def b2a_ascii85(data, /, *, foldspaces=False, wrapcol=0, pad=False, adobe=False):
     s = _b85(_data(data), ASCII85_ALPHABET, pad, True, foldspaces)
-    if adobe: s = b"<~" + s
-    if wrapcol:
-        wrapcol = max(2 if adobe else 1, wrapcol); l = [s[i:i + wrapcol] for i in range(0, len(s), wrapcol)]
-        if adobe and len(l[-1]) + 2 > wrapcol: l.append(b"")
-        s = b"\n".join(l)
-    return s + b"~>" if adobe else s
+    if not adobe: return _wrap(s, wrapcol)
+    if wrapcol == 1: wrapcol = 2
+    s = _wrap(b"<~" + s + b"~>", wrapcol); return s[:-3] + b"\n~>" if s[-2] == 10 else s
 def b2a_base85(data, /, *, pad=False, wrapcol=0, alphabet=BASE85_ALPHABET): return _wrap(_b85(_data(data), _alphabet(alphabet, 85), pad, False, False), wrapcol, 5)
-def _un85(s, m, ignore, what, canonical, table, zero=False, fold=False):
-    o = bytearray(); acc = k = 0
+def _un85(s, m, ignore, ascii, canonical, fold=False):
+    o = bytearray(); acc = k = 0; what = "Ascii85" if ascii else "Base85"
+    def over(at): raise Error("Ascii85 overflow" if ascii else f"Base85 overflow in hunk starting at byte {at // 5 * 5}")
     for i, c in enumerate(s):
         v = m.get(c)
         if v is not None:
             acc = acc * 85 + v; k += 1
             if k == 5:
-                if acc > 0xffffffff: raise Error(f"{what} overflow in hunk starting at byte {i - i % 5}" if not zero else "Ascii85 overflow")
-                if canonical and zero and acc == 0: raise Error("Non-canonical encoding, use 'z' for all-zero groups")
+                if acc > 0xffffffff: over(i)
+                if canonical and ascii and acc == 0: raise Error("Non-canonical encoding, use 'z' for all-zero groups")
                 o += acc.to_bytes(4); acc = k = 0
-        elif zero and c == 122:
-            if k: raise Error("'z' inside Ascii85 5-tuple")
-            o += bytes(4)
-        elif fold and c == 121:
-            if k: raise Error("'y' inside Ascii85 5-tuple")
-            o += b"    "
-        elif c in ignore: pass
-        else: raise Error(f"Non-Ascii85 digit found: {chr(c)}" if zero else f"bad {what} character at position {i}")
+        elif ascii and (c == 122 or fold and c == 121):
+            if k: raise Error(f"'{chr(c)}' inside Ascii85 5-tuple")
+            o += bytes(4) if c == 122 else b"    "
+        elif c not in ignore: raise Error(f"Non-Ascii85 digit found: {chr(c)}" if ascii else f"bad Base85 character at position {i}")
     if k:
-        if k == 1 and canonical: raise Error("Incomplete group") 
         n = 5 - k
         for _ in range(n): acc = acc * 85 + 84
-        if acc > 0xffffffff: raise Error("Ascii85 overflow" if zero else f"{what} overflow in hunk starting at byte {len(s) - k}")
-        b = acc.to_bytes(4)[:4 - n]
-        if canonical and _b85(b, table, False, False, False)[:k] != _b85(b, table, False, False, False)[:k]: raise Error("Non-canonical encoding")
-        o += b
+        if acc > 0xffffffff: over(len(s))
+        if k == 1: raise Error(f"Incomplete {what} group")
+        if canonical and (acc >> n * 8 << n * 8) // 85 ** n != acc // 85 ** n: raise Error("Non-zero padding bits")
+        o += acc.to_bytes(4)[:4 - n]
     return bytes(o)
 def a2b_ascii85(data, /, *, foldspaces=False, adobe=False, ignorechars=b"", canonical=False):
     s = _in(data)
     if adobe:
         if not s.endswith(b"~>"): raise Error("Ascii85 encoded byte sequences must end with b'~>'")
-        s = s[2 if s.startswith(b"<~") else 0:-2]
-    return _un85(s, _maps(ASCII85_ALPHABET), _data(ignorechars), "Ascii85", canonical, ASCII85_ALPHABET, True, foldspaces)
-def a2b_base85(data, /, *, alphabet=BASE85_ALPHABET, ignorechars=b"", canonical=False): a = _alphabet(alphabet, 85); return _un85(_in(data), _maps(a), _data(ignorechars), "z85" if a == Z85_ALPHABET else "base85", canonical, a)
+        s = s[:-2]; s = s[2 if s.startswith(b"<~") else 0:]
+    return _un85(s, _maps(ASCII85_ALPHABET, 85), _data(ignorechars), True, canonical, foldspaces)
+def a2b_base85(data, /, *, alphabet=BASE85_ALPHABET, ignorechars=b"", canonical=False): return _un85(_in(data), _maps(alphabet, 85), _data(ignorechars), False, canonical)
 def b2a_uu(data, /, *, backtick=False):
     d = _data(data)
     if len(d) > 45: raise Error("At most 45 bytes at once")
     t = b"`" + UU_ALPHABET[1:] if backtick else UU_ALPHABET; n = len(d); s, pad = _bits(d, 3, 6, t); return t[n:n + 1] + s + t[:1] * pad + b"\n"
 def a2b_uu(data, /):
     s = _in(data)
-    if not s: return bytes(32)
+    if not s: raise Error("Missing length byte")
     n = s[0] - 32 & 63; o = bytearray(); acc = k = 0; i = 1
     while len(o) < n:
         c = s[i] if i < len(s) else 0
@@ -206,7 +186,7 @@ def a2b_qp(data, header=False):
         else: o.append(c); i += 1
     return bytes(o)
 _crc = None
-def crc32(data, value=0, /):
+def crc32(data, crc=0, /):
     global _crc
     if _crc is None:
         t = []
@@ -214,7 +194,7 @@ def crc32(data, value=0, /):
             for _ in range(8): i = i >> 1 ^ 0xedb88320 if i & 1 else i >> 1
             t.append(i)
         _crc = t
-    c = value & 0xffffffff ^ 0xffffffff; t = _crc
+    c = crc & 0xffffffff ^ 0xffffffff; t = _crc
     for b in _data(data): c = c >> 8 ^ t[(c ^ b) & 255]
     return c ^ 0xffffffff
 def crc_hqx(data, crc, /):

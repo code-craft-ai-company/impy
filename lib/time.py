@@ -1,4 +1,6 @@
+__c__ = True  # Impy: its functions do not become methods
 import _rt
+_STRUCT_TM_ITEMS = 11
 timezone = altzone = daylight = 0; tzname = ("UTC", "UTC")
 def time(): return _rt.clock(0) / 1e9
 def time_ns(): return _rt.clock(0)

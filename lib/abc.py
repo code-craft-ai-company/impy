@@ -1,18 +1,62 @@
-_subs = {}
-def abstractmethod(f): f.__isabstractmethod__ = True; return f
-class abstractproperty(property): pass
+"""Abstract base classes. The runtime works out which methods of a class are abstract as it makes the class."""
+_token = 0
+def abstractmethod(funcobj, /): funcobj.__isabstractmethod__ = True; return funcobj
+class abstractclassmethod(classmethod):
+    __isabstractmethod__ = True
+    def __init__(self, callable, /): callable.__isabstractmethod__ = True; super().__init__(callable)
+class abstractstaticmethod(staticmethod):
+    __isabstractmethod__ = True
+    def __init__(self, callable, /): callable.__isabstractmethod__ = True; super().__init__(callable)
+class abstractproperty(property): __isabstractmethod__ = True
 class ABCMeta(type):
-    def __new__(m, name, bases, ns, /, **k): c = type.__new__(m, name, bases, ns, **k); c._abc_reg = []; [_subs.setdefault(b, []).append(c) for b in c.__mro__[1:]]; return c
-    def register(cls, sub): cls._abc_reg.append(sub); return sub
-    def __instancecheck__(cls, x): return type.__instancecheck__(cls, x) or cls.__subclasscheck__(type(x))
-    def __subclasscheck__(cls, sub):
-        if type.__subclasscheck__(cls, sub): return True
-        h = getattr(cls, "__subclasshook__", None)
-        if h is not None and (r := h(sub)) is not NotImplemented: return r
-        for c in (cls, *_subs.get(cls, ())):
-            for r in c.__dict__.get("_abc_reg", ()):
-                if issubclass(sub, r): return True
-        return False
+    def __new__(mcls, name, bases, namespace, /, **kwargs): c = type.__new__(mcls, name, bases, namespace, **kwargs); c._abc_reg = c._abc_yes = c._abc_no = (); c._abc_at = 0; return c
+    def register(cls, subclass):
+        global _token
+        if not isinstance(subclass, type): raise TypeError("Can only register classes")
+        if issubclass(subclass, cls): return subclass
+        if issubclass(cls, subclass): raise RuntimeError("Refusing to create an inheritance cycle")
+        cls._abc_reg += (_weak(subclass),); _token += 1; return subclass
+    def __instancecheck__(cls, instance, /):
+        t = type(instance)
+        try: c = instance.__class__
+        except AttributeError: c = t
+        return cls.__subclasscheck__(c) or c is not t and cls.__subclasscheck__(t)
+    def __subclasscheck__(cls, subclass, /):
+        # what is known already: tables from the id of a class to a reference that does not keep it alive
+        yes = cls._abc_yes
+        if yes and (r := yes.get(id(subclass))) is not None and _of(r) is subclass: return True
+        if cls._abc_at != _token: cls._abc_no = (); cls._abc_at = _token
+        no = cls._abc_no
+        if no and (r := no.get(id(subclass))) is not None and _of(r) is subclass: return False
+        if not isinstance(subclass, type): raise TypeError("issubclass() arg 1 must be a class")
+        at = _token; ok = _check(cls, subclass)
+        if ok:
+            if cls._abc_yes == (): cls._abc_yes = {}
+            cls._abc_yes[id(subclass)] = _weak(subclass)
+        elif at == _token:
+            if cls._abc_no == (): cls._abc_no = {}
+            cls._abc_no[id(subclass)] = _weak(subclass)
+        return ok
+    def _dump_registry(cls, file=None):
+        print(f"Class: {cls.__module__}.{cls.__qualname__}", file=file); print(f"Inv. counter: {_token}", file=file)
+        print(f"_abc_registry: {set(map(_of, cls._abc_reg))!r}", file=file)
+    def _abc_registry_clear(cls): cls._abc_reg = ()
+    def _abc_caches_clear(cls): cls._abc_yes = cls._abc_no = ()
+from _rt import weak_new as _weak, weak_get as _of
+def _check(cls, sub):
+    r = cls.__subclasshook__(sub)
+    if r is not NotImplemented:
+        if r is not True and r is not False: raise AssertionError("__subclasshook__ must return either False, True, or NotImplemented")
+        return r
+    if type.__subclasscheck__(cls, sub): return True
+    for r in cls._abc_reg:
+        if (r := _of(r)) is not None and issubclass(sub, r): return True
+    for c in type.__subclasses__(cls) if cls.__subclasses__ is type.__subclasses__ else cls.__subclasses__():
+        if issubclass(sub, c): return True
+    return False
 class ABC(metaclass=ABCMeta): __slots__ = ()
-def get_cache_token(): return 0
-def update_abstractmethods(c): return c
+def get_cache_token(): return _token
+def update_abstractmethods(cls):
+    if not hasattr(cls, "__abstractmethods__"): return cls
+    a = [n for b in cls.__bases__ for n in getattr(b, "__abstractmethods__", ()) if getattr(getattr(cls, n, None), "__isabstractmethod__", False)]
+    cls.__abstractmethods__ = frozenset(a + [n for n, v in cls.__dict__.items() if getattr(v, "__isabstractmethod__", False)]); return cls

@@ -6,7 +6,7 @@ def getcodesize(): return 4
 def ascii_iscased(c): return 65 <= c <= 90 or 97 <= c <= 122
 def ascii_tolower(c): return c + 32 if 65 <= c <= 90 else c
 def unicode_tolower(c): return _rt.sre_case(c, True)
-def unicode_iscased(c): l = _rt.sre_case(c, True); return c != l or l != _rt.sre_case(l, False)
+def unicode_iscased(c): l = _rt.sre_case(c, True); return c != l or chr(l) != chr(l).upper()
 def compile(pattern, flags, code, groups, groupindex, indexgroup):
     p = object.__new__(Pattern); p.pattern = pattern; p.flags = flags; p.groups = groups; p._index = groupindex; p._names = indexgroup; p._list = code; p._code = _rt.sre_code(code); return p
 class _Template:
@@ -42,7 +42,7 @@ def _all(p, s, pos=0, endpos=None):
         r = _rt.sre_match(code, t, a, e, 0, g, empty)
         if r is None: return
         yield r
-        a = r[2]; empty = True
+        a = r[2]; empty = a == r[1]
 def _expand(m, parts):
     t = m._t; r = m._r; l = [parts[0]]; i = 1
     while i < len(parts):
@@ -130,7 +130,7 @@ class SRE_Scanner:
         if self._at is None or self._at > self._e: return None
         r = _rt.sre_match(self.pattern._code, self._t, self._at, self._e, how, self.pattern.groups, self._empty)
         if r is None: self._at = None; return None
-        self._at = r[2]; self._empty = True
+        self._at = r[2]; self._empty = r[1] == r[2]
         return _made(self.pattern, self._s, self._t, r, self._lo, self._hi)
     def prefixmatch(self): return self._next(1)
     match = prefixmatch

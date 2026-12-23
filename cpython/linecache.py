@@ -336,3 +336,4 @@ def _register_code(code, string, name):
                 stack.append(const)
         key = _make_key(code)
         _interactive_cache[key] = entry
+_runtime = getline, getlines  # what others call here without an import

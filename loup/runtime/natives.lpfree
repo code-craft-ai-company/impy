@@ -8,16 +8,16 @@
 from mem import (bits, g_box, si, ui, unbits, zerow);
 from hooks import (h_format_exc);
 from names import (S___reduce__, S__0slots, C_0, C_CARET, C_DOT, C_GT, C_LT, C_MINUS, C_PLUS, C_p, C_x, S__0typelike, S___abs__, S___abstractmethods__, S___aiter__, S___anext__, S___call__, S___ceil__, S___dict__, S___dir__, S___divmod__, S___float__, S___floor__, S___index__, S___init__, S___new__, S___notes__, S___pow__, S___rdivmod__, S___round__, S___stdout__, S___trunc__, S__empty, S_args, S_base, S_byteorder, S_bytes_per_sep, S_capitalize, S_center, S_code, S_count, S_default, S_delete, S_end, S_endswith, S_errno, S_exceptions, S_exp, S_expandtabs, S_file, S_filename, S_find, S_flush, S_index, S_isalnum, S_isalpha, S_isascii, S_isdigit, S_islower, S_isspace, S_istitle, S_isupper, S_keepends, S_key, S_length, S_ljust, S_lower, S_lstrip, S_message, S_mod, S_name, S_name_from, S_ndigits, S_number, S_obj, S_partition, S_path, S_removeprefix, S_removesuffix, S_replace, S_reverse, S_rfind, S_rindex, S_rjust, S_rpartition, S_rsplit, S_rstrip, S_send, S_sep, S_signed, S_split, S_start, S_startswith, S_stdout, S_strerror, S_strip, S_swapcase, S_sys, S_title, S_upper, S_value, S_write, S_zfill);
-from value import (g_stack, K_GEN, count_chars, set_flags, K_STR, FALSE, I_ASTEP, I_CALL, I_CORO, K_BOUND, K_BYTES, K_CLASS, K_COMPLEX, K_FUNC, K_INST, K_LIST, K_MODULE, K_NATIVE, K_PROPERTY, K_SET, K_STATICM, NOLIMIT, NONE, NOTIMPL, TAG, TRUE, T_ALIAS, T_ASYNCGEN, T_ATTRERR, T_BASEEXC, T_BASEEXCGROUP, T_BUILTINFN, T_BYTEARRAY, T_BYTES, T_CLASSMETHOD, T_COMPLEX, T_COROUTINE, T_COROWRAP, T_DICT, T_DITEMS, T_DKEYS, T_ENUMT, T_EOFERR, T_EXCGROUP, T_FILTERT, T_FLOAT, T_FNFERR, T_FROZENDICT, T_FROZENSET, T_FUNCTION, T_GENERATOR, T_GENEXIT, T_IMPORTERR, T_INDEXERR, T_INT, T_ISDIRERR, T_ITERATOR, T_KEYERR, T_LIST, T_MAPT, T_METHOD, T_NAMEERR, T_NOTIMPLERR, T_OBJECT, T_OSERR, T_OVERFLOW, T_PERMERR, T_PROPERTY, T_RANGE, T_REVT, T_SET, T_SLICE, T_STATICMETHOD, T_STOPITER, T_STR, T_SYSEXIT, T_TUPLE, T_TYPE, T_TYPEERR, T_VALUEERR, T_ZERODIV, T_ZIPT, a32, ascii_str, builder, built, by_free, by_n, by_p, by_remove, by_room, by_splice, bytes_of, cell2, cell4, char_at, cls, drop_builder, ends, flags, flt, g_argv, g_exc, g_handled, g_nogc, g_sp, g_stopval, int_of, intern, intern_at, intern_lit, is_ascii, is_f, is_i, is_lit, is_seq, is_str, kind, known, list_add, list_clear, list_insert, list_of, list_remove, list_take, lit, push, put, putb, puti, putl, puts, putx, reverse, schars, seq_at, seq_n, seq_p, sn, sp, str_char, str_of, tuple1, tuple2, tuple3, tuple_of, vb, vbytes, vcomplex, vf, viter, vlist, vtuple, vview, w1, w2, w3, w4);
+from value import (T_DVALUES, K_ITER, I_REVDICT, I_DICT, char_len, I_STR, I_REV, I_BIGRANGE, I_RANGE, I_SEQ, g_stack, K_GEN, count_chars, set_flags, K_STR, FALSE, I_ASTEP, I_CALL, I_CORO, K_BOUND, K_BYTES, K_CLASS, K_COMPLEX, K_FUNC, K_INST, K_LIST, K_MODULE, K_NATIVE, K_PROPERTY, K_SET, K_STATICM, NOLIMIT, NONE, NOTIMPL, TAG, TRUE, T_ALIAS, T_ASYNCGEN, T_ATTRERR, T_BASEEXC, T_BASEEXCGROUP, T_BUILTINFN, T_BYTEARRAY, T_BYTES, T_CLASSMETHOD, T_COMPLEX, T_COROUTINE, T_COROWRAP, T_DICT, T_DITEMS, T_DKEYS, T_ENUMT, T_EOFERR, T_EXCGROUP, T_FILTERT, T_FLOAT, T_FNFERR, T_FROZENDICT, T_FROZENSET, T_FUNCTION, T_GENERATOR, T_GENEXIT, T_IMPORTERR, T_INDEXERR, T_INT, T_ISDIRERR, T_ITERATOR, T_KEYERR, T_LIST, T_MAPT, T_METHOD, T_NAMEERR, T_NOTIMPLERR, T_OBJECT, T_OSERR, T_OVERFLOW, T_PERMERR, T_PROPERTY, T_RANGE, T_REVT, T_SET, T_SLICE, T_STATICMETHOD, T_STOPITER, T_STR, T_SYSEXIT, T_TUPLE, T_TYPE, T_TYPEERR, T_VALUEERR, T_ZERODIV, T_ZIPT, a32, ascii_str, builder, built, by_free, by_n, by_p, by_remove, by_room, by_splice, bytes_of, cell2, cell4, char_at, cls, drop_builder, ends, flags, flt, g_argv, g_exc, g_handled, g_nogc, g_sp, g_stopval, int_of, intern, intern_at, intern_lit, is_ascii, is_f, is_i, is_lit, is_seq, is_str, kind, known, list_add, list_clear, list_insert, list_of, list_remove, list_take, lit, push, put, putb, puti, putl, puts, putx, reverse, schars, seq_at, seq_n, seq_p, sn, sp, str_char, str_of, tuple1, tuple2, tuple3, tuple_of, vb, vbytes, vcomplex, vf, viter, vlist, vtuple, vview, w1, w2, w3, w4);
 from dict import (MISSING, d_del, d_del_at, d_free, d_get, d_key, d_keys, d_n, d_name, d_put, d_set, d_take, dict_copy, set_copy, vdict);
-from types import (is_native, c_builtin, c_kind, c_meta, c_mro, classes_changed, code_flags, err, err2, exc_is, f_code, g_builtins, g_modules, i_cls, i_d, i_payload, is_class, is_exc, is_inst, is_sub, key_err, lookup, m_state, make_exc, type_of, un, vnative);
+from types import (user_dunder, m_name, g_caller, g_loaded, is_native, c_builtin, c_kind, c_meta, c_mro, classes_changed, code_flags, err, err2, exc_is, f_code, g_builtins, g_modules, i_cls, i_d, i_payload, is_class, is_exc, is_inst, is_sub, key_err, lookup, m_state, make_exc, type_of, un, vnative);
 from big import (as_i64, as_int, bobj, digit_val, g_i, g_ln, g_lp, g_quot, g_rem, int_abs, int_add, int_bits, int_cmp, int_digits, int_divmod, int_float, int_gcd, int_mod, int_modpow, int_mul, int_neg, int_negate, int_odd, int_popcount, int_pow, int_ratio, int_shl, int_shr, int_sqrt, int_sub, load, norm, put_mag, vint, vu64);
 from unicode import (TO_FOLD, TO_LOWER, TO_UPPER, U_ALPHA, U_DECIMAL, U_DIGIT, U_LOWER, U_NUMERIC, U_SPACE, U_UPPER, str_case, str_title);
 from num import (copysign, dec_float, digits, fabs, facos, facosh, fasin, fasinh, fatan, fatan2, fatanh, fcbrt, fceil, fcos, fcosh, fexp, fexpm1, ffloor, fhypot, finite, float_text, flog, flog10, flog1p, flog2, fmod, fnear, fneg, fpow, fsin, fsinh, fsqrt, ftan, ftanh, ftrunc, g_dexp, g_f, g_from, g_len, is_inf, is_nan, is_whole, pow2, read_float, spells, trim);
 from host import (clock, emit, env_var, eprint, file_exists, flush, g_fault, g_out, lossy, read_file, read_line, read_packed, remove_file, sleep_ns, write_file);
 from gc import (weak_new, g_weak_hook, g_atexit, count_objects, g_threshold, subclasses);
-from ops import (set_traceback, mod_sync, char_off, g_reclimit, attr, fields_eq, fields_set, args_room, as_float, bind, binop, call_method, callv, cmp, contains, cv0, cv1, cv2, dcall0, dcall1, dcall2, delitem, dict_set, eqi, exc_str, find, g_from_ix, g_returned, g_step, g_to_ix, getattr, getattr_opt, getitem, group_str, has, has_dunders, hash, index, inst_getattr, iter, len, make_alias, make_union, mod_get, next, no_attr, num_float, object_setattr, or_else, put_exc_repr, put_object_repr, put_repr, repr, set_add, set_op, setattr, setitem, slice_ix, to_list, to_seq, to_str, to_tuple, truth, type_setattr, unary, unhashable_as);
-from text import (writable, argk, argor, ascii, byte_of, bytes_down, bytes_like, bytes_up, bytes_via, decode, encode, format, format_builtin, has_affix, kwget, sarg, str_affix, str_all, str_capitalize, str_count, str_expandtabs, str_find, str_format, str_format_map, str_index, str_iscase, str_isident, str_isprintable, str_istitle, str_join, str_just, str_maketrans, str_partition, str_replace, str_split, str_splitlines, str_strip, str_swapcase, str_translate, str_zfill);
+from ops import (index_obj, range_len, set_traceback, mod_sync, char_off, g_reclimit, attr, fields_eq, fields_set, args_room, as_float, bind, binop, call_method, callv, cmp, contains, cv0, cv1, cv2, dcall0, dcall1, dcall2, delitem, dict_set, eqi, exc_str, find, g_from_ix, g_returned, g_step, g_to_ix, getattr, getattr_opt, getitem, group_str, has, has_dunders, hash, index, inst_getattr, iter, len, make_alias, make_union, mod_get, next, no_attr, num_float, object_setattr, or_else, put_exc_repr, put_object_repr, put_repr, repr, set_add, set_op, setattr, setitem, slice_ix, to_list, to_seq, to_str, to_tuple, truth, type_setattr, unary, unhashable_as);
+from text import (g_codec_hook, writable, argk, argor, ascii, byte_of, bytes_down, bytes_like, bytes_up, bytes_via, decode, encode, format, format_builtin, has_affix, kwget, sarg, str_affix, str_all, str_capitalize, str_count, str_expandtabs, str_find, str_format, str_format_map, str_index, str_iscase, str_isident, str_isprintable, str_istitle, str_join, str_just, str_maketrans, str_partition, str_replace, str_split, str_splitlines, str_strip, str_swapcase, str_translate, str_zfill);
 from json import (json_read, json_write);
 from sre import (simple_case, sre_code, sre_match);
 from call import (awaitable, call, g_budget, gen_close, gen_send, has_native, import_module, object_new, send_any, throw_into);
@@ -315,7 +315,12 @@ pub func n_object_reduce_ex(a: uint64, n: uint64, kw: uint64): uint64 {
     let f = lookup(type_of(bufGetU64(a, 0)), S___reduce__);
     if (f != lookup(cls(T_OBJECT), S___reduce__)) {
         g_nogc = g_nogc + 1;
-        let r = call_method(bufGetU64(a, 0), S___reduce__, 0);
+        let m = getattr(bufGetU64(a, 0), S___reduce__);
+        let r = if (m == 0) {
+            (0 as uint64)
+        } else {
+            cv0(m)
+        };
         g_nogc = g_nogc - 1;
         return r;
     }
@@ -343,7 +348,7 @@ pub func count_minus_one(m: uint64): uint64 {
     return if (m == 0) {
         (0 as uint64)
     } else {
-        TAG | (m - 1)
+        vint(m - 1)
     };
 }
 
@@ -1782,7 +1787,12 @@ pub func n_range_index(a: uint64, n: uint64, kw: uint64): uint64 {
     if (r > 1) {
         return 0;
     }
-    let s = w3(bufGetU64(a, 0));
+    let v = bufGetU64(a, 0);
+    if (r == 1 and flags(v) != 0) {
+        int_divmod(int_sub(as_int(bufGetU64(a, 1)), w1(v)), w3(v));
+        return g_quot;
+    }
+    let s = w3(v);
     if (r == 0 or not as_i64(bufGetU64(a, 1)) or s == 0) {
         return err(T_VALUEERR, "%r is not in range", bufGetU64(a, 1));
     }
@@ -1961,6 +1971,9 @@ pub func n_generator_throw(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_generator_close(a: uint64, n: uint64, kw: uint64): uint64 {
+    if (kind(bufGetU64(a, 0)) == K_ITER and a32(bufGetU64(a, 0)) == I_ASTEP) {
+        return n_iterator_close(a, n, kw);
+    }
     let t84 = gen_close(bufGetU64(a, 0));
     if (t84 == 0) {
         return 0;
@@ -3949,7 +3962,14 @@ pub func n_rt_hypot2(a: uint64, n: uint64, kw: uint64): uint64 {
 # A logarithm, also of integers too large for a float; the result goes to `g_f`.
 @overflowWrapping
 pub func logarithm(v: uint64, f: fn(float): float): uint64 {
-    let i = as_int(un(v));
+    let i = if (user_dunder(v, S___index__) != 0 and user_dunder(v, S___float__) == 0) {
+        index_obj(v)
+    } else {
+        as_int(un(v))
+    };
+    if (g_exc != 0) {
+        return 0;
+    }
     let bad = "expected a positive input";
     if (i != 0) {
         if (i == TAG or int_neg(i)) {
@@ -4360,7 +4380,7 @@ pub func n_rt_argv(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func n_rt_modules(a: uint64, n: uint64, kw: uint64): uint64 {
-    return dict_copy(g_modules, 0);
+    return g_loaded;
 }
 
 @overflowWrapping
@@ -4619,6 +4639,71 @@ pub func n_rt_weak_get(a: uint64, n: uint64, kw: uint64): uint64 {
     } else {
         o
     };
+}
+
+# How many values an iterator has left, where that is known.
+@overflowWrapping
+func n_iterator_length_hint(a: uint64, n: uint64, kw: uint64): uint64 {
+    let v = bufGetU64(a, 0);
+    let which = a32(v);
+    let o = w1(v);
+    let i = w2(v);
+    if (which == I_SEQ) {
+        return if (i < a32(o)) {
+            vint(a32(o) - i)
+        } else {
+            TAG
+        };
+    }
+    if (which == I_RANGE) {
+        return vint(range_len(o, i, w3(v)));
+    }
+    if (which == I_BIGRANGE) {
+        return i;
+    }
+    if (which == I_REV) {
+        return vint(i + 1);
+    }
+    var c: uint64 = 0;
+    if (which == I_STR) {
+        for (var j = i; j < sn(o); j = j + char_len(sp(o) + j)) {
+            c = c + 1;
+        }
+        return vint(c);
+    }
+    if (which == I_DICT) {
+        for (var j = i; j < d_n(o + 8); j = j + 1) {
+            if (d_key(o + 8, j) != 0) {
+                c = c + 1;
+            }
+        }
+        return vint(c);
+    }
+    if (which == I_REVDICT) {
+        for (var j = i + 1; j > 0; j = j - 1) {
+            if (d_key(o + 8, j - 1) != 0) {
+                c = c + 1;
+            }
+        }
+        return vint(c);
+    }
+    return NOTIMPL;
+}
+
+# The name of the module that last called something with a class name in its first argument.
+@overflowWrapping
+pub func n_rt_caller(a: uint64, n: uint64, kw: uint64): uint64 {
+    return if (g_caller == 0) {
+        NONE
+    } else {
+        m_name(g_caller)
+    };
+}
+
+@overflowWrapping
+pub func n_rt_codec_hook(a: uint64, n: uint64, kw: uint64): uint64 {
+    g_codec_hook = bufGetU64(a, 0);
+    return NONE;
 }
 
 @overflowWrapping
@@ -5914,6 +5999,15 @@ pub func call_native(id: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
         398 => {
             return n_rt_at_exit(a, n, kw);
         }
+        400 => {
+            return n_iterator_length_hint(a, n, kw);
+        }
+        402 => {
+            return n_rt_caller(a, n, kw);
+        }
+        401 => {
+            return n_rt_codec_hook(a, n, kw);
+        }
         _ => {}
     }
     return 0;
@@ -5974,7 +6068,9 @@ pub func def_natives(): void {
     def_all(T_FROZENSET, "__rsub__ 1 1 89;__or__ 1 1 102;__ror__ 1 1 103;__xor__ 1 1 104;__rxor__ 1 1 105;__and__ 1 1 106;");
     def_all(T_FROZENSET, "__rand__ 1 1 107;");
     def_all(T_DKEYS, "isdisjoint 1 1 85;");
-    def_all(T_DITEMS, "isdisjoint 1 1 85;");
+    def_all(T_DITEMS, "isdisjoint 1 1 85;__reversed__ 0 0 53;");
+    def_all(T_DVALUES, "__reversed__ 0 0 53;");
+    def_all(T_DKEYS, "__reversed__ 0 0 53;");
     def_all(T_INT, "__add__ 1 1 86;__radd__ 1 1 87;__sub__ 1 1 88;__rsub__ 1 1 89;__mul__ 1 1 90;__rmul__ 1 1 91;");
     def_all(T_INT, "__truediv__ 1 1 92;__rtruediv__ 1 1 93;__mod__ 1 1 94;__rmod__ 1 1 95;__pow__ 1 2 96;");
     def_all(T_INT, "__rpow__ 1 2 97;__lshift__ 1 1 98;__rlshift__ 1 1 99;__rshift__ 1 1 100;__rrshift__ 1 1 101;");
@@ -6031,10 +6127,11 @@ pub func def_natives(): void {
     def_all(T_FUNCTION, "__get__ 1 2 154;__call__ 0 255 155;");
     def_all(T_METHOD, "__call__ 0 255 155;");
     def_all(T_BUILTINFN, "__call__ 0 255 155;");
-    def_all(T_GENERATOR, "send 1 1 156;throw 1 3 157;close 0 0 158;__next__ 0 0 159;__iter__ 0 0 160;__aiter__ 0 0 160;");
-    def_all(T_GENERATOR, "__await__ 0 0 160;");
+    def_all(T_GENERATOR, "send 1 1 156;throw 1 3 157;close 0 0 158;__next__ 0 0 159;__iter__ 0 0 160;");
     def_all(T_COROUTINE, "send 1 1 156;throw 1 3 157;close 0 0 158;__await__ 0 0 161;");
-    def_all(T_ITERATOR, "throw 1 3 157;__iter__ 0 0 160;__aiter__ 0 0 160;__await__ 0 0 160;send 1 1 162;close 0 0 163;");
+    def_all(T_ITERATOR, "__iter__ 0 0 160;__length_hint__ 0 0 400;");
+    def_all(T_REVT, "__length_hint__ 0 0 400;");
+    def_all(T_COROWRAP, "__iter__ 0 0 160;__await__ 0 0 160;");
     def_all(T_ITERATOR, "__next__ 0 0 164;");
     def_all(T_COROWRAP, "throw 1 3 157;close 0 0 158;send 1 1 162;__next__ 0 0 164;");
     def_all(T_ASYNCGEN, "__iter__ 0 0 160;__aiter__ 0 0 160;__await__ 0 0 160;__anext__ 0 0 165;asend 1 1 166;");
@@ -6066,5 +6163,5 @@ pub func def_natives(): void {
     def_all(RT, "inst_dict 1 1 374;obj_new 1 255 375;is_abstract 1 1 376;getattr_static 2 2 377;");
     def_all(RT, "set_typelike 1 1 378;json_write 5 5 379;json_read 1 1 380;fields_set 2 255 381;");
     def_all(RT, "fields_get 2 2 382;fields_eq 3 3 383;fields_mark 3 3 384;sre_code 1 1 385;sre_match 7 7 386;");
-    def_all(RT, "sre_off 2 2 387;sre_chars 2 2 388;sre_cut 3 3 389;sre_case 2 2 390;weak_new 1 1 395;weak_get 1 1 396;weak_hook 1 1 397;at_exit 1 1 398;");
+    def_all(RT, "sre_off 2 2 387;sre_chars 2 2 388;sre_cut 3 3 389;sre_case 2 2 390;weak_new 1 1 395;weak_get 1 1 396;weak_hook 1 1 397;codec_hook 1 1 401;caller 0 0 402;at_exit 1 1 398;");
 }

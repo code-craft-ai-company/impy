@@ -4,6 +4,11 @@ class _MT:
 MISSING = _MT()
 class _KW: pass
 KW_ONLY = _KW
+class _DataclassParams:
+    __slots__ = ("init", "repr", "eq", "order", "unsafe_hash", "frozen", "match_args", "kw_only", "slots", "weakref_slot")
+    def __init__(self, *a):
+        for n, v in zip(self.__slots__, a): setattr(self, n, v)
+    def __repr__(self): return f"_DataclassParams({','.join([f'{n}={getattr(self, n)!r}' for n in self.__slots__])})"
 class FrozenInstanceError(AttributeError): pass
 class Field:
     def __init__(self, default, default_factory, init, repr, hash, compare, metadata, kw_only, doc):
@@ -16,15 +21,15 @@ class InitVar:
     def __init__(self, t): self.type = t
     def __class_getitem__(cls, t): return InitVar(t)
 def dataclass(cls=None, /, *, init=True, repr=True, eq=True, order=False, unsafe_hash=False, frozen=False, match_args=True, kw_only=False, slots=False, weakref_slot=False):
-    def wrap(c): return _process(c, init, repr, eq, order, unsafe_hash, frozen, match_args, kw_only, slots)
+    def wrap(c): return _process(c, init, repr, eq, order, unsafe_hash, frozen, match_args, kw_only, slots, weakref_slot)
     return wrap if cls is None else wrap(cls)
-def _process(cls, init, repr_, eq, order, uhash, frozen, match_args, kw_only, slots):
+def _process(cls, init, repr_, eq, order, uhash, frozen, match_args, kw_only, slots, weakref_slot=False):
     fs = {}
     for b in reversed(cls.__mro__[1:]):
         if "__dataclass_fields__" in b.__dict__:
             fs.update(b.__dict__["__dataclass_fields__"]); p = b.__dict__["__dataclass_params__"]
-            if frozen and not p["frozen"]: raise TypeError("cannot inherit frozen dataclass from a non-frozen one")
-            if p["frozen"] and not frozen: raise TypeError("cannot inherit non-frozen dataclass from a frozen one")
+            if frozen and not p.frozen: raise TypeError("cannot inherit frozen dataclass from a non-frozen one")
+            if p.frozen and not frozen: raise TypeError("cannot inherit non-frozen dataclass from a frozen one")
     kwo = kw_only
     for n, t in cls.__annotations__.items():
         if t is KW_ONLY or t == "KW_ONLY": kwo = True; continue
@@ -41,7 +46,7 @@ def _process(cls, init, repr_, eq, order, uhash, frozen, match_args, kw_only, sl
         if repr(getattr(t, "__origin__", t)) == "typing.ClassVar" or isinstance(t, str) and t.split("[")[0].endswith("ClassVar"): f._kind = 1
         elif isinstance(t, InitVar) or t is InitVar: f._kind = 2
         fs[n] = f
-    cls.__dataclass_fields__ = fs; cls.__dataclass_params__ = {"init": init, "repr": repr_, "eq": eq, "order": order, "frozen": frozen}
+    cls.__dataclass_fields__ = fs; cls.__dataclass_params__ = _DataclassParams(init, repr_, eq, order, uhash, frozen, match_args, kw_only, slots, weakref_slot)
     allf = [f for f in fs.values() if f._kind != 1]; real = [f for f in allf if f._kind == 0]; ini = [f for f in allf if f.init]
     pos = [f for f in ini if not f.kw_only]; kws = [f for f in ini if f.kw_only]; seen = None
     for f in pos:

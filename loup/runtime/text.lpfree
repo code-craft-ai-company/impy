@@ -6,14 +6,14 @@
 from mem import (copyb, eqb, si, stop, ui, unbits, zerow);
 from hooks import (h_call, h_to_int);
 from names import (C_0, C_1, C_9, C_BANG, C_CARET, C_COLON, C_COMMA, C_DOT, C_EQUALS, C_GT, C_HASH, C_LBRACE, C_LBRACKET, C_LPAREN, C_LT, C_MINUS, C_PERCENT, C_PLUS, C_QUERY, C_QUOTE, C_RBRACE, C_RBRACKET, C_RPAREN, C_SEMI, C_STAR, C_UE, C_UF, C_UG, C_UL, C_UNDER, C_UX, C_a, C_b, C_c, C_d, C_e, C_f, C_g, C_h, C_i, C_j, C_l, C_n, C_o, C_r, C_s, C_u, C_x, C_z, S___float__, S___format__, S___getitem__, S___index__, S___int__, S___missing__, S__empty, S_backslashreplace, S_count, S_encoding, S_errors, S_ignore, S_keepends, S_maxsplit, S_replace, S_sep, S_strict, S_tabsize, S_xmlcharrefreplace);
-from value import (FALSE, K_BYTES, K_COMPLEX, K_LIST, K_STR, K_TUPLE, NOLIMIT, NONE, TAG, TRUE, T_INDEXERR, T_LOOKUPERR, T_OVERFLOW, T_STR, T_TYPEERR, T_UNIDECERR, T_UNIENCERR, T_VALUEERR, ascii_str, builder, built, by_n, by_p, char_at, char_len, cls, count_chars, drop_builder, ends, flags, flt, g_exc, g_sp, intern, intern_at, is_ascii, is_f, is_lit, is_seq, is_str, kind, known, lit, push, put, putb, putc, putl, putn, puts, putu, putx, reverse, schars, seq_at, seq_n, seq_p, sn, sp, str_char, str_of, str_room, tuple3, vb, vbytes, vi32, vlist, vtuple, w1, w2);
+from value import (tuple2, FALSE, K_BYTES, K_COMPLEX, K_LIST, K_STR, K_TUPLE, NOLIMIT, NONE, TAG, TRUE, T_INDEXERR, T_LOOKUPERR, T_OVERFLOW, T_STR, T_TYPEERR, T_UNIDECERR, T_UNIENCERR, T_VALUEERR, ascii_str, builder, built, by_n, by_p, char_at, char_len, cls, count_chars, drop_builder, ends, flags, flt, g_exc, g_sp, intern, intern_at, is_ascii, is_f, is_lit, is_seq, is_str, kind, known, lit, push, put, putb, putc, putl, putn, puts, putu, putx, reverse, schars, seq_at, seq_n, seq_p, sn, sp, str_char, str_of, str_room, tuple3, vb, vbytes, vi32, vlist, vtuple, w1, w2);
 from dict import (MISSING, d_get, d_key, d_n, d_set, d_val, is_dict, vdict);
 from types import (err, err_str, exc_is, key_err, lookup, tname, un, user_dunder);
 from big import (as_i64, as_int, g_i, int_float, int_neg, put_mag);
 from unicode import (TO_LOWER, TO_TITLE, TO_UPPER, U_HIDDEN, U_IDMORE, U_IDSTART, U_LOWER, U_SPACE, U_TITLE, U_UPPER, put_case, put_lower, str_case, ualnum, uis);
 from num import (digits, fabs, finite, fsign, g_dexp, g_f, is_digit, is_inf, is_nan, put_digits, put_exp, put_expo, put_fixed, put_float, put_general);
 from host import (g_bad, utf8_valid);
-from ops import (own_native, args_room, as_float, char_off, dcall0, dcall1, find, getattr, getitem, has, has_dunders, index, iter, len, put_escape, repr, rfind, to_list, to_seq, to_str, truth);
+from ops import (cv3, own_native, args_room, as_float, char_off, dcall0, dcall1, find, getattr, getitem, has, has_dunders, index, iter, len, put_escape, repr, rfind, to_list, to_seq, to_str, truth);
 
 # A keyword argument, or 0.
 @overflowWrapping
@@ -1681,7 +1681,7 @@ pub func format(v: uint64, spec: uint64): uint64 {
             }
             return un(r);
         }
-        if (sn(spec) == 0 and (un(v) == v or not own_native(v, S___format__))) {
+        if (sn(spec) == 0) {
             return to_str(v);
         }
         if (un(v) != v) {
@@ -2596,6 +2596,18 @@ pub func byte_of(v: uint64): uint64 {
 
 # ---------------------------------------------------------------- codecs
 # 1 utf-8, 2 utf-8-sig, 3 ascii, 4 latin-1, 16/32 with byte order mark, 17/33 little end first, 18/34 big end first.
+pub var g_codec_hook: uint64 = 0; # what lib/_codecs.py does for the other ones
+pub const OTHER_CODEC: uint64 = 99;
+
+@overflowWrapping
+func other_codec(o: uint64, e: uint64, er: uint64, way: uint64): uint64 {
+    return cv3(g_codec_hook, o, tuple2(e, way), if (er == 0) {
+        S_strict
+    } else {
+        er
+    });
+}
+
 @overflowWrapping
 pub func codec(e: uint64): uint64 {
     let o = builder();
@@ -2642,7 +2654,11 @@ pub func codec(e: uint64): uint64 {
     if (is_lit(t, "utf32be")) {
         return 34;
     }
-    return err(T_LOOKUPERR, "unknown encoding: %s", s);
+    return if (g_codec_hook != 0) {
+        OTHER_CODEC
+    } else {
+        err(T_LOOKUPERR, "unknown encoding: %s", s)
+    };
 }
 
 @overflowWrapping
@@ -2708,6 +2724,9 @@ pub func encode(a: uint64, n: uint64, kw: uint64): uint64 {
         let k = codec(e);
         if (k == 0) {
             return 0;
+        }
+        if (k == OTHER_CODEC) {
+            return other_codec(bufGetU64(a, 0), e, er, TRUE);
         }
         c = k;
     }
@@ -2888,6 +2907,9 @@ pub func decode(a: uint64, n: uint64, kw: uint64): uint64 {
         let k = codec(e);
         if (k == 0) {
             return 0;
+        }
+        if (k == OTHER_CODEC) {
+            return other_codec(bufGetU64(a, 0), e, er, FALSE);
         }
         c = k;
     }
