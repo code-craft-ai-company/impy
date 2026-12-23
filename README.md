@@ -95,15 +95,16 @@ Milliseconds on one 4-core cloud machine, best of five to seven runs:
 
 | | Impy | CPython 3.15.3 |
 |---|---|---|
-| `fib(27)` | 21 | 15 |
-| 1M-step integer loop past 2³¹ | 35 | 35 |
-| Mandelbrot 100×100 | 15 | 10 |
-| 200k objects made by `__add__` | 33 | 17 |
-| sieve to 500k | 39 | 22 |
-| 500k dict updates | 35 | 21 |
-| 200k string operations | 22 | 13 |
+| `fib(27)` | 22 | 17 |
+| 1M-step integer loop past 2³¹ | 46 | 49 |
+| Mandelbrot 100×100 | 20 | 14 |
+| 200k objects made by `__add__` | 39 | 23 |
+| sieve to 500k | 51 | 28 |
+| 500k dict updates | 39 | 30 |
+| 200k string operations | 32 | 16 |
 
-So Impy is **slower than CPython** at present, by up to 2 times here (level on the integer loop).
+So Impy is **slower than CPython** at present, by up to 2 times here (level on the integer loop). Function and method calls take 1.3 to 1.6
+times as long, generators nearly 3 times.
 Turning floats into text and `json` are level with CPython; creating and comparing dataclasses takes twice as long. `json` with `sort_keys`,
 `default`, hooks or subclasses of the plain types runs in Python instead, about 35 times slower.
 

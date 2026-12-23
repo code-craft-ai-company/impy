@@ -341,24 +341,38 @@ pub func d_del(d: uint64, k: uint64): uint64 {
     };
 }
 
+# Whether an interned name is surely not in a table without an index.
+@overflowWrapping
+pub func d_lacks(d: uint64, k: uint64): bool {
+    var e = bufGetU32(d, 0);
+    let end = e + bufGetU32(d, 1) * 24;
+    if (e == end) {
+        return true;
+    }
+    if (bufGetU32(d, 4) != 0) {
+        return false;
+    }
+    let h = str_hash(k);
+    while (e != end) {
+        if (bufGetU32(e, 0) == h) {
+            return false;
+        }
+        e = e + 24;
+    }
+    return true;
+}
+
 # Lookup by an interned name, which cannot fail.
 @overflowWrapping
 pub func d_name(d: uint64, k: uint64): uint64 {
     let n = bufGetU32(d, 1);
     var e = bufGetU32(d, 0);
     if (bufGetU32(d, 4) == 0) {
-        for (var i: uint64 = 0; i < n; i = i + 1) {
-            if (bufGetU64(e, 1) == k) {
-                return bufGetU64(e, 2);
-            }
-            e = e + 24;
-        }
-        e = bufGetU32(d, 0);
         let h = str_hash(k);
         for (var i: uint64 = 0; i < n; i = i + 1) {
             if (bufGetU32(e, 0) == h) {
                 let x = bufGetU64(e, 1);
-                if (is_str(x) and str_eq(x, k)) {
+                if (x == k or (is_str(x) and str_eq(x, k))) {
                     return bufGetU64(e, 2);
                 }
             }

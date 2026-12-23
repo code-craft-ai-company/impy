@@ -7,14 +7,12 @@
 from mem import (call_code, copyw, malloc, obj, ui, zerow);
 from hooks import (h_call_native, h_construct, h_sort_list);
 from names import (C_DOT, C_QUOTE, C_s, S__0slots, S___abstractmethods__, S___await__, S___call__, S___cause__, S___class_getitem__, S___classcell__, S___context__, S___dict__, S___eq__, S___hash__, S___init__, S___init_subclass__, S___isabstractmethod__, S___mro_entries__, S___new__, S___orig_bases__, S___origin__, S___qualname__, S___set_name__, S___slots__, S_args, S_close, S_metaclass, S_name, S_replace, S_send, S_sorted, S_throw);
-from value import (FALSE, I_ASTEP, I_CORO, K_AGVAL, K_BOUND, K_CELL, K_CLASS, K_CLASSM, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_MODULE, K_NATIVE, K_PROPERTY, K_STATICM, K_SUPER, NONE, TRUE, T_ALIAS, T_BASEEXC, T_BOOL, T_BYTEARRAY, T_DICT, T_ELLIPSIST, T_FEXISTS, T_FNFERR, T_FUNCTION, T_GENERATOR, T_GENEXIT, T_IMPORTERR, T_ISDIRERR, T_LIST, T_MODNOTFOUND, T_NONETYPE, T_NOTDIRERR, T_OBJECT, T_OSERR, T_PERMERR, T_RANGE, T_RECERR, T_RUNTIMEERR, T_SET, T_SLICE, T_STOPASYNC, T_STOPITER, T_TIMEOUTERR, T_TYPE, T_TYPEERR, T_VALUEERR, a32, ascii_str, builder, built, by_n, cell1, cell3, cls, flags, g_exc, g_handled, g_nogc, g_sent, g_sp, g_stack_end, g_stopval, int_of, intern, intern_at, is_i, is_str, kind, list_add, list_of, list_remove, lit, push, putb, putl, puts, putu, seq_at, seq_n, seq_p, set_flags, sn, sp, str_eq, tuple_of, vlist, vtuple, w1, w2, w3, w4);
+from value import (g_stack, FALSE, I_ASTEP, I_CORO, K_AGVAL, K_BOUND, K_CELL, K_CLASS, K_CLASSM, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_MODULE, K_NATIVE, K_PROPERTY, K_STATICM, K_SUPER, NONE, TRUE, T_ALIAS, T_BASEEXC, T_BOOL, T_BYTEARRAY, T_DICT, T_ELLIPSIST, T_FEXISTS, T_FNFERR, T_FUNCTION, T_GENERATOR, T_GENEXIT, T_IMPORTERR, T_ISDIRERR, T_LIST, T_MODNOTFOUND, T_NONETYPE, T_NOTDIRERR, T_OBJECT, T_OSERR, T_PERMERR, T_RANGE, T_RECERR, T_RUNTIMEERR, T_SET, T_SLICE, T_STOPASYNC, T_STOPITER, T_TIMEOUTERR, T_TYPE, T_TYPEERR, T_VALUEERR, a32, ascii_str, builder, built, by_n, cell1, cell3, cls, flags, g_exc, g_handled, g_nogc, g_sent, g_sp, g_stack_end, g_stopval, int_of, intern, intern_at, is_i, is_str, kind, list_add, list_of, list_remove, lit, push, putb, putl, puts, putu, seq_at, seq_n, seq_p, set_flags, sn, sp, str_eq, tuple_of, vlist, vtuple, w1, w2, w3, w4);
 from dict import (MISSING, d_del, d_key, d_len, d_n, d_name, d_put, d_room, d_set, d_val, is_dict, vdict);
 from types import (GEN_DONE, INFO_SIMPLE, c_builtin, c_kind, c_meta, c_mro, c_name, cache_clear, code_at, code_flags, code_npos, code_param, code_slots, err, err_str, exc_is, f_code, f_defaults, f_kwdefaults, f_qualname, g_modules, gen_func, i_cls, i_d, i_payload, is_a, is_class, is_inst, is_native, is_sub, lookup, lookup_user, m_name, m_state, make_exc, plural, seq_has, tname, type_of, un, vclass, vfunc, vinst);
-from ops import (NATIVE_FIELDS_SET, args_room, bind, callk, cv0, cv1, dcall0, dcall2, find, g_returned, getattr, getattr_opt, has, info, info_init, iter, len, next, rfind, setattr, stop_value, to_list, to_seq);
+from ops import (call_here, g_depth, g_reclimit, NATIVE_FIELDS_SET, args_room, bind, callk, cv0, cv1, dcall0, dcall2, find, g_returned, getattr, getattr_opt, has, info, info_init, iter, len, next, rfind, setattr, stop_value, to_list, to_seq);
 
 pub var g_budget: int = 0; # calls of `rt_poll` left before a program counts as running away
-pub var g_depth: uint64 = 0;
-pub var g_reclimit: uint64 = 0;
 pub var g_ystate: int = 0; # where the generator that just yielded goes on; -1 when it did not yield
 pub var g_yfdone: uint64 = 0; # the inner iterator of `yield from` returned
 
@@ -259,6 +257,17 @@ pub func call_with(f: uint64, s: uint64, a: uint64, n: uint64, kw: uint64): uint
             if (r != FALSE) {
                 return r;
             }
+        }
+        if (kw == 0 and n < 32) {
+            let p = g_sp;
+            bufSetU64(p, 0, s);
+            for (var i: uint64 = 0; i < n; i = i + 1) {
+                bufSetU64(p, i + 1, bufGetU64(a, i));
+            }
+            g_sp = p + n * 8 + 8;
+            let r = call_here(f, p, n + 1, 0);
+            g_sp = p;
+            return r;
         }
     }
     let had = g_sp;

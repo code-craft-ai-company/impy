@@ -27,9 +27,11 @@ call_builtin
 call_class
 call_code
 call_func
+call_here
 call_native
 call_native__thunk
 call_with
+callq
 callv
 catchable
 cell_new
@@ -58,6 +60,7 @@ d_add
 d_find
 d_free
 d_get
+d_lacks
 d_link
 d_name
 d_quick
@@ -204,6 +207,7 @@ n_str_upper
 names_find
 names_put
 nargs
+native_here
 near_float
 new_spec
 next

@@ -17,8 +17,9 @@ sed -i -E '/^define i64 @(n_[a-zA-Z0-9_]+|call_native)\(/s/ noredzone \{$/ noinl
 awk -f size.awk hot.txt "$t.ll" >"$t.sized"; mv "$t.sized" "$t.ll"
 flags=(--target=wasm32-unknown-unknown -mbulk-memory -msign-ext -mnontrapping-fptoint)
 # Through assembler text, because Loup's inline assembler lines only make sense to the text assembler, whose own
-# type checker does not know what they do.
-clang "${flags[@]}" -O2 -Wno-override-module -S "$t.ll" -o "$t.s"
+# type checker does not know what they do. The loops stay as written: `memory.fill` and `memory.copy` leave compiled code, which
+# costs more than the few words most of them clear or copy, and unrolling them only adds code.
+clang "${flags[@]}" -O2 -fno-unroll-loops -mllvm -disable-loop-idiom-memset -mllvm -disable-loop-idiom-memcpy -Wno-override-module -S "$t.ll" -o "$t.s"
 clang "${flags[@]}" -Wa,--no-type-check -c "$t.s" -o "$t.o"
 # Loup marks @cexport functions as used but does not export them on wasm32, so name them (docs/loup-issues-runtime.md)
 exports=$(grep -A3 '^@cexport' main.lpfree | sed -n 's/^pub func \([a-z0-9_]*\)(.*/--export=\1/p'
