@@ -83,7 +83,7 @@ Python variables are not stored in saved games: after a load, scripted actors co
 
 ## What is not Python
 
-- No `eval`, `exec`, `compile`, metaclass `__prepare__`, or importing files that were not known when the program was compiled (`-m` adds one).
+- No `eval`, `exec`, `compile`, or importing files that were not known when the program was compiled (`-m` adds one).
 - The library has these modules, most of them CPython's own Python source ([which, and what is changed](cpython/README.md)):
   `abc annotationlib argparse array asyncio atexit base64 binascii bisect calendar cmath cmd codecs collections colorsys configparser
   contextlib contextvars copy copyreg csv dataclasses datetime decimal difflib email enum errno filecmp fileinput fnmatch fractions
@@ -96,6 +96,7 @@ Python variables are not stored in saved games: after a load, scripted actors co
   `zipfile`), `sqlite3`, `ctypes`, `unicodedata`, `xml`, `zoneinfo`, `ast`, `dis`, `tokenize`, and encodings other than UTF, ASCII and Latin-1.
 - Objects go when the collector runs, not at once: `__del__`, weak references and unclosed files behave accordingly. There are no frames
   (`sys._getframe`), and `x.f(g())` looks up `f` after calling `g`.
+- **`secrets`, `os.urandom` and `random.SystemRandom` are not secure**: their bytes come from the clock. Do not make keys, tokens or passwords with them.
 - An `int` of more than 4300 digits converts to and from text, where CPython refuses.
 - Files are UTF-8 text only (`"rb"` works on UTF-8 content); there is no directory listing. Standard input is read whole before the first line is returned.
 - `range` stops at 64 bits, `globals()` and a module's `__dict__` are copies, and the text of some error messages differs.

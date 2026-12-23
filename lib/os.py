@@ -89,6 +89,7 @@ def urandom(size, /):
     """Bytes that a program cannot foresee, but no more than that: they come from the clock. Not for secrets."""
     global _pool, _ready
     if size < 0: raise ValueError("negative argument not allowed")
+    if size > 0x7fffffffffffffff: raise OverflowError("Python int too large to convert to C int")
     if len(_ready) < size:
         from _sha2 import sha512
         _pool += _rt.clock(0).to_bytes(16) + _rt.clock(1).to_bytes(16); l = [_ready]; n = size - len(_ready)

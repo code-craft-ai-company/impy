@@ -11,7 +11,8 @@ def const(v):
     if isinstance(v, float): return str(struct.unpack("<q", struct.pack("<d", v))[0]) + "f"
     if isinstance(v, complex): return const(v.imag)[:-1] + "j"
     if isinstance(v, bytes): return "b" + q("".join(map(chr, v)).encode())
-    return q("".join("�" if 0xD800 <= ord(c) < 0xE000 else c for c in v).encode())
+    # the parser writes a surrogate as two characters
+    return q("".join("\U0010ffff" + chr(0x10F000 + ord(c) - 0xD800) if 0xD800 <= ord(c) < 0xE000 else c for c in v).encode())
 def d(n):
     if isinstance(n, list): return "[" + " ".join(map(d, n)) + "]"
     if isinstance(n, ast.Constant): return f"(Constant {const(n.value)})"

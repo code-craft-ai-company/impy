@@ -6,7 +6,7 @@
 ```bash
 git clone --depth 1 --branch v3.15.3 --filter=blob:none --sparse https://github.com/python/cpython
 git -C cpython sparse-checkout set Lib
-python3.15 tests/cpython.py $IMPY cpython/Lib/test                      # all of files.txt, about six minutes with 4 cores
+python3.15 tests/cpython.py $IMPY cpython/Lib/test                      # all of files.txt, about eight minutes with 4 cores
 python3.15 tests/cpython.py $IMPY cpython/Lib/test test_enum test_re    # some
 ```
 
