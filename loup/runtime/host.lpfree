@@ -43,11 +43,14 @@ extern native "c" func h_native_size(): int32;
 @symbol("h_native_take")
 extern native "c" func h_native_take(p: uint32): void;
 
+@symbol("h_native_give")
+extern native "c" func h_native_give(p: uint32, n: uint32): void;
+
 # Where they are imported from: Loup has no way to say it, the default being `env`.
 @naked
 @unsafe("assembler directives only")
 pub func import_names(): void {
-    asm { ".import_module h_print, impy_host" ".import_name h_print, h_print" ".import_module h_eprint, impy_host" ".import_name h_eprint, h_eprint" ".import_module h_read, impy_host" ".import_name h_read, h_read" ".import_module h_error, impy_host" ".import_name h_error, h_error" ".import_module h_copy, impy_host" ".import_name h_copy, h_copy" ".import_module h_write, impy_host" ".import_name h_write, h_write" ".import_module h_packed, impy_host" ".import_name h_packed, h_packed" ".import_module h_unpack, impy_host" ".import_name h_unpack, h_unpack" ".import_module h_remove, impy_host" ".import_name h_remove, h_remove" ".import_module h_exists, impy_host" ".import_name h_exists, h_exists" ".import_module h_env, impy_host" ".import_name h_env, h_env" ".import_module h_clock, impy_host" ".import_name h_clock, h_clock" ".import_module h_sleep, impy_host" ".import_name h_sleep, h_sleep" ".import_module h_exit, impy_host" ".import_name h_exit, h_exit" ".import_module h_native_open, impy_host" ".import_name h_native_open, h_native_open" ".import_module h_native_sym, impy_host" ".import_name h_native_sym, h_native_sym" ".import_module h_native_call, impy_host" ".import_name h_native_call, h_native_call" ".import_module h_native_size, impy_host" ".import_name h_native_size, h_native_size" ".import_module h_native_take, impy_host" ".import_name h_native_take, h_native_take" "return" }
+    asm { ".import_module h_print, impy_host" ".import_name h_print, h_print" ".import_module h_eprint, impy_host" ".import_name h_eprint, h_eprint" ".import_module h_read, impy_host" ".import_name h_read, h_read" ".import_module h_error, impy_host" ".import_name h_error, h_error" ".import_module h_copy, impy_host" ".import_name h_copy, h_copy" ".import_module h_write, impy_host" ".import_name h_write, h_write" ".import_module h_packed, impy_host" ".import_name h_packed, h_packed" ".import_module h_unpack, impy_host" ".import_name h_unpack, h_unpack" ".import_module h_remove, impy_host" ".import_name h_remove, h_remove" ".import_module h_exists, impy_host" ".import_name h_exists, h_exists" ".import_module h_env, impy_host" ".import_name h_env, h_env" ".import_module h_clock, impy_host" ".import_name h_clock, h_clock" ".import_module h_sleep, impy_host" ".import_name h_sleep, h_sleep" ".import_module h_exit, impy_host" ".import_name h_exit, h_exit" ".import_module h_native_open, impy_host" ".import_name h_native_open, h_native_open" ".import_module h_native_sym, impy_host" ".import_name h_native_sym, h_native_sym" ".import_module h_native_call, impy_host" ".import_name h_native_call, h_native_call" ".import_module h_native_size, impy_host" ".import_name h_native_size, h_native_size" ".import_module h_native_take, impy_host" ".import_name h_native_take, h_native_take" ".import_module h_native_give, impy_host" ".import_name h_native_give, h_native_give" "return" }
 }
 
 pub var g_out: uint64 = 0; # bytes object with what is not printed yet
@@ -198,6 +201,11 @@ pub func nat_size(): uint64 {
 @overflowWrapping
 pub func nat_take(p: uint64): void {
     h_native_take(p as uint32);
+}
+
+@overflowWrapping
+pub func nat_give(p: uint64, n: uint64): void {
+    h_native_give(p as uint32, n as uint32);
 }
 
 # Standard input can only be read whole, so read it once and hand out lines, or 0 at the end.

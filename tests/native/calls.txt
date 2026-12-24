@@ -1,0 +1,51 @@
+[1, 4, 9] 45 [5] [20]
+[6, 7] [12, 14] apply(xs: list[int], f: Callable[[int], int]) -> list[int]
+  TypeError: argument 'f' must be Callable[[int], int], not int
+  TypeError: argument 'f' must be Callable[[int], int], not NoneType
+  TypeError: <lambda>() takes 0 positional arguments but 1 was given
+  TypeError: a function called by apply() returned a value of type str that Loup does not expect
+  OverflowError: a function called by apply() returned a number that does not fit
+True not this one
+nothing | text | 'k' | 
+  Mine: 
+(True, 1.5, 'tekst é', b'ab', [1, 2], {'a': 1}, None, (7, 'x'), <Colour.Blue: 2>) Shape.Pair(3, 'p') cow Vec(x=1.0, y=2.0, tag=None)
+('back\x00é', <Colour.Green: 1>, [Vec(x=1.0, y=0.5, tag=None), Vec(x=2.0, y=0.5, tag=None)]) goat (b'\x00\x01', {1: True})
+ok 2
+  TypeError: a function called by result() raised LoupError, whose error is a value of type int that Loup does not expect
+  TypeError: a function called by result() raised LoupError, whose error is a value of type NoneType that Loup does not expect
+bad 7 worse
+18
+50
+  RecursionError: maximum recursion depth exceeded
+20
+  2 w2
+  5 w2 w5
+2 5 5 w2 w5
+  ValueError: argument 'self' was only lent to a function that has returned
+  ValueError: argument 'self' was only lent to a function that has returned
+  w2 5   w5 5   RuntimeError: the object is in use by the call that led here
+  RuntimeError: the object is in use by the call that led here
+  RuntimeError: the object is in use by the call that led here
+  3
+5 w2 w5 same one
+  LoupError: Oops.Bad(4)
+  Mine: in a rule
+w2 w5 same one still works
+True
+  RuntimeError: the object was lent to be read, not changed
+  RuntimeError: the object was lent to be read, not changed
+  RuntimeError: the object was lent to be read, not changed
+Vec(x=3.0, y=70.0, tag='moved')
+Vec(x=4.0, y=4.0, tag=None) Vec(x=3.0, y=70.0, tag='moved')
+2 Handler(name='h') 200
+0
+  AttributeError: Python cannot use f: it is a function, which Loup cannot give
+  TypeError: Python cannot call both(): the type of its argument `f` does not cross yet
+  TypeError: Python cannot call adder(): what it returns does not cross yet
+0
+300
+0
+True
+900000 100000
+True
+leaving

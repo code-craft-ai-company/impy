@@ -70,9 +70,10 @@ Module state lives as long as the program, as in Python.
 | `Option[T]` | `None` or the value |
 | `tuple[A, B]` | `tuple` |
 | a class, struct or enum | an object of its Python class |
+| `fn(A, B): R`, as a parameter or a field that is set | any callable: see [Functions of Python](#functions-of-python) |
 | `Result[T, E]`, as what a function returns | the value, or `LoupError` is raised |
 
-Lists and dicts are copied, so a function that asks to change one (`edits`) cannot be called. Functions (`fn` types), generic classes and
+Lists and dicts are copied, so a function that asks to change one (`edits`) cannot be called. Loup's own functions, generic classes and
 interfaces do not cross yet. What uses one is still there, and raises `TypeError` with the reason when it is called.
 
 `from impy import LoupError` gives the exception for `Err(error)`; its `error` is the value.
@@ -134,6 +135,57 @@ everything with `pub from`.
 Memory that an object holds in the module is given back when Impy's collector finds the Python object gone. That is not at once, and the
 collector counts Python objects, not what they hold: close what has a `close`. Nothing is given back when the program ends.
 
+## Functions of Python
+
+```
+@mode(host.native)
+# farm.loup
+pub enum Fault { Full, Broken { what: string } }
+pub unique class Farm {
+    pub var sheep: int = 0;
+    var rules: list[fn(edits Farm, int): Result[void, Fault]] = [];
+    pub modifier func rule(f: fn(edits Farm, int): Result[void, Fault]): void { this.rules.push(f); }
+    pub modifier func day(n: int): Result[int, Fault] {
+        for (i in 0..this.rules.length()) {
+            let f = this.rules[i];
+            f(edits: this, n)?;
+        }
+        return Ok(this.sheep);
+    }
+}
+```
+
+```python
+from impy import LoupError
+from farm import Farm, Fault
+def breed(farm, n):
+    farm.sheep += n
+    if farm.sheep > 5: raise LoupError(Fault.Full)
+farm = Farm()
+farm.rule(breed)
+print(farm.day(2), farm.day(3))         # 2 5
+try: farm.day(1)
+except LoupError as e: print(e)         # Fault.Full
+```
+
+A function, a method, a class or anything else that can be called can be given where Loup asks for an `fn` type. Its arguments and its
+result cross as in any other call. Loup can keep it, in a list or a field, and call it later; it is held until Loup lets go of it, which
+Impy notices when it next gives the module a function.
+
+- **An exception** ends the call that Loup is in, and comes out of the Python call that led there as the same object. Loup code between
+  sees an exception that it can catch. Where Loup expects a `Result`, `raise LoupError(error)` is `Err(error)`, and returning is `Ok`.
+- **An object of a `unique` class** is only lent. Afterwards the Python object is of no use, and using it raises `ValueError`. One that is
+  lent to be read (`reads`, or no word) cannot be changed: `RuntimeError`. So does using an object that a call further out is changing.
+- **A struct** that Loup passes with `edits` can be changed in place. Its fields are copied back when the function returns, so all
+  that can change must be public.
+- **Not yet:** functions that take or return functions of Loup, `edits` for anything but an object, and `async` functions.
+  A function cannot be called from another thread of Loup's.
+
+- **Memory:** the Loup compiler of today never frees a tuple, an `Option` or a `Result` that a function value returns to Loup code (100 to 250
+  bytes each), nor a function in a struct that crosses, so such a function of Python is held until the program ends.
+
+A call from Loup to a small Python function and back takes about 0.7 µs.
+
 ## How it works
 
 `loup native-module fast.loup` compiles the module with a small C wrapper for each function and prints the library's path and a list of what
@@ -141,6 +193,9 @@ it offers. `native.loup` in the compiler turns that list into a Python module. I
 (`native.lpfree` in the runtime), which checks the arguments, writes them into a block of bytes and hands that to the launcher. The launcher
 copies it to the library, calls the wrapper, and copies the result back. The two sides never see each other's memory. An object is sent as two
 numbers, its type and its place in a table that the wrapper keeps; `impy.Object` (`lib/impy.py`) is what the Python classes inherit from.
+
+A function of Python is a number for the library, its place in a table of the runtime. The wrapper makes a Loup function that holds the number.
+When Loup calls it, the arguments go to the launcher in the same way, which calls `loup_native_call_back` of the Wasm program.
 
 A call takes about 0.35 µs, six times as long as a call of a Python function, so it pays to give a module the whole loop, not each
 step. A 200×200 Mandelbrot takes 39 ms when `fast` computes each row, and 1290 ms in Python.

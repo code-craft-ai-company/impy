@@ -51,7 +51,7 @@ func compiled_mode(text: string): bool {
 ## Where the type at `at` ends.
 func after(t: string, at: int): int {
   let c = t.slice(at, at + 1);
-  if (c == "[" or c == "?" or c == "~") {
+  if (c == "[" or c == "?" or c == "~" or c == "*") {
     return after(t, at + 1);
   }
   if (c == "o") {
@@ -60,19 +60,23 @@ func after(t: string, at: int): int {
   if (c == "{" or c == "!") {
     return after(t, after(t, at + 1));
   }
-  if (c == "(") {
+  if (c == "(" or c == "&") {
     var e = at + 1;
     while (t.slice(e, e + 1) != ")") {
       e = after(t, e);
     }
-    return e + 1;
+    return if (c == "(") {
+      e + 1
+    } else {
+      after(t, e + 1)
+    };
   }
   return at + 1;
 }
 ## The type at `at` as Python spells it; `types` are the names of the module's own types.
 func spelled(types: dict[string, string], t: string, at: int): string {
   let c = t.slice(at, at + 1);
-  if (c == "~" or c == "!") {
+  if (c == "~" or c == "!" or c == "*") {
     return spelled(types, t, at + 1);
   }
   if (c == "o") {
@@ -87,12 +91,15 @@ func spelled(types: dict[string, string], t: string, at: int): string {
   if (c == "{") {
     return "dict[" + spelled(types, t, at + 1) + ", " + spelled(types, t, after(t, at + 1)) + "]";
   }
-  if (c == "(") {
+  if (c == "(" or c == "&") {
     let o: list[string] = [];
     var e = at + 1;
     while (t.slice(e, e + 1) != ")") {
       o.push(spelled(types, t, e));
       e = after(t, e);
+    }
+    if (c == "&") {
+      return "Callable[[" + o.join(", ") + "], " + spelled(types, t, e + 1) + "]";
     }
     return "tuple[" + o.join(", ") + "]";
   }
@@ -146,7 +153,7 @@ class Module {
       shown.push(quoted(spelled(this.types, types[i], 0)));
       names.push(quoted(params[i]));
     }
-    return i"(_nx_rt.native_sym(_nx_lib, \"nx_call{$wrapper$}\"), {$quoted(types.join(""))$}, {$quoted(result)$}, {$quoted(name)$}, {$tuple_text(names)$}, {$tuple_text(shown)$}, _nx_exc, _nx_c, _nx_err)";
+    return i"(_nx_rt.native_sym(_nx_lib, \"nx_call{$wrapper$}\"), {$quoted(types.join(""))$}, {$quoted(result)$}, {$quoted(name)$}, {$tuple_text(names)$}, {$tuple_text(shown)$}, _nx_exc, _nx_c, _nx_err, _nx_go)";
   }
   ## The same for one wrapper that takes the object `at` first, under the name `_nx_<wrapper>`.
   pub modifier func own_spec(at: string, wrapper: string, types: list[string], result: string, name: string, params: list[string]): string {
@@ -316,6 +323,11 @@ class Module {
       };
       o = o + i"    {$n$} = property(lambda self: _nx_call({$getters[n]$}, self){$writing$})\n";
     }
+    for (n in setters.keys()) {
+      if (not getters.contains_key(n)) {
+        o = o + i"    {$n$} = property(None, lambda self, value: _nx_call({$setters[n]$}, self, value))\n";
+      }
+    }
     if (kind == "struct" and setters.len() == 0 and missing.len() == 0 and equal == "" and fields.len() > 0) {
       o = o + i"    def __hash__(self): return hash((self.{$fields.join(", self.")$},))\n";
     }
@@ -363,6 +375,7 @@ func arguments(params: list[string], n: int): string {
 ## The Python module for what `loup native-module` printed.
 safe func module_text(file: string, out: string): string {
   var lib = "";
+  var go = "None"; # the wrapper that says which functions of Python the module has let go of
   var m = Module();
   let public: list[string] = [];
   let not_here: list[string] = [];
@@ -383,6 +396,8 @@ safe func module_text(file: string, out: string): string {
     let w = l.split("\t");
     if (w[0] == "library") {
       lib = w[1];
+    } else if (w[0] == "callbacks") {
+      go = i"_nx_rt.native_sym(_nx_lib, \"nx_call{$w[3]$}\")";
     } else if (w[0] == "exception") {
       m.line(i"class {$named(w[1])$}(_nx_exc.get(\"{$w[2]$}\", Exception)): pass\n_nx_exc[\"{$w[1]$}\"] = {$named(w[1])$}");
       public.push(quoted(named(w[1])));
@@ -444,7 +459,7 @@ safe func module_text(file: string, out: string): string {
   if (enums) {
     head = head + "from enum import Enum as _nx_enum\n";
   }
-  return head + i"_nx_call = _nx_rt.native_call; _nx_init = _nx_rt.native_init; _nx_c = []; _nx_err = _nx_impy.LoupError\n_nx_lib = _nx_rt.native_open({$quoted(lib)$})\n_nx_exc = \{{$excs.join(", ")$}\}\n{$m.body$}__all__ = [{$public.join(", ")$}]\n";
+  return head + i"_nx_call = _nx_rt.native_call; _nx_init = _nx_rt.native_init; _nx_c = []; _nx_err = _nx_impy.LoupError\n_nx_lib = _nx_rt.native_open({$quoted(lib)$}); _nx_go = {$go$}\n_nx_exc = \{{$excs.join(", ")$}\}\n{$m.body$}__all__ = [{$public.join(", ")$}]\n";
 }
 ## The compiled module `base`.loup or .lphc, if there is one.
 pub safe func native_module(base: string): Native {

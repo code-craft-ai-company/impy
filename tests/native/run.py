@@ -68,11 +68,13 @@ with tempfile.TemporaryDirectory() as tmp:
     r = subprocess.run([launcher, "--run-bare", tmp + "/built/out.wasm", "--grant", "io,fs,time"], capture_output=True, text=True)
     check("without the right to run native code", (r.returncode, r.stdout, r.stderr), lambda r: r[0] != 0 and r[1] == "" and "E_CAPABILITY_DENIED" in r[2])
     shutil.copytree(HERE, tmp + "/all")
-    for name in ("use", "objects"):
+    write(tmp + "/all/leave.py", "import calls, os\ncalls.twice(lambda: (print('once', flush=True), os._exit(5)))\n")
+    check("a function that Loup calls ends the program", run(tmp + "/all/leave.py"), (5, "once\n", ""))
+    for name in ("use", "objects", "calls"):
         got = run(f"{tmp}/all/{name}.py")
         if "--write" in sys.argv: write(f"{HERE}/{name}.txt", got[1])
         with open(f"{HERE}/{name}.txt", encoding="utf-8") as f: want = f.read()
-        check(f"everything in {name}.py", (got[0], got[2]), (0, ""))
+        check(f"everything in {name}.py", (got[0], got[2]), (3 if name == "calls" else 0, "")) # it ends with sys.exit in a function that Loup calls
         for a, w in zip(got[1].split("\n") + [None] * 99, want.split("\n")):
             if a != w: check(f"a line of {name}.txt", a, w)
 print("failed:", bad)

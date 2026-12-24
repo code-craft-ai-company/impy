@@ -1,0 +1,141 @@
+@mode(host.native)
+# Functions of Python that Loup calls, for calls.py.
+pub from shapes import (Animal, Colour, Shape, Vec);
+
+pub enum Oops { Bad { code: int }, Worse }
+
+pub type Rule = fn(edits Pool, int): Result[void, Oops];
+
+## Its object cannot be copied, so a function of Python borrows it.
+pub unique class Pool {
+    pub var level: int = 0;
+    var words: list[string] = [];
+    var rules: list[Rule] = [];
+    var seen: Option[fn(reads Pool): bool] = None;
+
+    pub modifier func put(word: string): int {
+        this.words.push(word);
+        return this.words.length();
+    }
+    pub func all(): string {
+        return this.words.join(" ");
+    }
+    pub modifier func rule(r: Rule): void {
+        this.rules.push(r);
+    }
+    pub modifier func clear(): void {
+        this.rules = [];
+    }
+    pub modifier func watch(f: Option[fn(reads Pool): bool]): void {
+        this.seen = f;
+    }
+    pub func each(f: fn(string): void): void {
+        for (w in this.words) {
+            f(w);
+        }
+    }
+    pub modifier func update(f: fn(int): int): void {
+        this.level = f(this.level);
+    }
+    pub modifier func step(n: int): Result[int, Oops] {
+        var i = 0;
+        while (i < this.rules.length()) {
+            let r = this.rules[i];
+            r(edits: this, n)?;
+            i = i + 1;
+        }
+        return Ok(this.level);
+    }
+}
+
+pub struct Handler {
+    pub let name: string;
+    pub var f: fn(int): int;
+    pub var other: Option[fn(int): int] = None;
+
+    pub func run(n: int): int {
+        let g = this.f;
+        match this.other {
+            Some(h) => {
+                return h(g(n));
+            }
+            None => {
+                return g(n);
+            }
+        }
+    }
+}
+
+pub func ask(p: Pool, f: fn(reads Pool): bool): bool {
+    return f(p);
+}
+
+pub func apply(xs: list[int], f: fn(int): int): list[int] {
+    var o: list[int] = [];
+    for (x in xs) {
+        o.push(f(x));
+    }
+    return o;
+}
+
+pub func total(n: int, f: fn(int): int): int {
+    var s = 0;
+    for (i in 0..n) {
+        s = s + f(i);
+    }
+    return s;
+}
+
+pub safe func move(edits v: Vec, f: fn(edits Vec, float): void): void {
+    f(edits: v, 2.0);
+    v.y = v.y * 10.0;
+}
+
+pub func everything(f: fn(bool, float, string, bytes, list[int], dict[string, int], Option[int], tuple[int, string], Colour, Shape, Animal, Vec):
+        tuple[string, Option[Colour], list[Vec], Animal, bytes, dict[int, bool]]): tuple[string, Option[Colour], list[Vec], Animal, bytes, dict[int, bool]] {
+    return f(true, 1.5, "tekst é", b"ab", [1, 2], {"a": 1}, None, (7, "x"), Colour.Blue, Shape.Pair(3, "p"), Animal("cow"), Vec(x = 1.0, y = 2.0));
+}
+
+pub func result(f: fn(int): Result[int, Oops]): string {
+    match f(1) {
+        Ok(v) => {
+            return "ok " + v.to_string();
+        }
+        Err(e) => {
+            match e {
+                Oops.Bad(c) => {
+                    return "bad " + c.to_string();
+                }
+                Oops.Worse => {
+                    return "worse";
+                }
+            }
+        }
+    }
+}
+
+pub func caught(f: fn(): void): string {
+    try {
+        f();
+        return "nothing";
+    } catch (Exception as e) {
+        return e.message;
+    }
+}
+
+pub func both(f: fn(fn(int): int): int): int {
+    return f(func(n: int) => n + 1);
+}
+
+pub func adder(n: int): fn(int): int {
+    return func(m: int) => m + n;
+}
+
+pub func maker(f: fn(int): Vec, n: int): Vec {
+    return f(n);
+}
+
+pub func twice(f: fn(): void): void {
+    f();
+    f();
+}

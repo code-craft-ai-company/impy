@@ -60,7 +60,7 @@ class Lazy(Animal):
 fails(Lazy().speak); fails(a.both, Lazy())
 
 print("what does not cross")
-fails(shapes.boxed); fails(shapes.named, 1); fails(shapes.Box, 1); fails(z.each, print)
+fails(shapes.boxed); fails(shapes.named, 1); fails(shapes.Box, 1); fails(z.each, lambda a: print(" ", a.name))
 print(sorted(shapes.__all__))
 
 print("unique")
@@ -71,7 +71,7 @@ print("memory")
 import _rt
 def place(o):
     """Where the library keeps a copy of `o`: places are used again once the collector has found their objects gone."""
-    spec = next(v for v in vars(shapes).values() if type(v) is tuple and len(v) == 9 and v[3] == "__copy__" and v[1] == "o0;")
+    spec = next(v for v in vars(shapes).values() if type(v) is tuple and len(v) == 10 and v[3] == "__copy__" and v[1] == "o0;")
     return _rt.native_call(spec[:2] + ("(ii)",) + spec[3:], o)[1]
 for i in range(400_000): v + w
 print(place(v) < 300_000, v, w)

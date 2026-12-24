@@ -56,7 +56,10 @@ what does not cross
   TypeError: Python cannot call boxed(): what it returns does not cross yet
   TypeError: Python cannot call named(): the type of its argument `n` does not cross yet
   TypeError: Python cannot call Box(): objects of a generic class do not cross yet
-  TypeError: Python cannot call each(): the type of its argument `f` does not cross yet
+  cat
+  rex
+  TOM
+  no error: None
 ['Animal', 'Colour', 'Dog', 'Fault', 'Id', 'NotReady', 'ORIGIN', 'Shape', 'Vec', 'World', 'area', 'next', 'parts', 'rename', 'shift']
 unique
 6 6 12

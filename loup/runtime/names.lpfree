@@ -223,6 +223,7 @@ pub var S_co_posonlyargcount: uint64 = 0;
 pub var S_co_qualname: uint64 = 0;
 pub var S_co_varnames: uint64 = 0;
 pub var S_code: uint64 = 0;
+pub var S_error: uint64 = 0;
 pub var S_count: uint64 = 0;
 pub var S_cr_frame: uint64 = 0;
 pub var S_cr_running: uint64 = 0;

@@ -117,6 +117,9 @@ pub var g_dropped: uint64 = 0;
 pub var g_dropped_n: uint64 = 0;
 var g_dropped_cap: uint64 = 0;
 
+pub var g_given: uint64 = 0; # the functions that compiled modules were given (native.lpfree)
+pub var g_raised: uint64 = 0; # what the last of them to raise raised
+
 @overflowWrapping
 pub func drop(place: uint64, free: uint64): void {
     if (g_dropped_n == g_dropped_cap) {
@@ -249,6 +252,8 @@ pub func collect(): void {
     mark(g_sources);
     mark(g_atexit);
     mark(g_weak_hook);
+    mark(g_given);
+    mark(g_raised);
     while (g_todo_n > 0) {
         g_todo_n = g_todo_n - 1;
         mark_parts(bufGetU32(g_todo, g_todo_n));

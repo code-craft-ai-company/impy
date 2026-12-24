@@ -8,31 +8,35 @@
 # A type is written in letters: i a 64-bit integer, h H s S l L the smaller ones (8, 16, 32 bits, a capital is unsigned), b a boolean,
 # f a float, e a 32-bit float, t text, y bytes, v nothing, [T a list, {KV a dict, ?T an option, (T...) a tuple, oN; an object of
 # type N of the module, !TE a T or an error E that is raised,
-# ~T a T that can be left out: 0 for `...`, or 1 and the value.
+# ~T a T that can be left out: 0 for `...`, or 1 and the value, &T...)R a function that Loup calls, *oN; an object that is only lent
+# to such a function.
 #
 # An object stays in the library, in a table for each type. An instance here holds its type and its place in the table, and gives
 # the place back when the collector finds the instance gone. A value of an enum without payloads is only a number.
 #
+# A function given to Loup is a number there: its place in `g_given`. The module says after each call which it has let go of.
+#
 # An instance (flag INST_NATIVE) has, after the words of any other: 6, the place and above it the type; 7, one more than the function
-# that frees it, or 0 while it stands for nothing.
+# that frees it, or 0 while it stands for nothing. Then 6 is 1 if it did: it was lent to a function that has returned.
 
 from mem import (bits, si, ui, unbits);
 from mem import (malloc, obj);
-from gc import (drop, g_dropped, g_dropped_n);
-from value import (ELLIPSIS, INST_NATIVE, K_INST, flags, set_flags, FALSE, K_BYTES, K_CLASS, K_DICT, K_LIST, K_STR, K_TUPLE, NONE, T_IMPORTERR, T_OVERFLOW, T_RUNTIMEERR, T_TYPEERR, T_VALUEERR, TRUE, by_n, by_p, by_room, flt, is_bool, is_f, is_lit, kind, lit, push, put, putb, seq_at, seq_n, seq_p, sn, sp, tuple1, vb, vbytes, vf, vlist, vtuple, w1);
-from dict import (d_init, d_get, d_key, d_n, d_set, d_val, vdict);
-from types import (is_sub, type_of, err, raise, un);
+from gc import (drop, g_dropped, g_dropped_n, g_given, g_raised);
+from value import (g_sp, g_stack_end, g_exc, T_RECERR, K_FUNC, K_NATIVE, K_BOUND, K_STATICM, ELLIPSIS, INST_NATIVE, K_INST, flags, set_flags, FALSE, K_BYTES, K_CLASS, K_DICT, K_LIST, K_STR, K_TUPLE, NONE, T_IMPORTERR, T_OVERFLOW, T_RUNTIMEERR, T_TYPEERR, T_VALUEERR, TRUE, by_n, by_p, by_room, flt, is_bool, is_f, is_lit, kind, lit, push, put, putb, seq_at, seq_n, seq_p, sn, sp, tuple1, vb, vbytes, vf, vlist, vtuple, w1);
+from dict import (d_name, d_init, d_get, d_key, d_n, d_set, d_val, vdict);
+from names import (S___call__, S_error);
+from types import (i_cls, lookup, is_sub, type_of, err, raise, un);
 from big import (as_i64, as_int, g_i, int_float, vint);
-from host import (flush, lossy, nat_call, nat_open, nat_size, nat_sym, nat_take, utf8_valid);
-from ops import (call_here);
+from host import (flush, lossy, nat_call, nat_give, nat_open, nat_size, nat_sym, nat_take, utf8_valid);
+from ops import (call_here, to_str);
 
-var g_why: uint64 = 0; # what is wrong with an argument: 1 its type, 2 its size, 3 its text, 4 its number of elements, 5 it was never made
+var g_why: uint64 = 0; # what is wrong with an argument: 1 its type, 2 its size, 3 its text, 4 its number of elements, 5 it was never made, 6 it was only lent
 var g_who: uint64 = 0; # the value that is wrong: the argument or something in it
 
 @overflowWrapping
 func after(t: uint64): uint64 {
     let c = bufGetU8(t, 0);
-    if (c == 91 or c == 63 or c == 126) {
+    if (c == 91 or c == 63 or c == 126 or c == 42) {
         return after(t + 1);
     }
     if (c == 111) {
@@ -45,12 +49,16 @@ func after(t: uint64): uint64 {
     if (c == 123 or c == 33) {
         return after(after(t + 1));
     }
-    if (c == 40) {
+    if (c == 40 or c == 38) {
         var e = t + 1;
         while (bufGetU8(e, 0) != 41) {
             e = after(e);
         }
-        return e + 1;
+        return if (c == 40) {
+            e + 1
+        } else {
+            after(e + 1)
+        };
     }
     return t + 1;
 }
@@ -124,7 +132,11 @@ func write_object(o: uint64, k: uint64, v: uint64): bool {
         return bad_type(v);
     }
     if ((flags(v) & INST_NATIVE) == 0 or bufGetU64(v, 7) == 0) {
-        return bad(5);
+        return bad(if ((flags(v) & INST_NATIVE) != 0 and bufGetU64(v, 6) == 1) {
+            (6 as uint64)
+        } else {
+            (5 as uint64)
+        });
     }
     put8(o, bufGetU64(v, 6) >> 32);
     put8(o, bufGetU64(v, 6) & 0xFFFF_FFFF);
@@ -311,6 +323,15 @@ func write(o: uint64, t: uint64, v0: uint64): bool {
     if (c == 111) {
         return write_object(o, kind_at(t), v0);
     }
+    if (c == 38) {
+        let k = kind(v0);
+        if (k != K_FUNC and k != K_NATIVE and k != K_BOUND and k != K_CLASS and k != K_STATICM
+                and (k != K_INST or lookup(i_cls(v0), S___call__) == 0)) {
+            return bad_type(v0);
+        }
+        put8(o, give(v0, t));
+        return true;
+    }
     return bad_type(v0);
 }
 
@@ -411,6 +432,207 @@ func read(t: uint64): uint64 {
     return vint(get8());
 }
 
+var g_spec: uint64 = 0; # that of the call in the making
+var g_free: uint64 = 0; # one more than a free place in `g_given`, which holds the next such number
+var g_new: uint64 = 0; # one more than the place of the last function given in this call; each knows the one before
+var g_new_n: uint64 = 0;
+
+# Keep the function `f`, of the type at `t`, for Loup to call: its number.
+@overflowWrapping
+func give(f: uint64, t: uint64): uint64 {
+    if (g_given == 0) {
+        g_given = vlist(0);
+    }
+    var at = seq_n(g_given);
+    if (g_free == 0) {
+        push(g_given, NONE);
+    } else {
+        at = g_free - 1;
+        if (as_i64(seq_at(g_given, at))) {
+            g_free = g_i;
+        }
+    }
+    bufSetU64(seq_p(g_given), at, vtuple(4));
+    let e = seq_p(seq_at(g_given, at));
+    bufSetU64(e, 0, f);
+    bufSetU64(e, 1, g_spec);
+    bufSetU64(e, 2, vint(t));
+    bufSetU64(e, 3, vint(g_new));
+    g_new = at + 1;
+    g_new_n = g_new_n + 1;
+    return at;
+}
+
+@overflowWrapping
+func forget(at: uint64): void {
+    bufSetU64(seq_p(g_given), at, vint(g_free));
+    g_free = at + 1;
+}
+
+# The arguments were not all right, so the call is not made.
+@overflowWrapping
+func forget_new(): void {
+    while (g_new != 0) {
+        let at = g_new - 1;
+        g_new = if (as_i64(seq_at(seq_at(g_given, at), 3))) {
+            g_i
+        } else {
+            (0 as uint64)
+        };
+        forget(at);
+    }
+    g_new_n = 0;
+}
+
+# Ask the module of `spec` which functions it has let go of, `n` having been given in the last call.
+@overflowWrapping
+func let_go(spec: uint64, n: uint64): void {
+    if (not as_i64(seq_at(spec, 9))) {
+        return;
+    }
+    let f = g_i;
+    let w = vbytes(8, 0);
+    put8(w, n);
+    if (nat_call(f, by_p(w), 8) != 0) {
+        return;
+    }
+    let b = left();
+    g_at = by_p(b);
+    var k = get8();
+    while (k > 0) {
+        forget(get8());
+        k = k - 1;
+    }
+}
+
+# Loup calls the function `id`: the launcher holds the arguments and gets the result, or the message if this is 1.
+@overflowWrapping
+pub func call_back(id: uint64): uint64 {
+    let given = seq_at(g_given, id);
+    let spec = seq_at(given, 1);
+    var t = if (as_i64(seq_at(given, 2))) {
+        g_i + 1
+    } else {
+        (0 as uint64)
+    };
+    let first = t;
+    var n: uint64 = 0;
+    while (bufGetU8(t, 0) != 41) {
+        n = n + 1;
+        t = after(t);
+    }
+    let gives = t + 1;
+    g_kinds = seq_at(spec, 7);
+    let had = g_sp;
+    var r: uint64 = 0;
+    let a = had + n * 8 + 16;
+    if (a + n * 8 >= g_stack_end) {
+        r = err(T_RECERR, "maximum recursion depth exceeded");
+    } else {
+        # Twice: what was lent is ended afterwards, and must not be collected before. Nor must the function, if Loup lets go
+        # of it meanwhile.
+        let b = left();
+        g_at = by_p(b);
+        t = first;
+        for (var i: uint64 = 0; i < n; i = i + 1) {
+            let v = read(if (bufGetU8(t, 0) == 42) {
+                t + 1
+            } else {
+                t
+            });
+            bufSetU64(had, i, v);
+            bufSetU64(a, i, v);
+            t = after(t);
+        }
+        bufSetU64(had, n, seq_at(given, 0));
+        bufSetU64(had, n + 1, spec);
+        g_sp = a + n * 8;
+        r = call_here(seq_at(given, 0), a, n, 0);
+        t = first;
+        for (var i: uint64 = 0; i < n; i = i + 1) {
+            if (bufGetU8(t, 0) == 42) {
+                bufSetU64(bufGetU64(had, i), 6, 1);
+                bufSetU64(bufGetU64(had, i), 7, 0);
+            }
+            t = after(t);
+        }
+        g_sp = had;
+    }
+    g_kinds = seq_at(spec, 7);
+    g_failure = seq_at(spec, 8);
+    g_spec = spec;
+    let made = g_new;
+    let made_n = g_new_n;
+    g_new = 0;
+    let o = vbytes(64, 0);
+    if (r == 0) {
+        let e = g_exc;
+        g_exc = 0;
+        if (bufGetU8(gives, 0) == 33 and is_a_class(e, g_failure)) {
+            let x = d_name(e + 8, S_error);
+            put8(o, 1);
+            if (x != 0 and write(o, after(gives + 1), x)) {
+                g_new = made;
+                g_new_n = made_n;
+                nat_give(by_p(o), by_n(o));
+                flush();
+                return 0;
+            }
+            err(T_TYPEERR, "a function called by %s() raised LoupError, whose error is a value of type %t that Loup does not expect", seq_at(spec, 3), if (x == 0) {
+                NONE
+            } else {
+                x
+            });
+        } else {
+            g_exc = e;
+        }
+    } else {
+        var g = gives;
+        if (bufGetU8(g, 0) == 33) {
+            put8(o, 0);
+            g = g + 1;
+        }
+        if (bufGetU8(g, 0) == 118 or write(o, g, r)) {
+            g_new = made;
+            g_new_n = made_n;
+            nat_give(by_p(o), by_n(o));
+            flush();
+            return 0;
+        }
+        let who = seq_at(spec, 3);
+        if (g_why == 1) {
+            if (g_who == r) {
+                err(T_TYPEERR, "a function called by %s() returned a value of type %t that Loup does not expect", who, r);
+            } else {
+                err(T_TYPEERR, "a function called by %s() returned something that holds a value of type %t, which Loup does not expect", who, g_who);
+            }
+        } else if (g_why == 2) {
+            err(T_OVERFLOW, "a function called by %s() returned a number that does not fit", who);
+        } else {
+            err(T_VALUEERR, "a function called by %s() returned a value that Loup cannot take", who);
+        }
+    }
+    forget_new();
+    g_new = made;
+    g_new_n = made_n;
+    g_raised = g_exc;
+    g_exc = 0;
+    let o2 = vbytes(64, 0);
+    let s = to_str(g_raised);
+    g_exc = 0;
+    if (s == 0 or not write(o2, sp(lit("t")), s)) {
+        put8(o2, 0);
+    }
+    nat_give(by_p(o2), by_n(o2));
+    flush();
+    return 1;
+}
+
+@overflowWrapping
+func is_a_class(e: uint64, c: uint64): bool {
+    return e != 0 and is_sub(type_of(e), c);
+}
+
 # What the launcher holds for us, as bytes with room for a zero after them.
 @overflowWrapping
 func left(): uint64 {
@@ -448,17 +670,21 @@ pub func n_rt_native_sym(a: uint64, n: uint64, kw: uint64): uint64 {
 }
 
 # native_call(spec, arguments...), where `spec` is (number, types of the arguments, type of the result, name, names of the parameters,
-# types as Python spells them, exceptions by name, the module's types, the exception for an error that is returned).
+# types as Python spells them, exceptions by name, the module's types, the exception for an error that is returned, the function
+# that says which functions the module has let go of, or None).
 @overflowWrapping
 pub func n_rt_native_call(a: uint64, n: uint64, kw: uint64): uint64 {
     let spec = bufGetU64(a, 0);
-    if (kind(spec) != K_TUPLE or seq_n(spec) != 9 or not as_i64(seq_at(spec, 0))) {
+    if (kind(spec) != K_TUPLE or seq_n(spec) != 10 or not as_i64(seq_at(spec, 0))) {
         return err(T_TYPEERR, "not a native function");
     }
     let f = g_i;
     let types = seq_at(spec, 1);
     g_kinds = seq_at(spec, 7);
     g_failure = seq_at(spec, 8);
+    g_spec = spec;
+    g_new = 0;
+    g_new_n = 0;
     let o = vbytes(64, 0);
     var t = sp(types);
     let end = t + sn(types);
@@ -467,6 +693,7 @@ pub func n_rt_native_call(a: uint64, n: uint64, kw: uint64): uint64 {
             return err(T_TYPEERR, "%s() takes fewer arguments", seq_at(spec, 3));
         }
         if (not write(o, t, bufGetU64(a, i))) {
+            forget_new();
             let who = seq_at(seq_at(spec, 4), i - 1);
             let what = seq_at(seq_at(spec, 5), i - 1);
             if (g_why == 2 and is_lit(what, "int")) {
@@ -484,6 +711,9 @@ pub func n_rt_native_call(a: uint64, n: uint64, kw: uint64): uint64 {
             if (g_why == 5) {
                 return err(T_VALUEERR, "argument '%s' was never made: its class did not call super().__init__()", who);
             }
+            if (g_why == 6) {
+                return err(T_VALUEERR, "argument '%s' was only lent to a function that has returned", who);
+            }
             if (g_who != bufGetU64(a, i)) {
                 return err(T_TYPEERR, "argument '%s' must be %s, but it holds a value of type %t", who, what, g_who);
             }
@@ -493,14 +723,26 @@ pub func n_rt_native_call(a: uint64, n: uint64, kw: uint64): uint64 {
     }
     native_free();
     flush();
+    let given = g_new_n;
+    g_new_n = 0; # calls inside this one count their own
     let threw = nat_call(f, by_p(o), by_n(o));
     let b = left();
+    if (given > 0) {
+        let_go(spec, given);
+    }
+    g_kinds = seq_at(spec, 7);
+    g_failure = seq_at(spec, 8);
     g_at = by_p(b);
     if (threw == 0) {
         return read(sp(seq_at(spec, 2)));
     }
     let name = read(sp(lit("t")));
     let text = read(sp(lit("t")));
+    if (g_raised != 0 and is_lit(name, "NxRaised")) {
+        let e = g_raised;
+        g_raised = 0;
+        return raise(e);
+    }
     let c = d_get(seq_at(spec, 6) + 8, name);
     if (kind(c) != K_CLASS) {
         return err(T_RUNTIMEERR, "%s: %s", name, text);
