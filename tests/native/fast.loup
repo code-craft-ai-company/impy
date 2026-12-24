@@ -1,0 +1,160 @@
+@mode(host.dual)
+# Everything that can pass between Python and a compiled Loup module.
+pub class Refused : Exception {
+    pub func constructor(message: string) {
+        super(message);
+    }
+}
+
+pub class Worse : Refused {
+    pub func constructor(message: string) {
+        super(message);
+    }
+}
+
+pub class Point {
+    pub let x: int;
+
+    pub func constructor(x: int) {
+        this.x = x;
+    }
+}
+
+pub let LIMIT: int = 1 << 40;
+pub let NAME = "fast";
+pub let RATE = 0.5;
+pub let ORIGIN: Point = Point(0);
+pub let WORDS: list[string] = ["a", "b"];
+var calls = 0;
+
+pub func add(a: int, b: int): int {
+    return a + b;
+}
+
+pub func half(x: float): float {
+    return x / 2.0;
+}
+
+pub func half32(x: float32): float32 {
+    return x / (2.0 as float32);
+}
+
+pub func small(a: int8, b: uint8, c: int16, d: uint16, e: int32, f: uint32): list[int] {
+    return [a as int, b as int, c as int, d as int, e as int, f as int];
+}
+
+pub func flip(b: bool): bool {
+    return not b;
+}
+
+pub func twice(s: string): string {
+    return s + s;
+}
+
+pub func tail(b: bytes): bytes {
+    return b.slice(1, b.len());
+}
+
+pub func shown(b: bytes): list[int] {
+    let o: list[int] = [];
+    for (i in 0..b.len()) {
+        o.push(b[i] as int);
+    }
+    return o;
+}
+
+pub func turned(l: list[string]): list[string] {
+    let o: list[string] = [];
+    var i = l.len() - 1;
+    while (i >= 0) {
+        o.push(l[i]);
+        i -= 1;
+    }
+    return o;
+}
+
+pub func empty(edits l: list[int]): void {
+    l.clear();
+}
+
+pub func grid(n: int): list[list[int]] {
+    let o: list[list[int]] = [];
+    for (i in 0..n) {
+        let r: list[int] = [];
+        for (j in 0..n) {
+            r.push(i * j);
+        }
+        o.push(r);
+    }
+    return o;
+}
+
+pub func count(l: list[string]): dict[string, int] {
+    let o: dict[string, int] = {};
+    for (w in l) {
+        o[w] = o.get(w).unwrap_or(0) + 1;
+    }
+    return o;
+}
+
+pub func total(d: dict[string, float]): float {
+    var t = 0.0;
+    for (k in d.keys()) {
+        t = t + d[k];
+    }
+    return t;
+}
+
+pub func first(l: list[int]): Option[int] {
+    if (l.length() == 0) {
+        return None;
+    }
+    return Some(l[0]);
+}
+
+pub func or_zero(x: Option[int]): int {
+    return x.unwrap_or(0);
+}
+
+pub func swap(t: tuple[int, string]): tuple[string, int] {
+    return (t[1], t[0]);
+}
+
+pub func power(base: int, exponent: int = 2, more: int = 0): int {
+    var r = 1;
+    for (i in 0..exponent) {
+        r = r * base;
+    }
+    return r + more;
+}
+
+pub func count_calls(): int {
+    calls = calls + 1;
+    return calls;
+}
+
+pub func say(s: string): void {
+    println(s);
+}
+
+pub func refuse(how: int): int {
+    if (how == 0) {
+        throw Refused("no");
+    }
+    if (how == 1) {
+        throw Worse("never");
+    }
+    if (how == 2) {
+        throw ValueError("bad value");
+    }
+    let l = [1];
+    return l[how];
+}
+
+pub func pass(x: int): int {
+    return x;
+}
+
+pub func any(p: Point): int {
+    return p.x;
+}

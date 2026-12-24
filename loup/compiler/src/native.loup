@@ -1,0 +1,240 @@
+@mode(host.dual)
+# Compiled Loup modules: `import fast` finds fast.loup or fast.lphc, `loup native-module` compiles it to a library, and the program
+# gets the Python module written here, which calls it (docs/native-modules.md).
+from io.fs import (isFile);
+from io.proc import (ProcOptions, Stdio, run);
+from run import (tool);
+const KEYWORDS: string = " False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield ";
+## Exceptions of Loup that Python names differently; the others that exist in both keep their name.
+const SAME: string = "Exception ValueError TypeError KeyError IndexError RuntimeError AssertionError TimeoutError";
+const OTHER: string = "IoError OSError NumericOverflowError OverflowError IntegerDivisionError ZeroDivisionError StackOverflowError RecursionError";
+## What came of looking for a compiled module.
+pub class Native {
+  pub let file: string; # the module's source, or "" if there is none here
+  pub let text: string; # the Python module that calls it
+  pub let missing: bool; # there is no compiler: a Python module of the same name serves
+  pub let why: string; # why there is no `text`
+  new(file: string, text: string, missing: bool, why: string) {
+    this.file = file;
+    this.text = text;
+    this.missing = missing;
+    this.why = why;
+  }
+}
+## A Python string literal.
+pub func quoted(s: string): string {
+  return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r") + "\"";
+}
+## A name as Python can write it.
+func named(s: string): string {
+  return if (KEYWORDS.contains(" " + s + " ")) {
+    s + "_"
+  } else {
+    s
+  };
+}
+## Whether the text declares that it can be compiled. The declaration stands before the code, after comments at most.
+func compiled_mode(text: string): bool {
+  for (l in text.split("\n")) {
+    let t = l.trim();
+    if (t == "" or t.startsWith("#")) {
+      continue;
+    }
+    if (not t.startsWith("@mode(")) {
+      return false;
+    }
+    let m = t.slice(6).split(")")[0].trim();
+    return m == "host.native" or m == "host.dual";
+  }
+  return false;
+}
+## Where the type at `at` ends.
+func after(t: string, at: int): int {
+  let c = t.slice(at, at + 1);
+  if (c == "[" or c == "?") {
+    return after(t, at + 1);
+  }
+  if (c == "{") {
+    return after(t, after(t, at + 1));
+  }
+  if (c == "(") {
+    var e = at + 1;
+    while (t.slice(e, e + 1) != ")") {
+      e = after(t, e);
+    }
+    return e + 1;
+  }
+  return at + 1;
+}
+## The type at `at` as Python spells it.
+func spelled(t: string, at: int): string {
+  let c = t.slice(at, at + 1);
+  if (c == "[") {
+    return "list[" + spelled(t, at + 1) + "]";
+  }
+  if (c == "?") {
+    return spelled(t, at + 1) + " | None";
+  }
+  if (c == "{") {
+    return "dict[" + spelled(t, at + 1) + ", " + spelled(t, after(t, at + 1)) + "]";
+  }
+  if (c == "(") {
+    let o: list[string] = [];
+    var e = at + 1;
+    while (t.slice(e, e + 1) != ")") {
+      o.push(spelled(t, e));
+      e = after(t, e);
+    }
+    return "tuple[" + o.join(", ") + "]";
+  }
+  let names = {"i": "int", "h": "int (8 bits)", "H": "int (8 bits, unsigned)", "s": "int (16 bits)", "S": "int (16 bits, unsigned)", "l": "int (32 bits)", "L": "int (32 bits, unsigned)", "b": "bool", "f": "float", "e": "float (32 bits)", "t": "str", "y": "bytes", "v": "None"};
+  return names[c];
+}
+## `('a', 'b')` with the comma that one element needs.
+func tuple_text(l: list[string]): string {
+  return "(" + l.join(", ") + (if (l.len() == 1) {
+    ","
+  } else {
+    ""
+  }) + ")";
+}
+## The call of a wrapper, as the first argument of `_rt.native_call`.
+func spec(wrapper: int, types: list[string], result: string, name: string, params: list[string]): string {
+  let shown: list[string] = [];
+  let names: list[string] = [];
+  for (i in 0..types.len()) {
+    shown.push(quoted(spelled(types[i], 0)));
+    names.push(quoted(params[i]));
+  }
+  return i"(_nx_rt.native_sym(_nx_lib, \"nx_call{$wrapper$}\"), {$quoted(types.join(""))$}, {$quoted(result)$}, {$quoted(name)$}, {$tuple_text(names)$}, {$tuple_text(shown)$}, _nx_exc)";
+}
+## One function: a wrapper for each number of arguments, since only Loup knows the defaults.
+func function_text(w: list[string]): string {
+  let name = named(w[1]);
+  let first = w[2].toInt();
+  let required = w[3].toInt();
+  let params: list[string] = [];
+  let types: list[string] = [];
+  let head: list[string] = [];
+  let doc: list[string] = [];
+  for (i in 5..w.len()) {
+    let at = w[i].indexOf(":");
+    let p = named(w[i].slice(0, at));
+    params.push(p);
+    types.push(w[i].slice(at + 1));
+    let d = if (i - 5 < required) {
+      ""
+    } else {
+      "=..."
+    };
+    head.push(p + d);
+    doc.push(p + ": " + spelled(types[i - 5], 0) + (if (d == "") {
+      ""
+    } else {
+      " = ..."
+    }));
+  }
+  var o = "";
+  for (n in required..params.len() + 1) {
+    o = o + i"_nx_{$first + n - required$} = {$spec(first + n - required, types.slice(0, n), w[4], name, params)$}\n";
+  }
+  o = o + i"def {$name$}({$head.join(", ")$}):\n    {$quoted(name + "(" + doc.join(", ") + ") -> " + spelled(w[4], 0))$}\n";
+  for (n in required..params.len()) {
+    o = o + i"    if {$params[n]$} is ...:\n";
+    for (m in n + 1..params.len()) {
+      o = o + i"        if {$params[m]$} is not ...: raise TypeError(\"{$name$}() needs '{$params[n]$}' when '{$params[m]$}' is given\")\n";
+    }
+    o = o + i"        return _nx_call(_nx_{$first + n - required$}{$arguments(params, n)$})\n";
+  }
+  return o + i"    return _nx_call(_nx_{$first + params.len() - required$}{$arguments(params, params.len())$})\n";
+}
+func arguments(params: list[string], n: int): string {
+  var o = "";
+  for (i in 0..n) {
+    o = o + ", " + params[i];
+  }
+  return o;
+}
+## The Python module for what `loup native-module` printed.
+func module_text(file: string, out: string): string {
+  var lib = "";
+  var body = "";
+  let public: list[string] = [];
+  let not_here: list[string] = [];
+  let excs: list[string] = [];
+  let words = OTHER.split(" ");
+  for (n in SAME.split(" ")) {
+    excs.push(i"\"{$n$}\": {$n$}");
+  }
+  for (i in 0..words.len() / 2) {
+    excs.push(i"\"{$words[2 * i]$}\": {$words[2 * i + 1]$}");
+  }
+  for (l in out.split("\n")) {
+    let w = l.split("\t");
+    if (w[0] == "library") {
+      lib = w[1];
+    } else if (w[0] == "exception") {
+      body = body + i"class {$named(w[1])$}(_nx_exc.get(\"{$w[2]$}\", Exception)): pass\n_nx_exc[\"{$w[1]$}\"] = {$named(w[1])$}\n";
+      public.push(quoted(named(w[1])));
+    } else if (w[0] == "value") {
+      body = body + i"{$named(w[1])$} = _nx_call({$spec(w[2].toInt(), [], w[3], w[1], [])$})\n";
+      public.push(quoted(named(w[1])));
+    } else if (w[0] == "func") {
+      body = body + function_text(w);
+      public.push(quoted(named(w[1])));
+    } else if (w[0] == "no" and w[1] == "func") {
+      let n = named(w[2]);
+      body = body + i"def {$n$}(*args, **kwargs): raise TypeError({$quoted("Python cannot call " + n + "(): " + w[3])$})\n";
+    } else if (w[0] == "no") {
+      not_here.push(quoted(w[2]) + ": " + quoted("Python cannot read " + w[2] + ": " + w[3]));
+    }
+  }
+  if (not_here.len() > 0) {
+    body = body + "_nx_no = {" + not_here.join(", ") + "}\ndef __getattr__(name): raise AttributeError(_nx_no.get(name) or f\"module '{__name__}' has no attribute '{name}'\", name=name)\n";
+  }
+  return i"{$quoted("Compiled from " + file + ".")$}\nimport _rt as _nx_rt\n_nx_call = _nx_rt.native_call\n_nx_lib = _nx_rt.native_open({$quoted(lib)$})\n_nx_exc = \{{$excs.join(", ")$}\}\n{$body$}__all__ = [{$public.join(", ")$}]\n";
+}
+## The compiled module `base`.loup or .lphc, if there is one.
+pub func native_module(base: string): Native {
+  for (ext in [".loup", ".lphc"]) {
+    let f = base + ext;
+    if (not isFile(f)) {
+      continue;
+    }
+    try {
+      if (not compiled_mode(readBytes(f).toText())) {
+        continue;
+      }
+    } catch (Exception as e) {
+      continue;
+    }
+    let loup = tool("loup");
+    if (loup == "") {
+      return Native(f, "", true, i"{$f$} needs a Loup compiler, and there is no `loup` beside loup-launcher or on PATH");
+    }
+    var o = ProcOptions();
+    o.stdin = Stdio.Null;
+    try {
+      let r = run([loup, "native-module", f], o);
+      let out = r.stdout.toText();
+      if (r.exit_code == 0 and out.startsWith("library\t")) {
+        return Native(f, module_text(f, out), false, "");
+      }
+      let why = (r.stderr.toText() + out).trim();
+      if (r.exit_code == 3) {
+        return Native(f, "", true, i"{$f$} needs a Loup compiler: {$why$}");
+      }
+      if (why.contains("unknown command")) {
+        return Native(f, "", true, i"{$f$}: this version of {$loup$} cannot compile modules for Impy");
+      }
+      return Native(f, "", false, if (why == "") {
+        i"{$loup$} native-module ended with status {$r.exit_code$}"
+      } else {
+        why
+      });
+    } catch (IoError as e) {
+      return Native(f, "", true, i"{$f$}: cannot run {$loup$}: {$e.message$}");
+    }
+  }
+  return Native("", "", false, "");
+}

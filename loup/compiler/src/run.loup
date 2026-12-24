@@ -4,12 +4,17 @@ from io.fs import (isFile);
 extern native "c" func memfd_create(name: string, flags: int32): int32;
 extern native "c" func dup2(a: int32, b: int32): int32;
 extern native "c" func getpid(): int32;
-func launcher(): string {
+## A program of the Loup toolchain: beside the launcher that IMPY_LOUP names, on PATH, or where Loup installs itself; "" if it is not there.
+pub func tool(name: string): string {
   let own = env("IMPY_LOUP");
+  var dirs: list[string] = [];
   if (own.is_some()) {
-    return own.unwrap();
+    let l = own.unwrap();
+    dirs.push(l.slice(0, l.lastIndexOf("/") + 1) + ".");
   }
-  var dirs = (env("PATH") ?? "").split(":");
+  for (d in (env("PATH") ?? "").split(":")) {
+    dirs.push(d);
+  }
   let home = env("HOME");
   if (home.is_some()) {
     dirs.push(home.unwrap() + "/.loup/bin");
@@ -19,14 +24,24 @@ func launcher(): string {
       "."
     } else {
       d
-    }) + "/loup-launcher";
+    }) + "/" + name;
     if (isFile(f)) {
       return f;
     }
   }
-  printErr("impy: loup-launcher not found. Install Loup, put it on PATH, or set IMPY_LOUP=/path/to/loup-launcher");
-  exit(127);
   return "";
+}
+func launcher(): string {
+  let own = env("IMPY_LOUP");
+  if (own.is_some()) {
+    return own.unwrap();
+  }
+  let f = tool("loup-launcher");
+  if (f == "") {
+    printErr("impy: loup-launcher not found. Install Loup, put it on PATH, or set IMPY_LOUP=/path/to/loup-launcher");
+    exit(127);
+  }
+  return f;
 }
 ## Start again with a large stack, once, for very deep expressions. Nothing may be read from standard input or printed before.
 pub func more_stack(): void {

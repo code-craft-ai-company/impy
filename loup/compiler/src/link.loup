@@ -6,7 +6,7 @@ from reach import (Reach);
 from program import (C_BYTES, C_COMPLEX, C_MODULE, C_TUPLE, Module, Program);
 from ir import (BLOCK, BR, BR_IF, CALL, DROP, END, Frame, GET, GLOBAL_GET, GLOBAL_SET, I32_ADD, I32_EQ, I32_GE, I32_NE, I32_SUB, I64_LOAD, I64_STORE, IF, LOAD8, LOOP, RETURN, SET, STORE8, TEE, T_EMPTY, T_EXTERN, T_I32, T_I64, WRAP, sleb, uleb);
 # Loup host functions used by the shims: module, name, parameters, results; e externref, i i32, l i64.
-const HOST: string = "loup_value string_from_data ii e;loup_value method_dispatch eee e;loup_value option_none - e;loup_value tuple_new_1 e e;loup_value box_int l e;loup_value unbox_int e l;loup_value render_str e e;loup_value enum_discriminant e i;loup_value enum_destructure ei e;loup_capability io.print e -;loup_capability io.eprintln e -;loup_capability fs.read_text e e;loup_capability fs.write_text ee e;loup_capability fs.exists e i;loup_value list_get el e;loup_value int_parse e e;loup_capability fs.delete e e;loup_capability proc.env e e;loup_capability time.clock_ns l l;loup_capability time.sleep_ns l l;loup_capability proc.exit e -";
+const HOST: string = "loup_value string_from_data ii e;loup_value method_dispatch eee e;loup_value option_none - e;loup_value tuple_new_1 e e;loup_value box_int l e;loup_value unbox_int e l;loup_value render_str e e;loup_value enum_discriminant e i;loup_value enum_destructure ei e;loup_capability io.print e -;loup_capability io.eprintln e -;loup_capability fs.read_text e e;loup_capability fs.write_text ee e;loup_capability fs.exists e i;loup_value list_get el e;loup_value int_parse e e;loup_capability fs.delete e e;loup_capability proc.env e e;loup_capability time.clock_ns l l;loup_capability time.sleep_ns l l;loup_capability proc.exit e -;loup_native open ii i;loup_native sym iii i;loup_native call iii i;loup_native size - i;loup_native take i -";
 const SOME: int = 0;
 func str(edits o: list[int], s: string): void {
   uleb(edits: o, s.byteLength());
@@ -686,6 +686,11 @@ pub class ObjectRuntime {
       f.get(0);
       f.host("box_int");
       f.host("proc.exit");
+    } else if (name.startsWith("h_native_")) {
+      for (i in 0..np) {
+        f.get(i);
+      }
+      f.host(name.slice(9));
     } else {
       printErr(i"impy: the runtime asks for an unknown host function {$name$}");
       exit(70);

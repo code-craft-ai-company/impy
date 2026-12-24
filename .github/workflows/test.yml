@@ -64,6 +64,8 @@ jobs:
       - name: Nothing a program needs is left out
         if: ${{ !cancelled() }}
         run: python tests/left_out.py "$PWD/build/impy"
+      - name: Compiled Loup modules (only what needs no compiler, until a Loup release has `loup native-module`)
+        run: python tests/native/run.py "$PWD/build/impy"
       - name: CPython's own tests of the library and the builtins
         if: ${{ !cancelled() }}
         env:

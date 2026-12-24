@@ -81,6 +81,11 @@ a generator: `yield 35` waits a second, `yield lambda: cond` waits until it hold
 A handler that raises is reported and, after three failures, switched off; one that loops forever is stopped.
 Python variables are not stored in saved games: after a load, scripted actors come back with their class and health and start afresh.
 
+## Compiled Loup modules
+
+`import fast` can also load `fast.loup`, a Loup module compiled to machine code: [how, and what can pass](docs/native-modules.md). It needs
+a Loup toolchain newer than any release so far; without one, `fast.py` beside it is used.
+
 ## What is not Python
 
 - No `eval`, `exec`, `compile`, or importing files that were not known when the program was compiled (`-m` adds one).
@@ -138,6 +143,7 @@ python3.15 tests/cpython.py $IMPY CPYTHON/Lib/test           # CPython's tests o
 python3.15 tests/left_out.py $IMPY                  # nothing that a program needs is left out
 python3.15 tests/doom/run.py $IMPY doom/build/doom-headless freedoom1.wad
 python3 tests/doom/storm.py doom/build/doom-headless freedoom1.wad      # random messages must not crash the game
+python3 tests/native/run.py $IMPY                   # calls into compiled Loup modules
 python3 tests/speed/compare.py 5 $IMPY OTHER_IMPY   # start-up and running time, not run by GitHub
 ```
 

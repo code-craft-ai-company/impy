@@ -1,0 +1,54 @@
+5 -9223372036854775807 2 1099511627776 fast 0.5
+OverflowError | argument 'a' does not fit in 64 bits
+TypeError | argument 'a' must be int, not str
+TypeError | argument 'a' must be int, not float
+TypeError | add() missing 1 required positional argument: 'b'
+OverflowError | arithmetic overflow: result does not fit int64
+1.5 -0.0 inf nan True 5.902958103587057e+20
+[-128, 255, -32768, 65535, -2147483648, 4294967295]
+OverflowError | argument 'a' does not fit its type, int (8 bits)
+OverflowError | argument 'b' does not fit its type, int (8 bits, unsigned)
+OverflowError | argument 'c' does not fit its type, int (16 bits)
+OverflowError | argument 'd' does not fit its type, int (16 bits, unsigned)
+OverflowError | argument 'e' does not fit its type, int (32 bits)
+OverflowError | argument 'f' does not fit its type, int (32 bits, unsigned)
+False True
+TypeError | argument 'b' must be bool, not int
+'a\xf1\U0001f600\x00a\xf1\U0001f600\x00' ''
+ValueError | argument 's' holds a surrogate, which is not text in Loup
+TypeError | argument 's' must be str, not bytes
+True b'' b'\x00b' [0, 128, 255]
+TypeError | argument 'b' must be bytes, not str
+['apple', 'fig', 'pear'] ['pear', 'fig', 'apple'] [] ['apple', 'fig', 'pear']
+TypeError | argument 'l' must be list[str], but it holds a value of type int
+TypeError | argument 'l' must be list[str], but it holds a value of type int
+OverflowError | argument 'l' does not fit its type, list[int]
+TypeError | argument 'l' must be list[str], not str
+[[0, 0, 0], [0, 1, 2], [0, 2, 4]] [] {'b': 2, 'a': 1} 3.5
+7 None 0 4 ('x', 1)
+TypeError | argument 't' must be tuple[int, str]: a tuple has the wrong length
+TypeError | argument 't' must be tuple[int, str]: a tuple has the wrong length
+TypeError | argument 't' must be tuple[int, str], but it holds a value of type str
+9 27 28 21
+TypeError | power() needs 'exponent' when 'more' is given
+1 2
+before
+no newline then in Loup
+None
+after
+Refused | no
+Worse | never
+ValueError | bad value
+IndexError | list index 3 out of range (len 1)
+True True fast
+5
+TypeError | Python cannot call any(): the type of `any`'s argument `p` does not cross to a script yet
+TypeError | Python cannot call empty(): `empty` changes or keeps its argument `l`
+TypeError | Python cannot call Point(): objects of the class `Point` do not cross yet
+no error: ['a', 'b']
+AttributeError | Python cannot read ORIGIN: the type of `ORIGIN` does not cross, or is not written down
+AttributeError | module 'fast' has no attribute 'nothing'
+fast.loup. power(base: int, exponent: int = ..., more: int = ...) -> int count(l: list[str]) -> dict[str, int] fast
+['LIMIT', 'NAME', 'RATE', 'Refused', 'WORDS', 'Worse', 'add', 'count', 'count_calls', 'first', 'flip', 'grid', 'half', 'half32', 'or_zero', 'pass_', 'power', 'refuse', 'say', 'shown', 'small', 'swap', 'tail', 'total', 'turned', 'twice']
+4999950000
+2000000 9 0

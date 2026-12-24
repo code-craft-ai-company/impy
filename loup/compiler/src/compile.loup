@@ -2,9 +2,11 @@
 # From source files to one Wasm module: find what the program imports, compile every module, link.
 from io.fs import (isDir, isFile, listDir);
 from system.env import (cwd, env);
+from system.text import (toBytes);
 from tree import (T, Y_ANNOTATIONS, Y_FUTURE, text);
 from scope import (Scopes);
 from source import (Failure, Source, decode, load);
+from native import (native_module, quoted);
 from resource import (pack, resource);
 from program import (C_MODULE, C_TEXT, Module, Program);
 from codegen import (Gen, resolve);
@@ -89,7 +91,18 @@ func find(name: string, dirs: list[string], lib: Library): list[Source] {
   var space = ""; # a directory without `__init__.py`: a package only if nothing else has the name
   for (d in dirs) {
     let base = join(d, rel);
+    var why = "";
     for (init in [true, false]) {
+      if (not init) {
+        let m = native_module(base); # compiled, it goes before the Python file beside it
+        if (m.text != "") {
+          return [load(name, i"<{$m.file$}>", toBytes(m.text), false)];
+        }
+        why = m.why;
+        if (why != "" and not m.missing and isFile(base + ".py")) {
+          printErr(i"impy: using {$base$}.py, since {$m.file$} did not compile: {$why$}");
+        }
+      }
       let f = if (init) {
         base + "/__init__.py"
       } else {
@@ -109,6 +122,9 @@ func find(name: string, dirs: list[string], lib: Library): list[Source] {
           return [load(name, f, b, init)];
         }
       }
+    }
+    if (why != "") {
+      return [load(name, i"<{$base$}>", toBytes(i"raise ImportError({$quoted(why)$}, name=__name__)\n"), false)];
     }
     if (space == "" and isDir(base)) {
       for (f in listDir(base)) {
