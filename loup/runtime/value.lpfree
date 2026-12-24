@@ -242,6 +242,9 @@ pub func kind(v: uint64): uint64 {
     return 0;
 }
 
+# A flag of an instance that stands for an object of a compiled Loup module (native.lpfree).
+pub const INST_NATIVE: uint64 = 4;
+
 @overflowWrapping
 pub func flags(v: uint64): uint64 {
     return bufGetU32(v, 0) >> 16;

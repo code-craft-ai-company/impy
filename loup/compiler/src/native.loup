@@ -44,17 +44,20 @@ func compiled_mode(text: string): bool {
       return false;
     }
     let m = t.slice(6).split(")")[0].trim();
-    return m == "host.native" or m == "host.dual";
+    return m == "host.native" or m == "host.dual" or m == "portable";
   }
   return false;
 }
 ## Where the type at `at` ends.
 func after(t: string, at: int): int {
   let c = t.slice(at, at + 1);
-  if (c == "[" or c == "?") {
+  if (c == "[" or c == "?" or c == "~") {
     return after(t, at + 1);
   }
-  if (c == "{") {
+  if (c == "o") {
+    return at + t.slice(at).indexOf(";") + 1;
+  }
+  if (c == "{" or c == "!") {
     return after(t, after(t, at + 1));
   }
   if (c == "(") {
@@ -66,23 +69,29 @@ func after(t: string, at: int): int {
   }
   return at + 1;
 }
-## The type at `at` as Python spells it.
-func spelled(t: string, at: int): string {
+## The type at `at` as Python spells it; `types` are the names of the module's own types.
+func spelled(types: dict[string, string], t: string, at: int): string {
   let c = t.slice(at, at + 1);
+  if (c == "~" or c == "!") {
+    return spelled(types, t, at + 1);
+  }
+  if (c == "o") {
+    return types[t.slice(at + 1, after(t, at) - 1)];
+  }
   if (c == "[") {
-    return "list[" + spelled(t, at + 1) + "]";
+    return "list[" + spelled(types, t, at + 1) + "]";
   }
   if (c == "?") {
-    return spelled(t, at + 1) + " | None";
+    return spelled(types, t, at + 1) + " | None";
   }
   if (c == "{") {
-    return "dict[" + spelled(t, at + 1) + ", " + spelled(t, after(t, at + 1)) + "]";
+    return "dict[" + spelled(types, t, at + 1) + ", " + spelled(types, t, after(t, at + 1)) + "]";
   }
   if (c == "(") {
     let o: list[string] = [];
     var e = at + 1;
     while (t.slice(e, e + 1) != ")") {
-      o.push(spelled(t, e));
+      o.push(spelled(types, t, e));
       e = after(t, e);
     }
     return "tuple[" + o.join(", ") + "]";
@@ -98,55 +107,251 @@ func tuple_text(l: list[string]): string {
     ""
   }) + ")";
 }
-## The call of a wrapper, as the first argument of `_rt.native_call`.
-func spec(wrapper: int, types: list[string], result: string, name: string, params: list[string]): string {
-  let shown: list[string] = [];
-  let names: list[string] = [];
-  for (i in 0..types.len()) {
-    shown.push(quoted(spelled(types[i], 0)));
-    names.push(quoted(params[i]));
-  }
-  return i"(_nx_rt.native_sym(_nx_lib, \"nx_call{$wrapper$}\"), {$quoted(types.join(""))$}, {$quoted(result)$}, {$quoted(name)$}, {$tuple_text(names)$}, {$tuple_text(shown)$}, _nx_exc)";
-}
-## One function: a wrapper for each number of arguments, since only Loup knows the defaults.
-func function_text(w: list[string]): string {
-  let name = named(w[1]);
-  let first = w[2].toInt();
-  let required = w[3].toInt();
-  let params: list[string] = [];
-  let types: list[string] = [];
-  let head: list[string] = [];
-  let doc: list[string] = [];
-  for (i in 5..w.len()) {
-    let at = w[i].indexOf(":");
-    let p = named(w[i].slice(0, at));
-    params.push(p);
-    types.push(w[i].slice(at + 1));
-    let d = if (i - 5 < required) {
-      ""
-    } else {
-      "=..."
-    };
-    head.push(p + d);
-    doc.push(p + ": " + spelled(types[i - 5], 0) + (if (d == "") {
-      ""
-    } else {
-      " = ..."
-    }));
-  }
-  var o = "";
-  for (n in required..params.len() + 1) {
-    o = o + i"_nx_{$first + n - required$} = {$spec(first + n - required, types.slice(0, n), w[4], name, params)$}\n";
-  }
-  o = o + i"def {$name$}({$head.join(", ")$}):\n    {$quoted(name + "(" + doc.join(", ") + ") -> " + spelled(w[4], 0))$}\n";
-  for (n in required..params.len()) {
-    o = o + i"    if {$params[n]$} is ...:\n";
-    for (m in n + 1..params.len()) {
-      o = o + i"        if {$params[m]$} is not ...: raise TypeError(\"{$name$}() needs '{$params[n]$}' when '{$params[m]$}' is given\")\n";
+## What the arguments of a function are called, and what crosses.
+class Params {
+  pub let names: list[string];
+  pub let types: list[string];
+  new(w: list[string], first: int, method: bool) {
+    this.names = [];
+    this.types = [];
+    for (i in first..w.len()) {
+      let at = w[i].indexOf(":");
+      let n = named(w[i].slice(0, at));
+      this.names.push(if (method and n == "self") {
+        "self_"
+      } else {
+        n
+      });
+      this.types.push(w[i].slice(at + 1));
     }
-    o = o + i"        return _nx_call(_nx_{$first + n - required$}{$arguments(params, n)$})\n";
   }
-  return o + i"    return _nx_call(_nx_{$first + params.len() - required$}{$arguments(params, params.len())$})\n";
+}
+## The Python module for what `loup native-module` printed.
+class Module {
+  ## The names of the module's types by number.
+  pub let types: dict[string, string];
+  pub var body: string;
+  new() {
+    this.types = {};
+    this.body = "";
+  }
+  pub modifier func line(s: string): void {
+    this.body = this.body + s + "\n";
+  }
+  ## The call of a wrapper, as the first argument of `_rt.native_call`.
+  pub func spec(wrapper: int, types: list[string], result: string, name: string, params: list[string]): string {
+    let shown: list[string] = [];
+    let names: list[string] = [];
+    for (i in 0..types.len()) {
+      shown.push(quoted(spelled(this.types, types[i], 0)));
+      names.push(quoted(params[i]));
+    }
+    return i"(_nx_rt.native_sym(_nx_lib, \"nx_call{$wrapper$}\"), {$quoted(types.join(""))$}, {$quoted(result)$}, {$quoted(name)$}, {$tuple_text(names)$}, {$tuple_text(shown)$}, _nx_exc, _nx_c, _nx_err)";
+  }
+  ## The same for one wrapper that takes the object `at` first, under the name `_nx_<wrapper>`.
+  pub modifier func own_spec(at: string, wrapper: string, types: list[string], result: string, name: string, params: list[string]): string {
+    let own = "o" + at + ";";
+    this.line(i"_nx_{$wrapper$} = {$this.spec(wrapper.toInt(), [own] + types, result, name, ["self"] + params)$}");
+    return "_nx_" + wrapper;
+  }
+  ## One function: a wrapper for each number of arguments, since only Loup knows the defaults. `w` is its line, `at` the number of its
+  ## type or "-", and `form` the first word of the line. Its specs go to the module, and the text comes back.
+  pub modifier func function(w: list[string], pad: string): string {
+    let form = w[0];
+    let method = form == "func" and w[1] != "-";
+    let making = form == "init" or form == "make";
+    let name = if (making) {
+      "__init__"
+    } else {
+      named(w[2])
+    };
+    let shown = if (making) {
+      this.types[w[1]]
+    } else {
+      name
+    };
+    let first = w[3].toInt();
+    let required = w[4].toInt();
+    let p = Params(w, 6, method or making);
+    let head: list[string] = [];
+    let doc: list[string] = [];
+    let sent: list[string] = [];
+    if (method or making) {
+      head.push("self");
+    }
+    for (i in 0..p.names.len()) {
+      let must = i < required;
+      head.push(p.names[i] + (if (must) {
+        ""
+      } else {
+        "=..."
+      }));
+      doc.push(p.names[i] + ": " + spelled(this.types, p.types[i], 0) + (if (must) {
+        ""
+      } else {
+        " = ..."
+      }));
+      sent.push(if (form == "make" and not must) {
+        "~" + p.types[i]
+      } else {
+        p.types[i]
+      });
+    }
+    var least = required;
+    if (form == "make") {
+      least = p.names.len();
+    }
+    for (n in least..p.names.len() + 1) {
+      let id = i"{$first + n - least$}";
+      if (method) {
+        let _ = this.own_spec(w[1], id, sent.slice(0, n), w[5], name, p.names);
+      } else {
+        this.line(i"_nx_{$id$} = {$this.spec(first + n - least, sent.slice(0, n), w[5], shown, p.names)$}");
+      }
+    }
+    var o = pad + i"def {$name$}({$head.join(", ")$}):\n";
+    if (form == "static") {
+      o = pad + "@staticmethod\n" + o;
+    }
+    let gives = if (making) {
+      ""
+    } else {
+      " -> " + spelled(this.types, w[5], 0)
+    };
+    o = o + pad + "    " + quoted(shown + "(" + doc.join(", ") + ")" + gives) + "\n";
+    let call = if (making) {
+      "_nx_init(self, _nx_"
+    } else {
+      "return _nx_call(_nx_"
+    };
+    let own = if (method) {
+      ", self"
+    } else {
+      ""
+    };
+    for (n in least..p.names.len()) {
+      o = o + pad + i"    if {$p.names[n]$} is ...:\n";
+      for (m in n + 1..p.names.len()) {
+        o = o + pad + i"        if {$p.names[m]$} is not ...: raise TypeError(\"{$shown$}() needs '{$p.names[n]$}' when '{$p.names[m]$}' is given\")\n";
+      }
+      o = o + pad + i"        {$call$}{$first + n - least$}{$own$}{$arguments(p.names, n)$})\n";
+      if (making) {
+        o = o + pad + i"        return\n";
+      }
+    }
+    return o + pad + i"    {$call$}{$first + p.names.len() - least$}{$own$}{$arguments(p.names, p.names.len())$})\n";
+  }
+  ## The class for a type: `w` is its line, `members` the lines of its members.
+  pub modifier func class_text(w: list[string], members: list[list[string]]): void {
+    let id = w[1];
+    let me = "_nx_T" + id;
+    let own = i"o{$id$};";
+    let kind = w[4];
+    var up = "_nx_impy.Object";
+    if (kind == "struct") {
+      up = "_nx_impy.Struct";
+    } else if (kind == "variant") {
+      up = "_nx_impy.Variant";
+    } else if (w[3] != "-") {
+      up = "_nx_T" + w[3];
+    }
+    var o = i"class {$named(w[2])$}({$up$}):\n    __slots__ = ()\n";
+    var rest = "";
+    var free = "None";
+    let getters: dict[string, string] = {};
+    let setters: dict[string, string] = {};
+    let fields: list[string] = [];
+    let payloads: list[string] = [];
+    let missing: list[string] = [];
+    var equal = "";
+    for (m in members) {
+      let word = m[0];
+      if (word == "func" or word == "init" or word == "make") {
+        o = o + this.function(m, "    ");
+        if (word == "func" and m[4] == "0" and m[5] == "i") {
+          let special = {"hashCode": "hash", "hash": "hash", "len": "len"};
+          if (special.contains_key(m[2])) {
+            o = o + i"    def __{$special[m[2]]$}__(self): return _nx_call(_nx_{$m[3]$}, self)\n";
+          }
+        }
+      } else if (word == "static" and kind == "variant" and m.len() == 6) {
+        # A variant without a payload is a value, not a function.
+        rest = rest + i"{$me$}.{$named(m[2])$} = _nx_call({$this.spec(m[3].toInt(), [], m[5], m[2], [])$})\n";
+      } else if (word == "static") {
+        o = o + this.function(m, "    ");
+      } else if (word == "free") {
+        free = i"_nx_rt.native_sym(_nx_lib, \"nx_call{$m[3]$}\")";
+      } else if (word == "copy") {
+        o = o + i"    def __copy__(self): return _nx_call({$this.own_spec(id, m[3], [], own, "__copy__", [])$}, self)\n";
+      } else if (word == "hash") {
+        o = o + i"    def __hash__(self): return _nx_call({$this.own_spec(id, m[3], [], "i", "__hash__", [])$}, self)\n";
+      } else if (word == "eq") {
+        equal = m[4];
+        o = o + i"    def __eq__(self, other): return _nx_call({$this.own_spec(id, m[3], [own], "b", "__eq__", ["other"])$}, self, other) if isinstance(other, {$me$}) else NotImplemented\n";
+      } else if (word == "case") {
+        o = o + i"    name = property(lambda self: _nx_call({$this.own_spec(id, m[3], [], "t", "name", [])$}, self))\n";
+      } else if (word == "payload") {
+        payloads.push(quoted(m[2]) + ": " + this.own_spec(id, m[3], [], m[4], "values", []));
+      } else if (word == "get") {
+        let n = named(m[2]);
+        getters[n] = this.own_spec(id, m[3], [], m[4], n, []);
+        fields.push(n);
+      } else if (word == "set") {
+        setters[named(m[2])] = this.own_spec(id, m[3], [m[4]], "v", named(m[2]), ["value"]);
+      } else if (word == "op") {
+        o = o + this.operator_text(m);
+      } else if (word == "no" and m[1] == "func" and m[3] == "init") {
+        o = o + i"    def __init__(self, *args, **kwargs): raise TypeError({$quoted("Python cannot make a " + w[2] + ": " + m[4])$})\n";
+      } else if (word == "no" and m[1] == "func" and is_name(m[3])) {
+        o = o + i"    def {$named(m[3])$}(self, *args, **kwargs): raise TypeError({$quoted("Python cannot call " + m[3] + "(): " + m[4])$})\n";
+      } else if (word == "no" and is_name(m[3])) {
+        missing.push(quoted(m[3]) + ": " + quoted("Python cannot use " + m[3] + ": " + m[4]));
+      }
+    }
+    for (n in fields) {
+      let writing = if (setters.contains_key(n)) {
+        i", lambda self, value: _nx_call({$setters[n]$}, self, value)"
+      } else {
+        ""
+      };
+      o = o + i"    {$n$} = property(lambda self: _nx_call({$getters[n]$}, self){$writing$})\n";
+    }
+    if (kind == "struct" and setters.len() == 0 and missing.len() == 0 and equal == "" and fields.len() > 0) {
+      o = o + i"    def __hash__(self): return hash((self.{$fields.join(", self.")$},))\n";
+    }
+    if (missing.len() > 0) {
+      o = o + i"    def __getattr__(self, name): raise AttributeError(\{{$missing.join(", ")$}\}.get(name) or \"'%s' object has no attribute '%s'\" % (type(self).__name__, name), name=name, obj=self)\n";
+    }
+    if (kind == "struct" and fields.len() > 0) {
+      o = o + i"    _nx_fields = (\"{$fields.join("\", \"")$}\",)\n";
+    }
+    if (payloads.len() > 0) {
+      o = o + i"    _nx_payloads = \{{$payloads.join(", ")$}\}\n";
+    }
+    this.body = this.body + o;
+    this.line(i"{$me$} = {$named(w[2])$}\n_nx_c.append(({$me$}, {$free$}))\n{$rest$}");
+  }
+  modifier func operator_text(m: list[string]): string {
+    let binary = {"+": "add", "-": "sub", "*": "mul", "/": "truediv", "//": "floordiv", "%": "mod", "**": "pow", "&": "and", "|": "or", "^": "xor", "<<": "lshift", ">>": "rshift", "<": "lt", "<=": "le", ">": "gt", ">=": "ge", "[]": "getitem", "in": "contains"};
+    let id = m[1];
+    if (m[2] == "[]=") {
+      return i"    def __setitem__(self, key, value): _nx_call({$this.own_spec(id, m[3], [m[5], m[6]], m[4], "__setitem__", ["key", "value"])$}, self, key, value)\n";
+    }
+    if (m.len() == 5) {
+      let name = if (m[2] == "-") {
+        "neg"
+      } else {
+        "invert"
+      };
+      return i"    def __{$name$}__(self): return _nx_call({$this.own_spec(id, m[3], [], m[4], name, [])$}, self)\n";
+    }
+    let name = binary[m[2]];
+    return i"    def __{$name$}__(self, other): return _nx_call({$this.own_spec(id, m[3], [m[5]], m[4], "__" + name + "__", ["other"])$}, self, other)\n";
+  }
+}
+func is_name(s: string): bool {
+  let c = s.slice(0, 1);
+  return c == "_" or (c >= "a" and c <= "z") or (c >= "A" and c <= "Z");
 }
 func arguments(params: list[string], n: int): string {
   var o = "";
@@ -156,12 +361,17 @@ func arguments(params: list[string], n: int): string {
   return o;
 }
 ## The Python module for what `loup native-module` printed.
-func module_text(file: string, out: string): string {
+safe func module_text(file: string, out: string): string {
   var lib = "";
-  var body = "";
+  var m = Module();
   let public: list[string] = [];
   let not_here: list[string] = [];
   let excs: list[string] = [];
+  let kinds: list[list[string]] = [];
+  let members: dict[string, list[list[string]]] = {};
+  let own: list[list[string]] = [];
+  let exports: list[list[string]] = [];
+  var enums = false;
   let words = OTHER.split(" ");
   for (n in SAME.split(" ")) {
     excs.push(i"\"{$n$}\": {$n$}");
@@ -174,28 +384,70 @@ func module_text(file: string, out: string): string {
     if (w[0] == "library") {
       lib = w[1];
     } else if (w[0] == "exception") {
-      body = body + i"class {$named(w[1])$}(_nx_exc.get(\"{$w[2]$}\", Exception)): pass\n_nx_exc[\"{$w[1]$}\"] = {$named(w[1])$}\n";
+      m.line(i"class {$named(w[1])$}(_nx_exc.get(\"{$w[2]$}\", Exception)): pass\n_nx_exc[\"{$w[1]$}\"] = {$named(w[1])$}");
       public.push(quoted(named(w[1])));
-    } else if (w[0] == "value") {
-      body = body + i"{$named(w[1])$} = _nx_call({$spec(w[2].toInt(), [], w[3], w[1], [])$})\n";
-      public.push(quoted(named(w[1])));
+    } else if (w[0] == "class" or w[0] == "enum") {
+      kinds.push(w);
+      m.types[w[1]] = w[2];
+      members[w[1]] = [];
+      enums = enums or w[0] == "enum";
+    } else if (w[0] == "export") {
+      exports.push(w);
+    } else if (w.len() > 2) {
+      let at = if (w[0] == "no") {
+        w[2]
+      } else {
+        w[1]
+      };
+      if (at == "-") {
+        own.push(w);
+      } else {
+        members[at].push(w);
+      }
+    }
+  }
+  # Every type is known by its number first: a class can use one that comes after it.
+  for (w in kinds) {
+    if (w[0] == "class") {
+      m.class_text(w, members[w[1]]);
+      continue;
+    }
+    let variants: list[string] = [];
+    for (i in 3..w.len()) {
+      variants.push(quoted(named(w[i])));
+    }
+    m.line(i"_nx_T{$w[1]$} = _nx_enum({$quoted(w[2])$}, [{$variants.join(", ")$}], module=__name__, start=0)\n_nx_c.append((tuple(_nx_T{$w[1]$}), None))\n{$named(w[2])$} = _nx_T{$w[1]$}");
+  }
+  for (w in exports) {
+    m.line(i"{$named(w[2])$} = _nx_T{$w[1]$}");
+    public.push(quoted(named(w[2])));
+  }
+  for (w in own) {
+    if (w[0] == "value") {
+      m.line(i"{$named(w[2])$} = _nx_call({$m.spec(w[3].toInt(), [], w[4], w[2], [])$})");
+      public.push(quoted(named(w[2])));
     } else if (w[0] == "func") {
-      body = body + function_text(w);
-      public.push(quoted(named(w[1])));
-    } else if (w[0] == "no" and w[1] == "func") {
-      let n = named(w[2]);
-      body = body + i"def {$n$}(*args, **kwargs): raise TypeError({$quoted("Python cannot call " + n + "(): " + w[3])$})\n";
-    } else if (w[0] == "no") {
-      not_here.push(quoted(w[2]) + ": " + quoted("Python cannot read " + w[2] + ": " + w[3]));
+      let text = m.function(w, "");
+      m.body = m.body + text;
+      public.push(quoted(named(w[2])));
+    } else if (w[1] == "func") {
+      let n = named(w[3]);
+      m.line(i"def {$n$}(*args, **kwargs): raise TypeError({$quoted("Python cannot call " + n + "(): " + w[4])$})");
+    } else {
+      not_here.push(quoted(w[3]) + ": " + quoted("Python cannot read " + w[3] + ": " + w[4]));
     }
   }
   if (not_here.len() > 0) {
-    body = body + "_nx_no = {" + not_here.join(", ") + "}\ndef __getattr__(name): raise AttributeError(_nx_no.get(name) or f\"module '{__name__}' has no attribute '{name}'\", name=name)\n";
+    m.line("_nx_no = {" + not_here.join(", ") + "}\ndef __getattr__(name): raise AttributeError(_nx_no.get(name) or f\"module '{__name__}' has no attribute '{name}'\", name=name)");
   }
-  return i"{$quoted("Compiled from " + file + ".")$}\nimport _rt as _nx_rt\n_nx_call = _nx_rt.native_call\n_nx_lib = _nx_rt.native_open({$quoted(lib)$})\n_nx_exc = \{{$excs.join(", ")$}\}\n{$body$}__all__ = [{$public.join(", ")$}]\n";
+  var head = i"{$quoted("Compiled from " + file + ".")$}\nimport _rt as _nx_rt, impy as _nx_impy\n";
+  if (enums) {
+    head = head + "from enum import Enum as _nx_enum\n";
+  }
+  return head + i"_nx_call = _nx_rt.native_call; _nx_init = _nx_rt.native_init; _nx_c = []; _nx_err = _nx_impy.LoupError\n_nx_lib = _nx_rt.native_open({$quoted(lib)$})\n_nx_exc = \{{$excs.join(", ")$}\}\n{$m.body$}__all__ = [{$public.join(", ")$}]\n";
 }
 ## The compiled module `base`.loup or .lphc, if there is one.
-pub func native_module(base: string): Native {
+pub safe func native_module(base: string): Native {
   for (ext in [".loup", ".lphc"]) {
     let f = base + ext;
     if (not isFile(f)) {

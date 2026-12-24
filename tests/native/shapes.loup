@@ -1,0 +1,194 @@
+@mode(host.dual)
+# Every kind of type that crosses as an object, for objects.py.
+
+## Copied when passed, as in Loup; a function that asks for `edits` changes the caller's.
+pub struct Vec implements Add, Sub, Mul[float, Vec], Neg {
+    pub var x: float;
+    pub var y: float = 0.5;
+    pub var tag: Option[string] = None;
+
+    pub func length2(): float {
+        return this.x * this.x + this.y * this.y;
+    }
+    pub func grown(by: float = 1.0): Vec {
+        return Vec(x = this.x + by, y = this.y + by);
+    }
+    pub static func unit(): Vec {
+        return Vec(x = 1.0, y = 0.0);
+    }
+    pub operator func +(o: Vec): Vec {
+        return Vec(x = this.x + o.x, y = this.y + o.y);
+    }
+    pub operator func -(o: Vec): Vec {
+        return Vec(x = this.x - o.x, y = this.y - o.y);
+    }
+    pub operator func *(k: float): Vec {
+        return Vec(x = this.x * k, y = this.y * k);
+    }
+    pub operator func neg(): Vec {
+        return Vec(x = -this.x, y = -this.y);
+    }
+}
+
+pub struct Id {
+    pub let index: int;
+    pub let generation: int = 0;
+}
+
+pub enum Colour { Red, Green, Blue }
+
+pub enum Shape { Circle { r: float, at: Vec }, Pair(int, string), Dot }
+
+pub enum Fault { Missing { name: string }, Full, Other(Id) }
+
+pub class NotReady : Exception {
+}
+
+pub class Animal {
+    pub var name: string;
+    pub let legs: int = 4;
+    var secret: int = 7;
+
+    pub func constructor(name: string, legs: int = 4) {
+        this.name = name;
+        this.legs = legs;
+    }
+    pub func speak(): string {
+        return this.name + " says nothing";
+    }
+    pub func both(other: Animal): string {
+        return this.speak() + ", " + other.speak();
+    }
+}
+
+pub class Dog : Animal {
+    pub var tricks: list[string] = [];
+
+    pub func constructor(name: string) {
+        super(name);
+    }
+    pub override func speak(): string {
+        return this.name + " barks";
+    }
+    pub modifier func learn(trick: string): int {
+        this.tricks.push(trick);
+        return this.tricks.length();
+    }
+}
+
+pub class World implements Index[int, Animal], Contains[string] {
+    pub let animals: list[Animal];
+    pub let where_: dict[string, Vec];
+    pub var colour: Colour = Colour.Red;
+    pub var favourite: Option[Animal] = None;
+    pub var centre: Vec;
+
+    pub func constructor() {
+        this.animals = [];
+        this.where_ = {};
+        this.centre = Vec(x = 0.0, y = 0.0);
+    }
+    pub modifier func add(a: Animal, at: Vec): Id {
+        this.animals.push(a);
+        this.where_[a.name] = at;
+        return Id(index = this.animals.length() - 1);
+    }
+    pub func find(name: string): Result[Animal, Fault] {
+        for (a in this.animals) {
+            if (a.name == name) {
+                return Ok(a);
+            }
+        }
+        return Err(Fault.Missing(name = name));
+    }
+    pub func check(id: Id): Result[void, Fault] {
+        if (id.index >= this.animals.length()) {
+            return Err(Fault.Other(id));
+        }
+        return Ok(());
+    }
+    pub func text(n: int): Result[int, string] {
+        if (n < 0) {
+            return Err("negative");
+        }
+        return Ok(n * 2);
+    }
+    pub func wait(): void {
+        throw NotReady("later");
+    }
+    pub func itself(): World {
+        return this;
+    }
+    pub func each(f: fn(Animal): void): void {
+        for (a in this.animals) {
+            f(a);
+        }
+    }
+    pub operator func [](i: int): Animal {
+        return this.animals[i];
+    }
+    pub operator func in(name: string): bool {
+        return this.where_.contains_key(name);
+    }
+}
+
+pub class Box[T] {
+    pub var it: T;
+    pub func constructor(it: T) {
+        this.it = it;
+    }
+}
+
+pub interface Named {
+    func title(): string;
+}
+
+pub safe func shift(edits v: Vec, by: float): void {
+    v.x = v.x + by;
+}
+
+pub safe func rename(edits a: Animal, name: string): void {
+    a.name = name;
+}
+
+pub func area(s: Shape): float {
+    match s {
+        Shape.Circle(r, _) => {
+            return 3.0 * r * r;
+        }
+        Shape.Pair(n, _) => {
+            return n as float;
+        }
+        Shape.Dot => {
+            return 0.0;
+        }
+    }
+}
+
+pub func next(c: Colour): Colour {
+    match c {
+        Colour.Red => {
+            return Colour.Green;
+        }
+        Colour.Green => {
+            return Colour.Blue;
+        }
+        Colour.Blue => {
+            return Colour.Red;
+        }
+    }
+}
+
+pub func parts(v: Vec): tuple[float, Option[Colour]] {
+    return (v.x, Some(Colour.Blue));
+}
+
+pub func boxed(): Box[int] {
+    return Box(1);
+}
+
+pub func named(n: Named): string {
+    return n.title();
+}
+
+pub let ORIGIN: Vec = Vec(x = 0.0, y = 0.0);

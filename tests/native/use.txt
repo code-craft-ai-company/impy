@@ -42,13 +42,13 @@ ValueError | bad value
 IndexError | list index 3 out of range (len 1)
 True True fast
 5
-TypeError | Python cannot call any(): the type of `any`'s argument `p` does not cross to a script yet
-TypeError | Python cannot call empty(): `empty` changes or keeps its argument `l`
-TypeError | Python cannot call Point(): objects of the class `Point` do not cross yet
+TypeError | argument 'p' must be Point, not int
+TypeError | Python cannot call empty(): it changes its argument `l`, which is a copy here
+1
 no error: ['a', 'b']
-AttributeError | Python cannot read ORIGIN: the type of `ORIGIN` does not cross, or is not written down
+0
 AttributeError | module 'fast' has no attribute 'nothing'
 fast.loup. power(base: int, exponent: int = ..., more: int = ...) -> int count(l: list[str]) -> dict[str, int] fast
-['LIMIT', 'NAME', 'RATE', 'Refused', 'WORDS', 'Worse', 'add', 'count', 'count_calls', 'first', 'flip', 'grid', 'half', 'half32', 'or_zero', 'pass_', 'power', 'refuse', 'say', 'shown', 'small', 'swap', 'tail', 'total', 'turned', 'twice']
+['LIMIT', 'NAME', 'ORIGIN', 'Point', 'RATE', 'Refused', 'WORDS', 'Worse', 'add', 'any', 'count', 'count_calls', 'first', 'flip', 'grid', 'half', 'half32', 'or_zero', 'pass_', 'power', 'refuse', 'say', 'shown', 'small', 'swap', 'tail', 'total', 'turned', 'twice']
 4999950000
 2000000 9 0

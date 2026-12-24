@@ -83,8 +83,9 @@ Python variables are not stored in saved games: after a load, scripted actors co
 
 ## Compiled Loup modules
 
-`import fast` can also load `fast.loup`, a Loup module compiled to machine code: [how, and what can pass](docs/native-modules.md). It needs
-a Loup toolchain newer than any release so far; without one, `fast.py` beside it is used.
+`import fast` can also load `fast.loup`, a Loup module compiled to machine code, and use its functions, classes, structs and enums:
+[how, and what can pass](docs/native-modules.md). It needs a Loup toolchain newer than any release so far; without one, `fast.py` beside it
+is used.
 
 ## What is not Python
 

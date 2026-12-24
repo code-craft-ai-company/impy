@@ -1,0 +1,33 @@
+@mode(host.native)
+# A class whose objects cannot be copied, for objects.py.
+
+var made: int = 0;
+
+pub unique class Counter {
+    pub var count: int = 0;
+
+    pub func constructor(start: int = 0) {
+        this.count = start;
+        made = made + 1;
+    }
+    pub modifier func up(): int {
+        this.count = this.count + 1;
+        return this.count;
+    }
+}
+
+pub func total(): int {
+    return made;
+}
+
+pub func read_twice(c: Counter): int {
+    return c.count * 2;
+}
+
+pub safe func bump(edits c: Counter): void {
+    c.count = c.count + 10;
+}
+
+pub func swallow(takes c: Counter): int {
+    return c.count;
+}

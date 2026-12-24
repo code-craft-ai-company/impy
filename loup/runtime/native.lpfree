@@ -6,26 +6,43 @@
 # each byte of bytes; a count and the elements for a list and a dict; 0, or 1 and the value, for an option; a tuple's elements.
 #
 # A type is written in letters: i a 64-bit integer, h H s S l L the smaller ones (8, 16, 32 bits, a capital is unsigned), b a boolean,
-# f a float, e a 32-bit float, t text, y bytes, v nothing, [T a list, {KV a dict, ?T an option, (T...) a tuple.
+# f a float, e a 32-bit float, t text, y bytes, v nothing, [T a list, {KV a dict, ?T an option, (T...) a tuple, oN; an object of
+# type N of the module, !TE a T or an error E that is raised,
+# ~T a T that can be left out: 0 for `...`, or 1 and the value.
+#
+# An object stays in the library, in a table for each type. An instance here holds its type and its place in the table, and gives
+# the place back when the collector finds the instance gone. A value of an enum without payloads is only a number.
+#
+# An instance (flag INST_NATIVE) has, after the words of any other: 6, the place and above it the type; 7, one more than the function
+# that frees it, or 0 while it stands for nothing.
 
 from mem import (bits, si, ui, unbits);
-from value import (FALSE, K_BYTES, K_CLASS, K_DICT, K_LIST, K_STR, K_TUPLE, NONE, T_IMPORTERR, T_OVERFLOW, T_RUNTIMEERR, T_TYPEERR, T_VALUEERR, TRUE, by_n, by_p, by_room, flt, is_bool, is_f, is_lit, kind, lit, push, put, putb, seq_at, seq_n, seq_p, sn, sp, tuple1, vb, vbytes, vf, vlist, vtuple, w1);
-from dict import (d_get, d_key, d_n, d_set, d_val, vdict);
-from types import (err, raise, un);
+from mem import (malloc, obj);
+from gc import (drop, g_dropped, g_dropped_n);
+from value import (ELLIPSIS, INST_NATIVE, K_INST, flags, set_flags, FALSE, K_BYTES, K_CLASS, K_DICT, K_LIST, K_STR, K_TUPLE, NONE, T_IMPORTERR, T_OVERFLOW, T_RUNTIMEERR, T_TYPEERR, T_VALUEERR, TRUE, by_n, by_p, by_room, flt, is_bool, is_f, is_lit, kind, lit, push, put, putb, seq_at, seq_n, seq_p, sn, sp, tuple1, vb, vbytes, vf, vlist, vtuple, w1);
+from dict import (d_init, d_get, d_key, d_n, d_set, d_val, vdict);
+from types import (is_sub, type_of, err, raise, un);
 from big import (as_i64, as_int, g_i, int_float, vint);
 from host import (flush, lossy, nat_call, nat_open, nat_size, nat_sym, nat_take, utf8_valid);
 from ops import (call_here);
 
-var g_why: uint64 = 0; # what is wrong with an argument: 1 its type, 2 its size, 3 its text, 4 its number of elements
+var g_why: uint64 = 0; # what is wrong with an argument: 1 its type, 2 its size, 3 its text, 4 its number of elements, 5 it was never made
 var g_who: uint64 = 0; # the value that is wrong: the argument or something in it
 
 @overflowWrapping
 func after(t: uint64): uint64 {
     let c = bufGetU8(t, 0);
-    if (c == 91 or c == 63) {
+    if (c == 91 or c == 63 or c == 126) {
         return after(t + 1);
     }
-    if (c == 123) {
+    if (c == 111) {
+        var o = t + 1;
+        while (bufGetU8(o, 0) != 59) {
+            o = o + 1;
+        }
+        return o + 1;
+    }
+    if (c == 123 or c == 33) {
         return after(after(t + 1));
     }
     if (c == 40) {
@@ -78,6 +95,91 @@ func fits(c: uint64, x: uint64): bool {
     }
     return ui(si(x << (64 - w)) >> (64 - w)) == x;
 }
+
+var g_kinds: uint64 = 0; # the module's types: for each (class, function that frees one), or (tuple of the enum's members, 0)
+
+# The entry in `g_kinds` for the type at `t`, which is oN;
+@overflowWrapping
+func kind_at(t: uint64): uint64 {
+    var n: uint64 = 0;
+    for (var i = t + 1; bufGetU8(i, 0) != 59; i = i + 1) {
+        n = n * 10 + bufGetU8(i, 0) - 48;
+    }
+    return seq_at(g_kinds, n);
+}
+
+@overflowWrapping
+func write_object(o: uint64, k: uint64, v: uint64): bool {
+    let c = seq_at(k, 0);
+    if (kind(c) == K_TUPLE) {
+        for (var i: uint64 = 0; i < seq_n(c); i = i + 1) {
+            if (seq_at(c, i) == v) {
+                put8(o, i);
+                return true;
+            }
+        }
+        return bad_type(v);
+    }
+    if (kind(v) != K_INST or not is_sub(type_of(v), c)) {
+        return bad_type(v);
+    }
+    if ((flags(v) & INST_NATIVE) == 0 or bufGetU64(v, 7) == 0) {
+        return bad(5);
+    }
+    put8(o, bufGetU64(v, 6) >> 32);
+    put8(o, bufGetU64(v, 6) & 0xFFFF_FFFF);
+    return true;
+}
+
+# An instance that stands for nothing yet.
+@overflowWrapping
+func vnative(c: uint64): uint64 {
+    let v = obj(K_INST, 64);
+    set_flags(v, INST_NATIVE);
+    bufSetU32(v, 1, c);
+    d_init(v + 8);
+    bufSetU64(v, 4, 0);
+    bufSetU64(v, 5, 0);
+    bufSetU64(v, 6, 0);
+    bufSetU64(v, 7, 0);
+    return v;
+}
+
+@overflowWrapping
+func read_object(k: uint64): uint64 {
+    if (kind(seq_at(k, 0)) == K_TUPLE) {
+        return seq_at(seq_at(k, 0), get8());
+    }
+    let n = get8();
+    let e = seq_at(g_kinds, n); # the class may be narrower than the type says
+    let v = vnative(seq_at(e, 0));
+    bufSetU64(v, 6, n << 32 | get8());
+    bufSetU64(v, 7, if (as_i64(seq_at(e, 1))) {
+        g_i + 1
+    } else {
+        (0 as uint64)
+    });
+    return v;
+}
+
+# Tell the libraries which of their objects are gone here.
+@overflowWrapping
+pub func native_free(): void {
+    if (g_dropped_n == 0) {
+        return;
+    }
+    if (g_word == 0) {
+        g_word = malloc(8);
+    }
+    while (g_dropped_n > 0) {
+        g_dropped_n = g_dropped_n - 1;
+        let e = g_dropped + g_dropped_n * 16;
+        bufSetU64(g_word, 0, bufGetU64(e, 0) & 0xFFFF_FFFF);
+        nat_call(bufGetU64(e, 1), g_word, 8);
+    }
+}
+
+var g_word: uint64 = 0; # eight bytes for the argument of a call that frees
 
 # Write `v0` as the type at `t`; false, with `g_why`, if it is not one.
 @overflowWrapping
@@ -198,6 +300,17 @@ func write(o: uint64, t: uint64, v0: uint64): bool {
         }
         return bufGetU8(e, 0) == 41 or bad(4);
     }
+    if (c == 126) {
+        if (v0 == ELLIPSIS) {
+            put8(o, 0);
+            return true;
+        }
+        put8(o, 1);
+        return write(o, t + 1, v0);
+    }
+    if (c == 111) {
+        return write_object(o, kind_at(t), v0);
+    }
     return bad_type(v0);
 }
 
@@ -210,7 +323,9 @@ func get8(): uint64 {
     return x;
 }
 
-# The next value, of the type at `t`; 0 if a key cannot be hashed, which no type here allows.
+var g_failure: uint64 = 0; # the exception for an error that a function returns
+
+# The next value, of the type at `t`; 0 if it raised.
 @overflowWrapping
 func read(t: uint64): uint64 {
     let c = bufGetU8(t, 0);
@@ -279,6 +394,20 @@ func read(t: uint64): uint64 {
         }
         return v;
     }
+    if (c == 111) {
+        return read_object(kind_at(t));
+    }
+    if (c == 33) {
+        if (get8() == 0) {
+            return read(t + 1);
+        }
+        let e = call_here(g_failure, seq_p(tuple1(read(after(t + 1)))), 1, 0);
+        return if (e == 0) {
+            (0 as uint64)
+        } else {
+            raise(e)
+        };
+    }
     return vint(get8());
 }
 
@@ -319,15 +448,17 @@ pub func n_rt_native_sym(a: uint64, n: uint64, kw: uint64): uint64 {
 }
 
 # native_call(spec, arguments...), where `spec` is (number, types of the arguments, type of the result, name, names of the parameters,
-# types as Python spells them, exceptions by name).
+# types as Python spells them, exceptions by name, the module's types, the exception for an error that is returned).
 @overflowWrapping
 pub func n_rt_native_call(a: uint64, n: uint64, kw: uint64): uint64 {
     let spec = bufGetU64(a, 0);
-    if (kind(spec) != K_TUPLE or seq_n(spec) != 7 or not as_i64(seq_at(spec, 0))) {
+    if (kind(spec) != K_TUPLE or seq_n(spec) != 9 or not as_i64(seq_at(spec, 0))) {
         return err(T_TYPEERR, "not a native function");
     }
     let f = g_i;
     let types = seq_at(spec, 1);
+    g_kinds = seq_at(spec, 7);
+    g_failure = seq_at(spec, 8);
     let o = vbytes(64, 0);
     var t = sp(types);
     let end = t + sn(types);
@@ -350,6 +481,9 @@ pub func n_rt_native_call(a: uint64, n: uint64, kw: uint64): uint64 {
             if (g_why == 4) {
                 return err(T_TYPEERR, "argument '%s' must be %s: a tuple has the wrong length", who, what);
             }
+            if (g_why == 5) {
+                return err(T_VALUEERR, "argument '%s' was never made: its class did not call super().__init__()", who);
+            }
             if (g_who != bufGetU64(a, i)) {
                 return err(T_TYPEERR, "argument '%s' must be %s, but it holds a value of type %t", who, what, g_who);
             }
@@ -357,6 +491,7 @@ pub func n_rt_native_call(a: uint64, n: uint64, kw: uint64): uint64 {
         }
         t = after(t);
     }
+    native_free();
     flush();
     let threw = nat_call(f, by_p(o), by_n(o));
     let b = left();
@@ -376,4 +511,33 @@ pub func n_rt_native_call(a: uint64, n: uint64, kw: uint64): uint64 {
     } else {
         raise(e)
     };
+}
+
+# native_new(class): an instance of the class that stands for nothing yet.
+@overflowWrapping
+pub func n_rt_native_new(a: uint64, n: uint64, kw: uint64): uint64 {
+    if (kind(bufGetU64(a, 0)) != K_CLASS) {
+        return err(T_TYPEERR, "not a class");
+    }
+    return vnative(bufGetU64(a, 0));
+}
+
+# native_init(self, spec, arguments...): make an object, and let `self` stand for it.
+@overflowWrapping
+pub func n_rt_native_init(a: uint64, n: uint64, kw: uint64): uint64 {
+    let v = bufGetU64(a, 0);
+    if (kind(v) != K_INST or (flags(v) & INST_NATIVE) == 0) {
+        return err(T_TYPEERR, "%t was not made by the __new__ of its Loup class", v);
+    }
+    let made = n_rt_native_call(a + 8, n - 1, kw);
+    if (made == 0) {
+        return 0;
+    }
+    if (bufGetU64(v, 7) != 0) {
+        drop(bufGetU64(v, 6), bufGetU64(v, 7) - 1);
+    }
+    bufSetU64(v, 6, bufGetU64(made, 6));
+    bufSetU64(v, 7, bufGetU64(made, 7));
+    bufSetU64(made, 7, 0);
+    return NONE;
 }

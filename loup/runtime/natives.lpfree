@@ -18,7 +18,7 @@ from host import (utf8_valid, clock, emit, env_var, eprint, file_exists, flush, 
 from gc import (weak_new, g_weak_hook, g_atexit, count_objects, g_threshold, subclasses);
 from ops import (gather_some, may_collect, gather, buffer_of, set_key, uni_fields, inst_item, syntax_field, is_word, eq, alias_repr, note, alias_class, index_obj, range_len, set_traceback, mod_sync, char_off, g_reclimit, attr, fields_eq, fields_set, args_room, as_float, bind, binop, call_method, callv, cmp, contains, cv0, cv1, cv2, dcall0, dcall1, dcall2, delitem, dict_set, eqi, exc_str, find, g_from_ix, g_returned, g_step, g_to_ix, getattr, getattr_opt, getitem, group_str, has, has_dunders, hash, index, inst_getattr, iter, len, make_alias, make_union, mod_get, next, no_attr, num_float, object_setattr, or_else, put_exc_repr, put_object_repr, put_repr, repr, set_add, set_op, setattr, setitem, slice_ix, to_list, to_seq, to_str, to_tuple, truth, type_setattr, unary, unhashable_as);
 from text import (byte_affix, COUNT, RINDEX, INDEX, RFIND, FIND, byte_search, g_codec_hook, writable, argk, argor, ascii, byte_of, bytes_down, bytes_like, bytes_up, bytes_via, decode, encode, format, format_builtin, has_affix, kwget, sarg, str_affix, str_all, str_capitalize, str_count, str_expandtabs, str_find, str_format, str_format_map, str_index, str_iscase, str_isident, str_isprintable, str_istitle, str_join, str_just, str_maketrans, str_partition, str_replace, str_split, str_splitlines, str_strip, str_swapcase, str_translate, str_zfill);
-from native import (n_rt_native_call, n_rt_native_open, n_rt_native_sym);
+from native import (n_rt_native_call, n_rt_native_init, n_rt_native_new, n_rt_native_open, n_rt_native_sym);
 from json import (json_read, json_write);
 from sre import (simple_case, sre_code, sre_match);
 from call import (mro_merge, awaitable, call, g_budget, gen_close, gen_send, has_native, import_module, object_new, send_any, throw_into);
@@ -6566,6 +6566,12 @@ pub func call_native(id: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
         412 => {
             return n_rt_native_call(a, n, kw);
         }
+        413 => {
+            return n_rt_native_new(a, n, kw);
+        }
+        414 => {
+            return n_rt_native_init(a, n, kw);
+        }
         403 => {
             return n_rt_class_put(a, n, kw);
         }
@@ -6738,5 +6744,5 @@ pub func def_natives(): void {
     def_all(RT, "inst_dict 1 1 374;obj_new 1 255 375;is_abstract 1 1 376;getattr_static 2 2 377;");
     def_all(RT, "set_typelike 1 1 378;json_write 5 5 379;json_read 1 1 380;fields_set 2 255 381;");
     def_all(RT, "fields_get 2 2 382;fields_eq 3 3 383;fields_mark 3 3 384;sre_code 1 1 385;sre_match 7 7 386;");
-    def_all(RT, "sre_off 2 2 387;sre_chars 2 2 388;sre_cut 3 3 389;sre_case 2 2 390;weak_new 1 1 395;weak_get 1 1 396;weak_hook 1 1 397;codec_hook 1 1 401;caller 0 0 402;index 1 1 408;native_open 1 1 410;native_sym 2 2 411;native_call 1 255 412;class_put 3 3 403;iter_rest 1 1 405;at_exit 1 1 398;");
+    def_all(RT, "sre_off 2 2 387;sre_chars 2 2 388;sre_cut 3 3 389;sre_case 2 2 390;weak_new 1 1 395;weak_get 1 1 396;weak_hook 1 1 397;codec_hook 1 1 401;caller 0 0 402;index 1 1 408;native_open 1 1 410;native_sym 2 2 411;native_call 1 255 412;native_new 1 1 413;native_init 2 255 414;class_put 3 3 403;iter_rest 1 1 405;at_exit 1 1 398;");
 }

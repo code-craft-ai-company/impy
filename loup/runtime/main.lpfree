@@ -14,6 +14,7 @@ from types import (context, code_nnames, g_caller, g_loaded, INFO_GETATTR, INFO_
 from big import (as_i64, g_i);
 from num import (fneg, g_from, g_len, trim);
 from host import (eprint, exit_with, g_out, import_names, lossy, read_file);
+from native import (native_free);
 from gc import (g_atexit, g_weak_gone, g_weak_hook, collect, g_nstatics, g_sources, g_statics, g_threshold);
 from ops import (mod_get, delitem, g_reclimit, call_here, attr, attr_set, args_room, bind, binop, cmp, cv0, cv1, cv2, dict_set, eq, getattr, getattr_opt, getitem, hash, info, info_slots, iter, len, mod_dict, next, or_else, repr, set_add, setattr, setitem, to_list, to_seq, to_str, truth, unary);
 from text import (bytes_like, bytes_percent, convert, format, percent);
@@ -726,6 +727,7 @@ pub func rt_left_out(n: int32): void {
 pub func rt_poll(): uint32 {
     if (g_nalloc >= g_threshold and g_nogc == 0) {
         collect();
+        native_free();
         if (g_weak_gone and g_weak_hook != 0) {
             g_weak_gone = false;
             if (call(g_weak_hook, g_sp, 0, 0) == 0) {

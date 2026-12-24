@@ -1,0 +1,67 @@
+structs
+Vec(x=1.0, y=0.5, tag=None) Vec(x=1.0, y=2.0, tag='a') 1.0 a None Vec(x=2.0, y=3.0, tag=None) Vec(x=1.0, y=0.5, tag='t')
+True False False False True
+Vec(x=5.0, y=2.0, tag=None) 29.0 Vec(x=1.0, y=0.0, tag=None) Vec(x=6.0, y=3.0, tag=None) Vec(x=7.0, y=4.0, tag=None)
+Vec(x=6.0, y=2.5, tag=None) Vec(x=4.0, y=1.5, tag=None) Vec(x=2.0, y=1.0, tag=None) Vec(x=-1.0, y=-0.5, tag=None) Vec(x=0.0, y=0.0, tag=None)
+5.0 100.0
+Vec(x=5.5, y=2.0, tag=None)
+two True 0
+length2() -> float | Vec(x: float, y: float = ..., tag: str | None = ...) | shift(v: Vec, by: float) -> None
+  TypeError: Vec.__init__() missing 1 required positional argument: 'x'
+  TypeError: argument 'x' must be float, not str
+  TypeError: argument 'y' must be float, not NoneType
+  TypeError: unhashable type: 'Vec'
+  TypeError: argument 'other' must be Vec, not int
+  TypeError: unsupported operand type(s) for *: 'int' and 'Vec'
+  AttributeError: 'Vec' object has no attribute 'z' and no __dict__ for setting new attributes
+  AttributeError: property 'index' of 'Id' object has no setter
+  TypeError: cannot copy or pickle 'Vec' object: it lives in a Loup module
+  TypeError: argument 'v' must be Vec, not Id
+enums
+Colour.Green Red [<Colour.Red: 0>, <Colour.Green: 1>, <Colour.Blue: 2>] (1.0, <Colour.Blue: 2>)
+  TypeError: argument 'c' must be Colour, not int
+Shape.Circle(2.0, Vec(x=1.0, y=0.5, tag=None)) Circle (2.0, Vec(x=1.0, y=0.5, tag=None)) 12.0 True False
+Shape.Pair(3, 'x') 3.0 Shape.Dot () True
+  TypeError: use a variant of Shape
+  TypeError: Shape.Circle() missing 1 required positional argument: 'at'
+classes
+cat 4 8 cat says nothing rex barks 4 True cat says nothing, rex barks
+1 2 ['sit', 'roll']
+['none']
+max
+  TypeError: Animal.__init__() missing 1 required positional argument: 'name'
+  AttributeError: 'Animal' object has no attribute 'secret'
+  TypeError: argument 'other' must be Animal, not Vec
+  AttributeError: property 'legs' of 'Animal' object has no setter
+Id(index=0, generation=0) Id(index=1, generation=0) ['cat', 'max'] {'cat': Vec(x=1.0, y=0.5, tag=None), 'max': Vec(x=5.5, y=2.0, tag=None)}
+Dog True False True False 1
+rex rex barks
+cat True False True True
+Colour.Red None Vec(x=0.0, y=0.0, tag=None)
+Colour.Green rex barks Vec(x=0.0, y=0.0, tag=None)
+Vec(x=5.0, y=0.0, tag=None)
+results
+8 None
+  LoupError: negative
+  LoupError: Fault.Other(Id(index=9, generation=0))
+  LoupError: Fault.Missing('nobody')
+  NotReady: later
+Missing ('nobody',) True
+not ready: later
+subclasses
+meow, or TOM says nothing 9 3 cat says nothing, TOM says nothing Id(index=2, generation=0) Animal
+  ValueError: argument 'self' was never made: its class did not call super().__init__()
+  ValueError: argument 'other' was never made: its class did not call super().__init__()
+what does not cross
+  TypeError: Python cannot call boxed(): what it returns does not cross yet
+  TypeError: Python cannot call named(): the type of its argument `n` does not cross yet
+  TypeError: Python cannot call Box(): objects of a generic class do not cross yet
+  TypeError: Python cannot call each(): the type of its argument `f` does not cross yet
+['Animal', 'Colour', 'Dog', 'Fault', 'Id', 'NotReady', 'ORIGIN', 'Shape', 'Vec', 'World', 'area', 'next', 'parts', 'rename', 'shift']
+unique
+6 6 12
+16 1 0
+  TypeError: Python cannot call swallow(): it takes its argument `c` away, which cannot be copied
+  TypeError: cannot copy or pickle 'Counter' object: it lives in a Loup module
+memory
+True Vec(x=1.0, y=0.5, tag=None) Vec(x=5.5, y=2.0, tag=None)
