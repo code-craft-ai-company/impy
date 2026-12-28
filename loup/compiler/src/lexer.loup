@@ -712,7 +712,7 @@ pub class Lexer {
       }
       if (c == qc and (not triple or this.at(i + 1) == qc and this.at(i + 2) == qc)) {
         if (spec) {
-          fail(i, 1, i"{$what$}: expecting '\}'");
+          fail(i, 1, i"{$what$}: expecting '}'");
         }
         if (i > from_) {
           this.add(FMIDDLE, from_, i, fl);
@@ -762,7 +762,7 @@ pub class Lexer {
           i += 2;
           continue;
         }
-        fail(i, 1, i"{$what$}: single '\}' is not allowed");
+        fail(i, 1, i"{$what$}: single '}' is not allowed");
       }
       if (c == 123) {
         if (not spec and this.at(i + 1) == 123) {

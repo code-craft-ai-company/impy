@@ -332,13 +332,13 @@ class Module {
       o = o + i"    def __hash__(self): return hash((self.{$fields.join(", self.")$},))\n";
     }
     if (missing.len() > 0) {
-      o = o + i"    def __getattr__(self, name): raise AttributeError(\{{$missing.join(", ")$}\}.get(name) or \"'%s' object has no attribute '%s'\" % (type(self).__name__, name), name=name, obj=self)\n";
+      o = o + i"    def __getattr__(self, name): raise AttributeError({{$missing.join(", ")$}}.get(name) or \"'%s' object has no attribute '%s'\" % (type(self).__name__, name), name=name, obj=self)\n";
     }
     if (kind == "struct" and fields.len() > 0) {
       o = o + i"    _nx_fields = (\"{$fields.join("\", \"")$}\",)\n";
     }
     if (payloads.len() > 0) {
-      o = o + i"    _nx_payloads = \{{$payloads.join(", ")$}\}\n";
+      o = o + i"    _nx_payloads = {{$payloads.join(", ")$}}\n";
     }
     this.body = this.body + o;
     this.line(i"{$me$} = {$named(w[2])$}\n_nx_c.append(({$me$}, {$free$}))\n{$rest$}");
@@ -459,7 +459,7 @@ safe func module_text(file: string, out: string): string {
   if (enums) {
     head = head + "from enum import Enum as _nx_enum\n";
   }
-  return head + i"_nx_call = _nx_rt.native_call; _nx_init = _nx_rt.native_init; _nx_c = []; _nx_err = _nx_impy.LoupError\n_nx_lib = _nx_rt.native_open({$quoted(lib)$}); _nx_go = {$go$}\n_nx_exc = \{{$excs.join(", ")$}\}\n{$m.body$}__all__ = [{$public.join(", ")$}]\n";
+  return head + i"_nx_call = _nx_rt.native_call; _nx_init = _nx_rt.native_init; _nx_c = []; _nx_err = _nx_impy.LoupError\n_nx_lib = _nx_rt.native_open({$quoted(lib)$}); _nx_go = {$go$}\n_nx_exc = {{$excs.join(", ")$}}\n{$m.body$}__all__ = [{$public.join(", ")$}]\n";
 }
 ## The compiled module `base`.loup or .lphc, if there is one.
 pub safe func native_module(base: string): Native {

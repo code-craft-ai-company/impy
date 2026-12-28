@@ -1273,7 +1273,7 @@ pub class Parser {
         break;
       }
     }
-    this.need(RBRACE, "'\}'");
+    this.need(RBRACE, "'}'");
     return mk4(P_MAP, s, this.pe(), mklist(l), 0, 0, 0);
   }
   # ---- expressions
@@ -1774,7 +1774,7 @@ pub class Parser {
       if (this.cur() != COLON or kind(x) == STARRED) {
         if (this.at_for()) {
           let g = this.fors();
-          this.need(RBRACE, "'\}'");
+          this.need(RBRACE, "'}'");
           return mk4(SETCOMP, s, this.pe(), x, g, 0, 0);
         }
         var l = [x];
@@ -1796,7 +1796,7 @@ pub class Parser {
       let v = this.expr();
       if (this.at_for()) {
         let g = this.fors();
-        this.need(RBRACE, "'\}'");
+        this.need(RBRACE, "'}'");
         return mk4(DICTCOMP, s, this.pe(), x, g, v, 0);
       }
       return this.dict(s, [x, v]);
@@ -1805,7 +1805,7 @@ pub class Parser {
     let v = this.starstar();
     if (this.at_for()) {
       let g = this.fors();
-      this.need(RBRACE, "'\}'");
+      this.need(RBRACE, "'}'");
       return mk4(DICTCOMP, s, this.pe(), 0, g, v, 0);
     }
     return this.dict(s, [0, v]);

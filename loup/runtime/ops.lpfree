@@ -3209,7 +3209,6 @@ func find_long(p: uint64, n: uint64, q: uint64, m: uint64, back: bool): uint64 {
     return r;
 }
 
-@inline
 @overflowWrapping
 func byte_from(p: uint64, n: uint64, i: uint64, back: bool): uint64 {
     return bufGetU8(p, if (back) {
