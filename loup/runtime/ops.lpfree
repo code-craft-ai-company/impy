@@ -1,13 +1,13 @@
 @mode(freestanding)
 # The object protocol: attributes, truth, equality, hashing, operators, containers, iteration, repr.
 
-from mem import (nalloc, mfree, malloc, obj, call_code, bits, cmpb, copyb, copyw, eqb, si, stop, ui, unbits, wasm_fill, zerow);
+from mem import (ystate, set_ystate, set_sent, NO_YIELD, nalloc, mfree, malloc, obj, call_code, bits, cmpb, copyb, copyw, eqb, si, stop, ui, unbits, wasm_fill, zerow);
 from gc import (collect, g_threshold);
-from hooks import (h_set_bases, h_call_native, h_astep, h_bytes_like, h_bytes_percent, h_call, h_force_lazy, h_gen_send, h_percent);
+from hooks import (h_set_bases, h_call_native, h_astep, h_bytes_like, h_bytes_percent, h_call, h_force_lazy, h_percent);
 from names import (S_object, S_encoding, S_end, C_MINUS, S_name_from, S___dir__, S___format__, S___reduce__, S___objclass__, S___weakref__, S___notes__, S__0dict, S___annotations_cache__, S___unpacked__, S___isabstractmethod__, S__0mapping, S__0sequence, S__0it, S___c__, S___spec__, S___package__, S___post_init__, C_UNDER, C_0, C_COMMA, C_DOT, C_DQUOTE, C_EQUALS, C_GT, C_LBRACE, C_LBRACKET, C_LPAREN, C_LT, C_PLUS, C_QUOTE, C_RBRACE, C_RBRACKET, C_RPAREN, C_b, C_j, S__0slots, S__0tb, S__0typelike, S___abstractmethods__, S___add__, S___and__, S___annotate__, S___annotations__, S___args__, S___base__, S___bases__, S___bool__, S___call__, S___cause__, S___class__, S___class_getitem__, S___closure__, S___code__, S___contains__, S___context__, S___defaults__, S___delattr__, S___delete__, S___delitem__, S___dict__, S___doc__, S___eq__, S___file__, S___floordiv__, S___func__, S___ge__, S___get__, S___getattr__, S___getattribute__, S___getitem__, S___globals__, S___gt__, S___hash__, S___iadd__, S___iand__, S___ifloordiv__, S___ilshift__, S___imatmul__, S___imod__, S___imul__, S___index__, S___init__, S___invert__, S___ior__, S___ipow__, S___irshift__, S___isub__, S___iter__, S___itruediv__, S___ixor__, S___kwdefaults__, S___le__, S___len__, S___lshift__, S___lt__, S___matmul__, S___missing__, S___mod__, S___module__, S___mro__, S___mul__, S___name__, S___ne__, S___neg__, S___new__, S___next__, S___or__, S___origin__, S___parameters__, S___pos__, S___pow__, S___qualname__, S___radd__, S___rand__, S___repr__, S___rfloordiv__, S___rlshift__, S___rmatmul__, S___rmod__, S___rmul__, S___ror__, S___rpow__, S___rrshift__, S___rshift__, S___rsub__, S___rtruediv__, S___rxor__, S___self__, S___set__, S___setattr__, S___setitem__, S___str__, S___sub__, S___suppress_context__, S___traceback__, S___truediv__, S___type_params__, S___wrapped__, S___xor__, S__empty, S_ag_running, S_args, S_builtins, S_cell_contents, S_co_argcount, S_co_filename, S_co_firstlineno, S_co_flags, S_co_kwonlyargcount, S_co_name, S_co_posonlyargcount, S_co_qualname, S_co_varnames, S_code, S_cr_frame, S_cr_running, S_denominator, S_errno, S_exceptions, S_f_code, S_f_lineno, S_fdel, S_fget, S_filename, S_fset, S_gi_frame, S_gi_running, S_imag, S_message, S_name, S_numerator, S_obj, S_path, S_real, S_start, S_step, S_stop, S_strerror, S_tb_frame, S_tb_lineno, S_tb_next, S_value);
-from value import (T_UNIDECERR, T_UNIENCERR, intern_at, T_SYNTAXERR, T_SYSEXIT, lit, T_FROZENSET, T_LIST, cell1, I_BIGRANGE, intern_lit, intern, g_stack, set_flags, DBL, ELLIPSIS, FALSE, I_CALL, I_CORO, I_DICT, I_ENUM, I_FILTER, I_GET, I_MAP, I_RANGE, I_REV, I_REVDICT, I_SEQ, I_STR, I_ZIP, K_BIG, K_BOUND, K_BYTES, K_CELL, K_CLASS, K_CLASSM, K_COMPLEX, K_DICT, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_LIST, K_MODULE, K_NATIVE, K_PROPERTY, K_RANGE, K_SET, K_SLICE, K_STATICM, K_STR, K_SUPER, K_TUPLE, K_VIEW, NOLIMIT, NONE, NOTIMPL, TAG, TRUE, T_ALIAS, T_ATTRERR, T_BASEEXC, T_BASEEXCGROUP, T_BYTEARRAY, T_CODET, T_FRAMET, T_IMPORTERR, T_INDEXERR, T_INT, T_KEYERR, T_MEMERR, T_NAMEERR, T_NONETYPE, T_OBJECT, T_OSERR, T_OVERFLOW, T_RANGE, T_RECERR, T_RUNTIMEERR, T_STOPITER, T_SUPER, T_TRACEBACKT, T_TYPE, T_TYPEERR, T_UNION, T_VALUEERR, T_ZERODIV, VNAN, a32, ascii_str, builder, built, by_n, by_p, by_remove, by_room, by_splice, bytes_of, cell2, cell3, char_at, char_len, cls, flags, flt, g_exc, g_nogc, g_sp, g_stack_end, g_stopval, int_of, is_ascii, is_bool, is_f, is_i, is_lit, is_seq, is_str, kind, list_add, list_clear, list_of, list_remove, list_room, list_splice, push, put, putb, putc, puti, putl, puts, putu, putx, schars, seq_at, seq_n, seq_p, sn, sp, starts, str_char, str_cmp, str_eq, str_hash, str_of, str_room, tuple1, tuple2, tuple_of, vb, vbytes, vcomplex, vf, vi32, viter, vlist, vtuple, w1, w2, w3, w4);
+from value import (T_STOPASYNC, g_outer, g_own, g_handled, T_UNIDECERR, T_UNIENCERR, intern_at, T_SYNTAXERR, T_SYSEXIT, lit, T_FROZENSET, T_LIST, cell1, I_BIGRANGE, intern_lit, intern, g_stack, set_flags, DBL, ELLIPSIS, FALSE, I_CALL, I_CORO, I_DICT, I_ENUM, I_FILTER, I_GET, I_MAP, I_RANGE, I_REV, I_REVDICT, I_SEQ, I_STR, I_ZIP, K_BIG, K_BOUND, K_BYTES, K_CELL, K_CLASS, K_CLASSM, K_COMPLEX, K_DICT, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_LIST, K_MODULE, K_NATIVE, K_PROPERTY, K_RANGE, K_SET, K_SLICE, K_STATICM, K_STR, K_SUPER, K_TUPLE, K_VIEW, NOLIMIT, NONE, NOTIMPL, TAG, TRUE, T_ALIAS, T_ATTRERR, T_BASEEXC, T_BASEEXCGROUP, T_BYTEARRAY, T_CODET, T_FRAMET, T_IMPORTERR, T_INDEXERR, T_INT, T_KEYERR, T_MEMERR, T_NAMEERR, T_NONETYPE, T_OBJECT, T_OSERR, T_OVERFLOW, T_RANGE, T_RECERR, T_RUNTIMEERR, T_STOPITER, T_SUPER, T_TRACEBACKT, T_TYPE, T_TYPEERR, T_UNION, T_VALUEERR, T_ZERODIV, VNAN, a32, ascii_str, builder, built, by_n, by_p, by_remove, by_room, by_splice, bytes_of, cell2, cell3, char_at, char_len, cls, flags, flt, g_exc, g_nogc, g_sp, g_stack_end, g_stopval, int_of, is_ascii, is_bool, is_f, is_i, is_lit, is_seq, is_str, kind, list_add, list_clear, list_of, list_remove, list_room, list_splice, push, put, putb, putc, puti, putl, puts, putu, putx, schars, seq_at, seq_n, seq_p, sn, sp, starts, str_char, str_cmp, str_eq, str_hash, str_of, str_room, tuple1, tuple2, tuple_of, vb, vbytes, vcomplex, vf, vi32, viter, vlist, vtuple, w1, w2, w3, w4);
 from dict import (d_find, d_ent, d_out, d_store, FAILED, MISSING, d_copy, d_del, d_free, d_get, d_init, d_key, d_keys, d_len, d_merge, d_n, d_name, d_put, d_set, d_take, d_val, dict_copy, is_dict, set_copy, vdict, vset);
-from types import (attr_place, PLACE_GET, PLACE_SET, PLACE_ADD, g_builtins, is_a, g_modules, g_code_objects, code_slots, GEN_DONE, INFO_GETATTR, INFO_SETATTR, INFO_SIMPLE, c_bases, c_builtin, c_kind, c_meta, c_mro, c_name, c_qualname, classes_changed, code_at, code_flags, code_npos, code_plain, err, err1, err2, err_str, exc_is, f_annotate, f_closure, f_code, f_defaults, f_kwdefaults, f_module, f_name, f_qualname, g_reprs, g_ver, gen_func, i_cls, i_d, i_payload, is_class, is_exc, is_inst, is_native, is_sub, key_err, lookup, lookup_user, m_file, m_name, m_slots, plural, say, seq_has, tname, type_of, un, user_dunder, vinst);
+from types import (context, attr_place, PLACE_GET, PLACE_SET, PLACE_ADD, g_builtins, is_a, g_modules, g_code_objects, code_slots, GEN_DONE, INFO_GETATTR, INFO_SETATTR, INFO_SIMPLE, c_bases, c_builtin, c_kind, c_meta, c_mro, c_name, c_qualname, classes_changed, code_at, code_flags, code_npos, code_plain, err, err1, err2, err_str, exc_is, f_annotate, f_closure, f_code, f_defaults, f_kwdefaults, f_module, f_name, f_qualname, g_reprs, g_ver, gen_func, i_cls, i_d, i_payload, is_class, is_exc, is_inst, is_native, is_sub, key_err, lookup, lookup_user, m_file, m_name, m_slots, plural, say, seq_has, tname, type_of, un, user_dunder, vinst);
 from big import (int_abs, int_mod, int_zero, as_i64, as_int, big_i64, g_i, g_quot, g_rem, int_add, int_bitop, int_bits, int_cmp, int_divmod, int_float, int_mul, int_neg, int_negate, int_of_float, int_pow, int_ratio, int_shl, int_shr, int_sub, put_int, vint);
 from unicode import (U_HIDDEN, uis);
 from num import (copysign, f2i, fabs, fatan2, fcos, fexp, ffloor, fhypot, finite, flog, fmod, fneg, fpow, fsign, fsin, g_f, is_inf, is_nan, is_whole, put_float, py_fmod);
@@ -55,12 +55,32 @@ pub func call_here(f: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
     return call_slow(f, a, n, kw);
 }
 
+# A generator (or coroutine) of this function; the arguments go to the start of its frame.
+@overflowWrapping
+pub func gen_new(f: uint64): uint64 {
+    let m = code_slots(f_code(f)) + 1; # and the exception it was handling when it yielded
+    let g = obj(K_GEN, 24);
+    let q = malloc(m * 8);
+    zerow(q, m);
+    bufSetU32(g, 1, q);
+    bufSetU32(g, 2, m);
+    bufSetU32(g, 3, 0);
+    bufSetU64(g, 2, f);
+    return g;
+}
+
 @overflowWrapping
 func call_slow(f: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
     let c = f_code(f);
     let np = code_npos(c);
     let d = f_defaults(f);
-    if ((code_flags(c) & 15) != 0 or kw != 0 or bufGetU32(c, 4) != 0 or n > np or (n < np and (d == 0 or n + seq_n(d) < np))) {
+    let fl = code_flags(c);
+    if ((fl & 3) == 0 and (fl & 12) != 0 and kw == 0 and n == np and bufGetU32(c, 4) == 0) {
+        let g = gen_new(f);
+        copyw(bufGetU32(g, 1), a, n);
+        return g;
+    }
+    if ((fl & 15) != 0 or kw != 0 or bufGetU32(c, 4) != 0 or n > np or (n < np and (d == 0 or n + seq_n(d) < np))) {
         return h_call(f, a, n, kw);
     }
     let had = g_sp;
@@ -5276,6 +5296,9 @@ pub func iter(v: uint64): uint64 {
     if (k == K_RANGE and flags(v) == 0) {
         return viter(I_RANGE, w1(v), w2(v), w3(v), 0);
     }
+    if (k == K_GEN and (code_flags(f_code(gen_func(v))) & 8) == 0) {
+        return v;
+    }
     if (k == K_INST and d_name(i_d(v), S__0it) != 0) {
         return d_name(i_d(v), S__0it);
     }
@@ -5318,9 +5341,6 @@ pub func iter(v: uint64): uint64 {
         return viter(I_RANGE, w1(u), w2(u), w3(u), 0);
     }
     if (j == K_ITER) {
-        return u;
-    }
-    if (j == K_GEN and (code_flags(f_code(gen_func(u))) & 8) == 0) {
         return u;
     }
     return err(T_TYPEERR, "'%t' object is not iterable", v);
@@ -5422,9 +5442,128 @@ pub func stop_value(e: uint64): uint64 {
     };
 }
 
+# Resume a generator with a value, or with 0 when an exception is pending for it. Gives what it yields, or with `g_returned`
+# set what it returns, or 0 for an exception.
+@overflowWrapping
+pub func gen_send(g: uint64, v: uint64): uint64 {
+    let st = bufGetU32(g, 3);
+    if (kind(g) != K_GEN or flags(g) != 0 or v == 0 or st == GEN_DONE or (st == 0 and v != NONE)) {
+        let r = gen_odd_slow(g, v);
+        if (r != 1) {
+            return r;
+        }
+    }
+    if (g_depth >= g_reclimit or g_sp + 32 > g_stack_end) {
+        return err(T_RECERR, "maximum recursion depth exceeded");
+    }
+    let f = gen_func(g);
+    let s = g_sp;
+    let handled = g_handled;
+    let outer = g_outer;
+    let was = g_own;
+    let frame = bufGetU32(g, 1);
+    let own = frame + (bufGetU32(g, 2) - 1) * 8;
+    bufSetU64(s, 0, g);
+    bufSetU64(s, 1, handled);
+    bufSetU64(s, 2, outer);
+    bufSetU64(s, 3, was);
+    g_sp = s + 32;
+    g_depth = g_depth + 1;
+    g_outer = handled;
+    g_own = bufGetU64(own, 0);
+    if (g_own != 0) {
+        g_handled = g_own;
+    }
+    if (v == 0) {
+        context(g_exc);
+    }
+    set_sent(v);
+    set_ystate(NO_YIELD);
+    bufSetU32(g, 0, K_GEN | 0x1_0000); # running
+    let r = call_code(bufGetU32(f_code(f), 0), frame, f, st);
+    bufSetU32(g, 0, K_GEN | (bufGetU32(g, 0) & 0xFF00));
+    bufSetU64(own, 0, g_own);
+    g_own = was;
+    g_handled = handled;
+    g_outer = outer;
+    g_depth = g_depth - 1;
+    g_sp = s;
+    let ys = ystate();
+    set_ystate(NO_YIELD);
+    if (r != 0 and ys != NO_YIELD) {
+        g_returned = false;
+        bufSetU32(g, 3, ys);
+        return r;
+    }
+    return gen_end_slow(g, r);
+}
+
+# Resuming one that is not simply waiting for its next value: 1 if it can go on, else what `gen_send` gives.
+@overflowWrapping
+func gen_odd_slow(g: uint64, v: uint64): uint64 {
+    g_returned = false;
+    if (kind(g) != K_GEN) {
+        return err(T_TYPEERR, "not a generator");
+    }
+    if (flags(g) != 0) {
+        return err(T_VALUEERR, "%s already executing", c_name(type_of(g)));
+    }
+    let st = bufGetU32(g, 3);
+    if (st == GEN_DONE) {
+        if (v == 0) {
+            return 0;
+        }
+        if ((code_flags(f_code(gen_func(g))) & 12) == 8) {
+            return err(T_RUNTIMEERR, "cannot reuse already awaited coroutine");
+        }
+        g_returned = true;
+        return NONE;
+    }
+    if (st == 0) {
+        if (v == 0) {
+            bufSetU32(g, 3, GEN_DONE);
+            return 0;
+        }
+        if (v != NONE) {
+            return err(T_TYPEERR, "can't send non-None value to a just-started %s", c_name(type_of(g)));
+        }
+    }
+    return 1;
+}
+
+# It returned r, or raised something.
+@overflowWrapping
+func gen_end_slow(g: uint64, r: uint64): uint64 {
+    let c = f_code(gen_func(g));
+    g_returned = r != 0;
+    bufSetU32(g, 3, GEN_DONE);
+    zerow(bufGetU32(g, 1), bufGetU32(g, 2));
+    if (r != 0) {
+        return r;
+    }
+    if (exc_is(T_STOPITER) or (exc_is(T_STOPASYNC) and (code_flags(c) & 12) == 12)) {
+        let e = g_exc;
+        let what = if (exc_is(T_STOPITER)) {
+            "%s raised StopIteration"
+        } else {
+            "%s raised StopAsyncIteration"
+        };
+        let x = err(T_RUNTIMEERR, what, if ((code_flags(c) & 12) == 12) {
+            lit("async generator")
+        } else {
+            c_name(type_of(g))
+        });
+        if (is_inst(g_exc)) {
+            d_put(i_d(g_exc), S___cause__, e);
+            d_put(i_d(g_exc), S___context__, e);
+        }
+    }
+    return 0;
+}
+
 @overflowWrapping
 pub func gen_next(it: uint64): uint64 {
-    let v = h_gen_send(it, NONE);
+    let v = gen_send(it, NONE);
     if (v == 0) {
         return 1;
     }
@@ -5693,7 +5832,7 @@ pub func next_other(it: uint64, which: uint64): uint64 {
         return 1;
     }
     let v = if (which == I_CORO) {
-        h_gen_send(a, NONE)
+        gen_send(a, NONE)
     } else {
         h_astep(it, NONE)
     };

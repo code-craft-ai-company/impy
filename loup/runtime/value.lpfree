@@ -173,7 +173,6 @@ pub var g_handled: uint64 = 0; # the one being handled
 pub var g_outer: uint64 = 0; # what the running generator found there: the one its caller handles
 pub var g_own: uint64 = 0; # the one that the generator itself is handling, or 0
 pub var g_stopval: uint64 = 0; # what the last exhausted generator returned
-pub var g_sent: uint64 = 0;
 pub var g_argv: uint64 = 0;
 pub var g_nogc: uint64 = 0; # above 0 while builtins hold values the collector cannot see
 pub var g_stack: uint64 = 0; # the shadow stack: frames and temporaries, all visible to the collector

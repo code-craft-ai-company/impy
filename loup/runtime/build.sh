@@ -36,7 +36,7 @@ opt="${WASM_OPT:-$(command -v wasm-opt || true)}"
 if [ -n "$opt" ]; then
   # --no-inline: what size.awk keeps apart from hot functions stays apart
   # not --all-features: it switches on import encodings the linker does not read
-  "$opt" --no-inline='*_slow' --no-inline=make --no-inline=attr_property ${WASM_OPT_LEVEL:--Os} --enable-bulk-memory --enable-bulk-memory-opt --enable-sign-ext --enable-mutable-globals \
+  "$opt" --no-inline='*_slow' --no-inline=make --no-inline=call_bound --no-inline=gen_item --no-inline=attr_property ${WASM_OPT_LEVEL:--Os} --enable-bulk-memory --enable-bulk-memory-opt --enable-sign-ext --enable-mutable-globals \
     --enable-nontrapping-float-to-int --enable-reference-types --enable-call-indirect-overlong --enable-multivalue \
     "$t.wasm" -o "$out"
 elif [ "$t.wasm" != "$out" ]; then cp "$t.wasm" "$out"; fi

@@ -3,7 +3,7 @@
 from tree import (ATTR, AWAIT, BINOP, BOOL, BOOLOP, BYTES, CALL, COMPARE, DICT, DICTCOMP, ELLIPSIS, FINTERP, FLIT, FSTRING, GENEXP, IFEXP, LAMBDA, LIST, LISTCOMP, NAME, NONE, NUM, P_AS, P_CLASS, P_KW, P_MAP, P_OR, P_SEQ, P_SINGLE, P_STAR, P_VALUE, SET, SETCOMP, SLICE, STARRED, STR, SUBSCRIPT, S_ANN, S_ASSERT, S_ASSIGN, S_AUG, S_BREAK, S_CLASS, S_CONTINUE, S_DEF, S_DELETE, S_EXPR, S_FOR, S_FROM, S_GLOBAL, S_IF, S_IMPORT, S_MATCH, S_NONLOCAL, S_PASS, S_RAISE, S_RETURN, S_TRY, S_TYPE, S_WHILE, S_WITH, T, TSTRING, TUPLE, TYPEVAR, TYPEVARTUPLE, UNARY, WALRUS, YIELD, YIELDFROM, Y_ANNOTATE, Y_CLASS, Y_CLASSDICT, Y_DEBUG, Y_DOT0, Y_DOTFORMAT, Y_DOTNS, Y_DOTTP, Y_STAR, Y_SUPER, end, f0, f1, f2, f3, f4, f5, f6, f7, kind, li, ll, plain_params, start, text);
 from scope import (CLASS, K_ANNOT, K_BOUND, K_CLASSANN, K_DEFAULT, K_TPARAMS, Scope, Scopes, V_CELL, V_CLASS, V_CLASSDICT, V_FAST, V_GLOBAL, before, collect_ann, fn_annotations, mangle);
 from program import (C_BIG, C_BUILTIN, C_BYTES, C_COMPLEX, C_NAME, C_TEXT, Code, Module, Program);
-from ir import (CALL as W_CALL, DROP, ELSE, END, EXTEND32_S, EXTEND_U, FP, FUNC, Frame, GET, I32, I32_ADD, I32_EQ, I32_EQZ, I32_GE, I32_GT, I32_LE, I32_LT, I32_NE, I64, I64_ADD, I64_AND, I64_EQ, I64_EQZ, I64_GEU, I64_LOAD, I64_LTU, I64_MUL, I64_NE, I64_OR, I64_STORE, I64_SUB, I64_XOR, IF, LA, LB, LM, LN, LT, LX, PC, RETURN, SET as W_SET, TEE, T_EMPTY, T_I32, T_I64, WRAP);
+from ir import (CALL as W_CALL, DROP, ELSE, END, EXTEND32_S, EXTEND_U, FP, FUNC, Frame, GET, I32, I32_ADD, I32_EQ, I32_EQZ, I32_GE, I32_GT, I32_LE, I32_LT, I32_NE, I32_STORE, I64, I64_ADD, I64_AND, I64_EQ, I64_EQZ, I64_GEU, I64_LOAD, I64_LTU, I64_MUL, I64_NE, I64_OR, I64_STORE, I64_SUB, I64_XOR, IF, LA, LB, LM, LN, LT, LX, PC, RETURN, SET as W_SET, TEE, T_EMPTY, T_I32, T_I64, WRAP);
 # Python values as the runtime tags them. INT is the tag of a 32-bit integer (0xFFFE in the top 16 bits); a float is its bits plus FLOAT.
 const CLOCK: int = 1024;
 const V_NONE: int = 2;
@@ -1599,8 +1599,14 @@ pub class Gen {
       } else {
         this.jz(l);
       }
-    } else if (k == BOOL) {
-      if ((f0(e) == 1) == want) {
+    } else if (k == BOOL or k == NUM and f0(e) == 0) {
+      # True, False, 1, 0 and the like
+      let yes = if (k == BOOL) {
+        f0(e) == 1
+      } else {
+        f1(e) != 0
+      };
+      if (yes == want) {
         this.jump(l);
       }
     } else {
@@ -1860,15 +1866,22 @@ pub class Gen {
       this.rt("rt_agval");
     }
     this.suspend_();
-    this.rt("rt_sent");
+    this.i32(CLOCK);
+    this.f.mem(I64_LOAD, 24);
+    this.i32(CLOCK);
+    this.imm(0);
+    this.f.mem(I64_STORE, 24);
     this.chk();
   }
   safe modifier func suspend_(): void {
     let l = this.label();
     this.lset(LX);
     let f = this.f;
+    this.i32(CLOCK);
     f.state(l);
-    this.rt("rt_yield");
+    this.op(I32_STORE);
+    this.op(2);
+    this.op(16);
     this.lget(LX);
     this.op(RETURN);
     this.place(l);
@@ -1881,7 +1894,9 @@ pub class Gen {
   safe modifier func yield_from(): void {
     let t = this.temps(2);
     this.put(t);
-    this.rt("rt_send_none");
+    this.i32(CLOCK);
+    this.imm(V_NONE);
+    this.f.mem(I64_STORE, 24);
     let l = this.label();
     let d = this.label();
     this.place(l);

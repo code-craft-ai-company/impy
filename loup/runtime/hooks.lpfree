@@ -51,7 +51,6 @@ pub var h_eq: fn(uint64, uint64): uint64 = unset_2_uint64;
 pub var h_fneg: fn(float): float = unset_1_float_f;
 pub var h_force_lazy: fn(uint64): uint64 = unset_1_uint64;
 pub var h_format_exc: fn(uint64, bool): uint64 = unset_2_uint64_bool;
-pub var h_gen_send: fn(uint64, uint64): uint64 = unset_2_uint64;
 pub var h_hash: fn(uint64): uint64 = unset_1_uint64;
 pub var h_percent: fn(uint64, uint64): uint64 = unset_2_uint64;
 pub var h_repr: fn(uint64): uint64 = unset_1_uint64;

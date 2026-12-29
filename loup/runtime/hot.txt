@@ -27,6 +27,7 @@ built
 by_room
 call
 call__thunk
+call_bound
 call_builtin
 call_class
 call_code
@@ -99,9 +100,10 @@ fmt_float
 fmt_int
 format
 format_builtin
+gen_item
+gen_new
 gen_next
 gen_send
-gen_send__thunk
 getattr
 getattr_opt
 getitem
@@ -220,6 +222,7 @@ near_float
 new_spec
 next
 next_other
+next_slow
 norm
 num_op
 obj
@@ -288,7 +291,6 @@ rt_next
 rt_pending
 rt_poll
 rt_raise
-rt_sent
 rt_set_add
 rt_setattr
 rt_setitem

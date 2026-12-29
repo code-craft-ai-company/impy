@@ -2,8 +2,8 @@
 # The mark-sweep collector. It runs only from `rt_poll`, when no builtin is holding values in its own variables
 # (`g_nogc` is 0): then everything alive can be reached from the shadow stack, the globals and the tables here.
 
-from mem import (set_alarm, PAGE, g_cbump, g_cells, g_cend, g_large, g_large_n, set_nalloc, g_pages, mfree, mrealloc, si, stop);
-from value import (g_own, g_outer, I_BIGRANGE, K_RANGE, vbytes, flags, INST_NATIVE, I_RANGE, K_AGVAL, K_BIG, K_BOUND, K_BYTES, K_CELL, K_CLASS, K_CLASSM, K_COMPLEX, K_DICT, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_LIST, K_MODULE, K_NATIVE, K_PROPERTY, K_SET, K_SLICE, K_STATICM, K_STR, K_SUPER, K_TUPLE, K_VIEW, a32, g_argv, g_exc, g_handled, g_names, g_names_cap, g_sent, g_sp, g_stack, g_stopval, g_types, is_obj, push, vlist);
+from mem import (sent, set_alarm, PAGE, g_cbump, g_cells, g_cend, g_large, g_large_n, set_nalloc, g_pages, mfree, mrealloc, si, stop);
+from value import (g_own, g_outer, I_BIGRANGE, K_RANGE, vbytes, flags, INST_NATIVE, I_RANGE, K_AGVAL, K_BIG, K_BOUND, K_BYTES, K_CELL, K_CLASS, K_CLASSM, K_COMPLEX, K_DICT, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_LIST, K_MODULE, K_NATIVE, K_PROPERTY, K_SET, K_SLICE, K_STATICM, K_STR, K_SUPER, K_TUPLE, K_VIEW, a32, g_argv, g_exc, g_handled, g_names, g_names_cap, g_sp, g_stack, g_stopval, g_types, is_obj, push, vlist);
 from dict import (d_free);
 from types import (code_nnames, g_loaded, g_code_objects, c_bases, cache_clear, code_at, g_builtins, g_modules, g_ncodes, g_reprs, seq_has);
 from num import (g_pio2);
@@ -238,7 +238,7 @@ pub func collect(): void {
     mark(g_outer);
     mark(g_own);
     mark(g_stopval);
-    mark(g_sent);
+    mark(sent());
     mark(g_argv);
     mark(g_modules);
     mark(g_loaded);

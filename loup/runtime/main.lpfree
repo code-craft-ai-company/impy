@@ -5,10 +5,10 @@
 # Conventions of the exports: a value of 0 means an exception is pending (`rt_pending`) or, where that can
 # happen, that there is nothing; tests answer 1, 0 or, for an exception, -1.
 
-from mem import (call_code, zerow, copyb, copyw, g_box, nalloc, malloc, mem_init, mfree, mrealloc, si, sys, unbits);
-from hooks import (h_set_bases, h_astep, h_bytes_like, h_bytes_percent, h_call, h_call_native, h_construct, h_eq, h_fneg, h_force_lazy, h_format_exc, h_gen_send, h_hash, h_percent, h_repr, h_sort_list, h_to_int);
+from mem import (set_ystate, NO_YIELD, call_code, zerow, copyb, copyw, g_box, nalloc, malloc, mem_init, mfree, mrealloc, si, sys, unbits);
+from hooks import (h_set_bases, h_astep, h_bytes_like, h_bytes_percent, h_call, h_call_native, h_construct, h_eq, h_fneg, h_force_lazy, h_format_exc, h_hash, h_percent, h_repr, h_sort_list, h_to_int);
 from names import (S__0slots, S___subclasshook__, S___prepare__, C_DOT, C_LT, C_UNDER, S_ForwardRef, S__0mapping, S__0sequence, S__0tb, S___all__, S___builtins__, S___cause__, S___contains__, S___context__, S___delitem__, S___dict__, S___doc__, S___file__, S___getitem__, S___hash__, S___init_subclass__, S___iter__, S___len__, S___main__, S___match_args__, S___module__, S___name__, S___notes__, S___package__, S___setitem__, S___spec__, S___suppress_context__, S__empty, S_builtins, S_code, S_exceptions, S_exit, S_from_bytes, S_fromhex, S_fromkeys, S_keys, S_maketrans);
-from value import (I_RANGE, K_ITER, w2, w3, g_own, g_outer, puti, ELLIPSIS, FALSE, K_AGVAL, K_BOUND, K_CELL, K_CLASS, K_CLASSM, K_DICT, K_FUNC, K_INST, K_LAZY, K_LIST, K_MODULE, K_NATIVE, K_RANGE, K_SLICE, K_STATICM, K_SUPER, K_TUPLE, NONE, NOTIMPL, TAG, TRUE, T_ALIAS, T_ARITH, T_ASYNCGEN, T_BASEEXC, T_BASEEXCGROUP, T_BUILTINFN, T_BYTEARRAY, T_BYTES, T_CELL, T_CODET, T_COMPLEX, T_COROUTINE, T_COROWRAP, T_DICT, T_DITEMS, T_DKEYS, T_DVALUES, T_ELLIPSIST, T_EXC, T_EXCGROUP, T_FLOAT, T_FROZENDICT, T_FROZENSET, T_FUNCTION, T_GENERATOR, T_IMPORTERR, T_INT, T_ITERATOR, T_KBINT, T_KEYERR, T_LIST, T_LOOKUPERR, T_MAPT, T_METHOD, T_MODULE, T_NAMEERR, T_NONETYPE, T_NOTIMPLT, T_OBJECT, T_OSERR, T_RANGE, T_REVT, T_RUNTIMEERR, T_SET, T_STOPASYNC, T_STR, T_SYNTAXERR, T_SYSEXIT, T_TUPLE, T_TYPE, T_TYPEERR, T_UNBOUNDERR, T_UNICODEERR, T_UNION, T_VALUEERR, T_WARNING, a32, builder, built, by_free, by_n, by_p, bytes_of, cell1, cell2, cell3, cls, ends, flags, g_argv, g_exc, g_handled, g_nogc, g_sent, g_sp, g_stack, g_stack_end, g_stopval, g_types, init_names, int_of, intern, intern_at, intern_lit, is_i, is_seq, is_str, kind, known, list_add, list_of, lit, names_grow, push, put, putb, putl, puts, putu, schars, seq_at, seq_n, seq_p, set_flags, sn, sp, starts, str_eq, str_of, str_room, tuple1, tuple2, tuple_of, vcomplex, vlist, vtuple, w1);
+from value import (is_obj, K_GEN, I_RANGE, K_ITER, w2, w3, g_own, g_outer, puti, ELLIPSIS, FALSE, K_AGVAL, K_BOUND, K_CELL, K_CLASS, K_CLASSM, K_DICT, K_FUNC, K_INST, K_LAZY, K_LIST, K_MODULE, K_NATIVE, K_RANGE, K_SLICE, K_STATICM, K_SUPER, K_TUPLE, NONE, NOTIMPL, TAG, TRUE, T_ALIAS, T_ARITH, T_ASYNCGEN, T_BASEEXC, T_BASEEXCGROUP, T_BUILTINFN, T_BYTEARRAY, T_BYTES, T_CELL, T_CODET, T_COMPLEX, T_COROUTINE, T_COROWRAP, T_DICT, T_DITEMS, T_DKEYS, T_DVALUES, T_ELLIPSIST, T_EXC, T_EXCGROUP, T_FLOAT, T_FROZENDICT, T_FROZENSET, T_FUNCTION, T_GENERATOR, T_IMPORTERR, T_INT, T_ITERATOR, T_KBINT, T_KEYERR, T_LIST, T_LOOKUPERR, T_MAPT, T_METHOD, T_MODULE, T_NAMEERR, T_NONETYPE, T_NOTIMPLT, T_OBJECT, T_OSERR, T_RANGE, T_REVT, T_RUNTIMEERR, T_SET, T_STOPASYNC, T_STR, T_SYNTAXERR, T_SYSEXIT, T_TUPLE, T_TYPE, T_TYPEERR, T_UNBOUNDERR, T_UNICODEERR, T_UNION, T_VALUEERR, T_WARNING, a32, builder, built, by_free, by_n, by_p, bytes_of, cell1, cell2, cell3, cls, ends, flags, g_argv, g_exc, g_handled, g_nogc, g_sp, g_stack, g_stack_end, g_stopval, g_types, init_names, int_of, intern, intern_at, intern_lit, is_i, is_seq, is_str, kind, known, list_add, list_of, lit, names_grow, push, put, putb, putl, puts, putu, schars, seq_at, seq_n, seq_p, set_flags, sn, sp, starts, str_eq, str_of, str_room, tuple1, tuple2, tuple_of, vcomplex, vlist, vtuple, w1);
 from dict import (d_lacks, d_copy, d_del, d_get, d_key, d_keys, d_len, d_n, d_name, d_put, d_set, d_val, is_dict, vdict, vset);
 from types import (MCACHE, INFO_SIMPLE, f_code, vinst_room, code_flags, code_npos, code_plain, code_slots, context, code_nnames, g_caller, g_loaded, INFO_GETATTR, INFO_SETATTR, c_bases, c_kind, c_mro, c_name, c_qualname, code_at, err, err2, exc_is, f_closure, g_builtins, g_codes, g_mcache, g_modules, g_ncodes, g_reprs, g_ver, i_cls, i_d, is_a, is_class, is_exc, is_inst, is_sub, lookup, m_file, m_name, seq_has, type_of, un, vclass, vfunc, vmodule);
 from big import (vint, as_i64, g_i);
@@ -16,9 +16,9 @@ from num import (fneg, g_from, g_len, trim);
 from host import (eprint, exit_with, g_out, import_names, lossy, read_file);
 from native import (call_back, native_free);
 from gc import (g_counting, set_threshold, g_atexit, g_weak_gone, g_weak_hook, collect, g_nstatics, g_sources, g_statics, g_threshold);
-from ops import (g_depth, info_init, mod_get, delitem, g_reclimit, call_here, attr, attr_set, args_room, bind, binop, cmp, cv0, cv1, cv2, dict_set, eq, getattr, getattr_opt, getitem, hash, info, info_slots, iter, len, mod_dict, next, or_else, repr, set_add, setattr, setitem, to_list, to_seq, to_str, truth, unary);
+from ops import (g_returned, gen_send, g_depth, info_init, mod_get, delitem, g_reclimit, call_here, attr, attr_set, args_room, bind, binop, cmp, cv0, cv1, cv2, dict_set, eq, getattr, getattr_opt, getitem, hash, info, info_slots, iter, len, mod_dict, next, or_else, repr, set_add, setattr, setitem, to_list, to_seq, to_str, truth, unary);
 from text import (bytes_like, bytes_percent, convert, format, percent);
-from call import (bad_init, set_bases, class_ns, astep, awaitable, build_class, call, call_func, force_lazy, g_budget, g_yfdone, g_ystate, gen_send, import_from, import_module, named, super_new, yf_step);
+from call import (bad_init, set_bases, class_ns, astep, awaitable, build_class, call, call_func, force_lazy, g_budget, g_yfdone, import_from, import_module, named, super_new, yf_step);
 from construct import (construct, dict_update, eg_split, isinstance, parse_int, sort_list, to_int);
 from natives import (call_native, def_natives, g_rtmod, set_fill);
 
@@ -308,7 +308,7 @@ pub func rt_init(sbase32: uint32, nslots32: uint32): void {
     init_names();
     g_stopval = NONE;
     g_argv = NONE;
-    g_ystate = 0 - 1;
+    set_ystate(NO_YIELD);
     g_reclimit = 1000;
     g_ver = 1;
     set_threshold(100000);
@@ -853,17 +853,39 @@ pub func rt_iter(a: uint64): uint64 {
     return iter(a);
 }
 
+# The next value of a generator, or 0 when it is over or failed.
+@overflowWrapping
+func gen_item(g: uint64): uint64 {
+    let v = gen_send(g, NONE);
+    if (v != 0 and g_returned) {
+        g_stopval = v;
+        return 0;
+    }
+    return v;
+}
+
 @cexport
 @overflowWrapping
 pub func rt_next(a: uint64): uint64 {
-    if (kind(a) == K_ITER and a32(a) == I_RANGE and w3(a) == 1) {
+    # its kind and `a32` in one, for a range by ones whose numbers need no object
+    if (is_obj(a) and bufGetU64(a, 0) == (K_ITER | (I_RANGE << 32)) and w3(a) == 1) {
         let i = w1(a);
         if (si(i) >= si(w2(a))) {
             return 0;
         }
-        bufSetU64(a, 1, i + 1);
-        return vint(i);
+        if (i + 0x8000_0000 < 0x1_0000_0000) {
+            bufSetU64(a, 1, i + 1);
+            return TAG | (i & 0xFFFF_FFFF);
+        }
     }
+    if (kind(a) == K_GEN) {
+        return gen_item(a);
+    }
+    return next_slow(a);
+}
+
+@overflowWrapping
+func next_slow(a: uint64): uint64 {
     let r = next(a);
     return if (r == 1) {
         (0 as uint64)
@@ -935,6 +957,24 @@ func make(c: uint64, a: uint64, n: uint64): uint64 {
     };
 }
 
+@overflowWrapping
+func call_bound(m: uint64, a: uint64, n: uint64): uint64 {
+    let p = g_sp;
+    bufSetU64(p, 0, w2(m));
+    for (var i: uint64 = 0; i < n; i = i + 1) {
+        bufSetU64(p, i + 1, bufGetU64(a, i));
+    }
+    g_sp = p + n * 8 + 8;
+    let f = w1(m);
+    let r = if (kind(f) == K_FUNC) {
+        call_here(f, p, n + 1, 0)
+    } else {
+        call(f, p, n + 1, 0)
+    };
+    g_sp = p;
+    return r;
+}
+
 @cexport
 @overflowWrapping
 pub func rt_call(f: uint64, a32: uint32, n32: uint32, kw: uint64): uint64 {
@@ -950,6 +990,9 @@ pub func rt_call(f: uint64, a32: uint32, n32: uint32, kw: uint64): uint64 {
     }
     if (k == K_CLASS and kw == 0 and (info(f) & INFO_SIMPLE) != 0) {
         return make(f, a, n);
+    }
+    if (k == K_BOUND and kw == 0 and g_sp + n * 8 + 8 <= g_stack_end) {
+        return call_bound(f, a, n);
     }
     if (k == K_NATIVE and bufGetU32(f, 6) == 0 and (flags(f) & 1) == 0) {
         return native_here(f, a, n, kw);
@@ -1600,13 +1643,6 @@ pub func rt_concat(a32: uint32, n32: uint32): uint64 {
 }
 
 # ---------------------------------------------------------------- generators, coroutines, with
-@cexport
-@overflowWrapping
-pub func rt_yield(n32: uint32): void {
-    let n = n32 as uint64;
-    g_ystate = si(sx(n));
-}
-
 @overflowWrapping
 pub func sx(x: uint64): uint64 {
     return if (x >= 0x8000_0000) {
@@ -1614,20 +1650,6 @@ pub func sx(x: uint64): uint64 {
     } else {
         x
     };
-}
-
-@cexport
-@overflowWrapping
-pub func rt_sent(): uint64 {
-    let v = g_sent;
-    g_sent = 0;
-    return v;
-}
-
-@cexport
-@overflowWrapping
-pub func rt_send_none(): void {
-    g_sent = NONE;
 }
 
 @cexport
@@ -2183,7 +2205,6 @@ pub func init_hooks(): void {
     h_fneg = fneg;
     h_force_lazy = force_lazy;
     h_format_exc = format_exc;
-    h_gen_send = gen_send;
     h_hash = hash;
     h_percent = percent;
     h_repr = repr;

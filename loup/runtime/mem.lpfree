@@ -356,7 +356,29 @@ pub var g_large_n: uint64 = 0;
 pub var g_large_cap: uint64 = 0;
 # Two words at an address that compiled code knows too, below the machine stack: allocations since the last collection, and how many there
 # may be before `rt_poll` has something to do. Compiled code compares them itself (`poll` in compiler/src/codegen.loup).
+# Two more are for generators: where the one that just yielded goes on, or NO_YIELD, and what it was sent.
 pub const CLOCK: uint64 = 1024;
+pub const NO_YIELD: uint64 = 0xFFFF_FFFF;
+
+@overflowWrapping
+pub func ystate(): uint64 {
+    return bufGetU32(CLOCK, 4);
+}
+
+@overflowWrapping
+pub func set_ystate(n: uint64): void {
+    bufSetU32(CLOCK, 4, n);
+}
+
+@overflowWrapping
+pub func sent(): uint64 {
+    return bufGetU64(CLOCK, 3);
+}
+
+@overflowWrapping
+pub func set_sent(v: uint64): void {
+    bufSetU64(CLOCK, 3, v);
+}
 
 @overflowWrapping
 pub func nalloc(): uint64 {

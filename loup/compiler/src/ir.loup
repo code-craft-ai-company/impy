@@ -42,6 +42,7 @@ pub const GLOBAL_GET: int = 35;
 pub const GLOBAL_SET: int = 36;
 pub const I64_LOAD: int = 41;
 pub const LOAD8: int = 45;
+pub const I32_STORE: int = 54;
 pub const I64_STORE: int = 55;
 pub const STORE8: int = 58;
 pub const I32: int = 65;
@@ -263,8 +264,17 @@ class Lowering {
   func b(x: int): void {
     this.o.push(x);
   }
+  ## Whether a label of a generator is still to come, so that its block is open: a branch there need not go by the state number.
+  func ahead(l: int): bool {
+    return this.ix[l] > this.seg;
+  }
   ## A branch to a label from inside `more` extra blocks.
   func br(l: int, more: int): void {
+    if (this.f.gen_ and this.ahead(l)) {
+      this.b(BR);
+      uleb(edits: this.o, this.ix[l] - this.seg - 1 + more);
+      return;
+    }
     if (this.f.gen_) {
       this.b(I32);
       sleb(edits: this.o, this.ix[l]);
@@ -340,7 +350,10 @@ class Lowering {
     } else if (k == O_JUMP) {
       this.br(x, 0);
     } else if (k == O_IF) {
-      if (this.f.gen_) {
+      if (this.f.gen_ and this.ahead(x)) {
+        this.b(BR_IF);
+        uleb(edits: this.o, this.ix[x] - this.seg - 1);
+      } else if (this.f.gen_) {
         this.b(IF);
         this.b(T_EMPTY);
         this.br(x, 1);
