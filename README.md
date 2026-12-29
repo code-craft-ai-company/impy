@@ -109,26 +109,35 @@ is used.
 
 ## Speed
 
-Milliseconds on one 4-core cloud machine, best of five to seven runs:
+Milliseconds on one 4-core cloud machine, best of seven runs:
 
 | | Impy | CPython 3.15.3 |
 |---|---|---|
-| `fib(27)` | 22 | 17 |
-| 1M-step integer loop past 2³¹ | 46 | 49 |
-| Mandelbrot 100×100 | 20 | 14 |
-| 200k objects made by `__add__` | 39 | 23 |
-| sieve to 500k | 51 | 28 |
-| 500k dict updates | 39 | 30 |
-| 200k string operations | 32 | 16 |
+| `fib(27)` | 26 | 20 |
+| 1M-step integer loop past 2³¹ | 56 | 61 |
+| Mandelbrot 100×100 | 25 | 16 |
+| 200k objects made by `__add__` | 53 | 29 |
+| sieve to 500k | 60 | 32 |
+| 500k dict updates | 55 | 38 |
+| 200k string operations | 39 | 19 |
 
-So Impy is **slower than CPython** at present, by up to 2 times here (level on the integer loop). Function and method calls take 1.3 to 1.6
-times as long, generators nearly 3 times.
-Turning floats into text and `json` are level with CPython; creating and comparing dataclasses takes twice as long. `json` with `sort_keys`,
-`default`, hooks or subclasses of the plain types runs in Python instead, about 35 times slower.
+So Impy is **slower than CPython** at present: 1.5 times on average over `tests/speed`. Function calls take 1.4 times as long, method
+calls and making objects about 2 times, exceptions 3 times and generators 3.5 times. `match`, garbage collection and the integer loop
+are faster than CPython's.
+Turning floats into text takes 1.1 times as long, `json` 1.2 times, and creating and comparing dataclasses 2.2 times. `json` with
+`sort_keys`, `default`, hooks or subclasses of the plain types runs in Python instead, about 17 times slower for 3,000 values.
 
-Start-up is about 0.4 s for a short script and 0.9 s for one that imports seven library modules. Nearly all of it is Loup compiling the
-module, so Impy leaves out the builtins and library functions whose names are nowhere in the program. A program that may use names not in
-its text (`getattr` with a computed name, `vars`, `dir`, `__dict__`, …) keeps them all and starts later. `IMPY_WHOLE=1` keeps them always.
+Start-up, in milliseconds:
+
+| | first run | later runs | with Loup 1.36.1, every run | CPython |
+|---|---|---|---|---|
+| a script of two lines | 183 | 60 | 476 | 13 |
+| one that imports seven library modules | 894 | 336 | 2233 | 69 |
+
+Loup newer than 1.36.1 compiles the module on all cores and keeps the machine code in `~/.cache/loup/wasm`, so a program that has not
+changed skips that step; `LOUP_WASM_CACHE` moves that directory, or turns it `off`. A first run is mostly Loup compiling the module, so
+Impy leaves out the builtins and library functions whose names are nowhere in the program. A program that may use names not in its text
+(`getattr` with a computed name, `vars`, `dir`, `__dict__`, …) keeps them all and starts later. `IMPY_WHOLE=1` keeps them always.
 
 In Doom, 100 actors running `on_tick` cost about 2.5 ms of a 28.6 ms tic.
 
