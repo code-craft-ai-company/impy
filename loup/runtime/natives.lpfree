@@ -4894,6 +4894,24 @@ pub func n_rt_env(a: uint64, n: uint64, kw: uint64): uint64 {
 # ---------------------------------------------------------------- _rt: the runtime itself
 @overflowWrapping
 pub func n_rt_argv(a: uint64, n: uint64, kw: uint64): uint64 {
+    if (seq_n(g_argv) > 0) {
+        return g_argv;
+    }
+    # `impy run` leaves them on descriptor 4, each but the last with a NUL behind it
+    let b = read_file(lit("/dev/fd/4"));
+    if (b == 0) {
+        return g_argv;
+    }
+    let l = vlist(4);
+    var at: uint64 = 0;
+    for (var i: uint64 = 0; i <= by_n(b); i = i + 1) {
+        if (i == by_n(b) or bufGetU8(by_p(b), i) == 0) {
+            push(l, lossy(by_p(b) + at, i - at));
+            at = i + 1;
+        }
+    }
+    by_free(b);
+    g_argv = tuple_of(seq_p(l), seq_n(l));
     return g_argv;
 }
 

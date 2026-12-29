@@ -1,33 +1,80 @@
 @mode(host.dual)
 # Files the compiler carries: the runtime module, the library and the Unicode tables. `build.sh` appends them to the program:
-#   program | files... | index: "name offset length\n"... | 16-digit index length | "IMPYRES1"
-# Offsets count from the start of the first file.
+#   program | files... | index: "name offset length\n"... | SHA-256 of all before | 16-digit index length | "IMPYRES1"
+# Offsets count from the start of the first file. The program is large, so only the parts in use are read.
+extern native "c" func open(path: string, flags: int32): int32;
+extern native "c" func close(fd: int32): int32;
+extern native "c" func lseek(fd: int32, offset: int64, from_: int32): int64;
+extern native "c" func memfd_create(name: string, flags: int32): int32;
+extern native "c" func sendfile(to: int32, from_: int32, offset: int64, count: int64): int64;
+const DIGEST: int = 64;
+const TAIL: int = DIGEST + 24;
+func broken(): void {
+  printErr("impy: this program has no resources appended; build it with build.sh");
+  exit(70);
+}
+## Part of a file, as another file. Loup reads files only whole, or by asynchronous calls.
+func part(path: string, at: int, size: int): string {
+  let f = open(path, 0 as int32);
+  let m = memfd_create("impy", 1 as int32); # closed when the launcher starts
+  if ((f as int) < 0 or (m as int) < 0 or (lseek(f, at as int64, 0 as int32) as int) != at) {
+    printErr(i"impy: cannot read {$path$}");
+    exit(70);
+  }
+  var left = size;
+  while (left > 0) {
+    let n = sendfile(m, f, 0 as int64, left as int64) as int;
+    if (n <= 0) {
+      printErr(i"impy: cannot read {$path$}");
+      exit(70);
+    }
+    left -= n;
+  }
+  close(f);
+  return i"/proc/self/fd/{$m as int$}";
+}
+func done(p: string): void {
+  close(int.parse(p.slice(p.lastIndexOf("/") + 1)) as int32);
+}
+func text(path: string, at: int, size: int): string {
+  let p = part(path, at, size);
+  let t = readText(p);
+  done(p);
+  return t;
+}
 pub class Pack {
   pub let names: list[string];
   pub let at: list[int];
   pub let size: list[int];
-  pub let data: bytes;
-  pub let base: int;
+  pub let path: string;
+  pub let identity: string;
   new() {
     this.names = [];
     this.at = [];
     this.size = [];
-    let own = executablePath();
-    let path = env("IMPY_RESOURCES") ?? own;
-    let d = readBytes(path);
-    this.data = d;
-    let n = d.len();
-    var ok = n > 24;
-    if (ok) {
-      ok = d.slice(n - 8, n).decode() == "IMPYRES1";
+    this.path = env("IMPY_RESOURCES") ?? executablePath();
+    let f = open(this.path, 0 as int32);
+    let n = if ((f as int) < 0) {
+      0
+    } else {
+      lseek(f, 0 as int64, 2 as int32) as int
+    };
+    close(f);
+    var tail = "";
+    if (n > TAIL) {
+      try {
+        tail = text(this.path, n - TAIL, TAIL);
+      } catch (IoError as e) {
+        broken(); # not text
+      }
     }
-    if (not ok) {
-      printErr("impy: this program has no resources appended; build it with build.sh");
-      exit(70);
+    if (not tail.endsWith("IMPYRES1")) {
+      broken();
     }
-    let len = int.parse(d.slice(n - 24, n - 8).decode().trim());
+    this.identity = tail.slice(0, DIGEST);
+    let len = int.parse(tail.slice(DIGEST, DIGEST + 16).trim());
     var total = 0;
-    for (line in d.slice(n - 24 - len, n - 24).decode().split("\n")) {
+    for (line in text(this.path, n - TAIL - len, len).split("\n")) {
       if (line == "") {
         continue;
       }
@@ -37,7 +84,10 @@ pub class Pack {
       this.size.push(int.parse(w[2]));
       total = int.parse(w[1]) + int.parse(w[2]);
     }
-    this.base = n - 24 - len - total;
+    let base = n - TAIL - len - total;
+    for (i in 0..this.at.len()) {
+      this.at[i] = this.at[i] + base;
+    }
   }
 }
 class Holder {
@@ -53,6 +103,10 @@ pub func pack(): Pack {
   }
   return holder.p[0];
 }
+## Which build of Impy this is.
+pub func identity(): string {
+  return pack().identity;
+}
 pub func resource(name: string): bytes {
   let p = pack();
   let i = p.names.index_of(name);
@@ -60,5 +114,8 @@ pub func resource(name: string): bytes {
     printErr(i"impy: missing resource {$name$}");
     exit(70);
   }
-  return p.data.slice(p.base + p.at[i], p.base + p.at[i] + p.size[i]);
+  let f = part(p.path, p.at[i], p.size[i]);
+  let b = readBytes(f);
+  done(f);
+  return b;
 }

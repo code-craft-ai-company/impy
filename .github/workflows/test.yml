@@ -61,6 +61,9 @@ jobs:
         run: |
           python tests/syntax_errors.py "$PWD/build/impy" "$RUNNER_TEMP/cpython/Lib/test"
           python tests/syntax_corpus.py "$PWD/build/impy" "$RUNNER_TEMP/cpython/Lib"
+      - name: A kept program runs only while nothing has changed
+        if: ${{ !cancelled() }}
+        run: python -I tests/cache.py "$PWD/build/impy"
       - name: Nothing a program needs is left out
         if: ${{ !cancelled() }}
         run: python tests/left_out.py "$PWD/build/impy"

@@ -4,7 +4,8 @@ from system.text import (toBytes);
 from dump import (dump);
 from source import (Failure, Source, decode, load, parse);
 from compile import (Options, compile);
-from run import (more_stack, run);
+from run import (more_stack, run, start);
+from cache import (Cache);
 const VERSION: string = "0.1.0";
 const USAGE: string = "usage: impy [run] <script.py|-c CODE|-> [args...]\n       impy build <script.py> -o <module.wasm>\n       impy check <script.py>...\noptions: -p <dir>  add a module search directory\n         -m <mod>  also compile a module that is only imported dynamically\n";
 ## Print a message that ends its own line.
@@ -101,7 +102,7 @@ func build(args_: list[string], opt: Options): int {
   }
   return 0;
 }
-func run_script(args_: list[string], opt: Options): int {
+func run_script(args_: list[string], edits opt: Options): int {
   var a = args_;
   var file = a[0];
   var src = b"";
@@ -119,13 +120,32 @@ func run_script(args_: list[string], opt: Options): int {
   } else {
     src = read(file);
   }
+  var command = [file, src.decode()];
+  for (d in opt.path) {
+    command.push("-p " + d);
+  }
+  for (m in opt.preload) {
+    command.push("-m " + m);
+  }
+  let c = Cache(command);
+  let done = c.find();
+  if (done >= 0) {
+    start(done, a);
+  }
+  safe {
+    opt.late = true;
+  }
   var w = b"";
   try {
     w = compile(load("__main__", file, src, false), a, opt);
   } catch (Failure as e) {
     fail(e.message, 1);
   }
-  run(w);
+  let kept = c.keep(w, opt.made_from);
+  if (kept >= 0) {
+    start(kept, a);
+  }
+  run(w, a);
   return 0;
 }
 func main(): int {
@@ -180,5 +200,5 @@ func main(): int {
   safe {
     opt.abs = true;
   }
-  return run_script(a, opt);
+  return run_script(a, edits: opt);
 }

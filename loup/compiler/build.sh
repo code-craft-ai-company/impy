@@ -36,5 +36,7 @@ add names.txt "$here/data/names.txt"
 for d in lib cpython; do
   while read -r f; do add "lib/$f" "$root/$d/$f"; done < <(cd "$root/$d" && find . -name '*.py' | sed 's,^\./,,' | LC_ALL=C sort)
 done
-printf '%s%16d%s' "$index" "${#index}" IMPYRES1 >>"$out.new"
+printf '%s' "$index" >>"$out.new"
+digest=$( (sha256sum "$out.new" 2>/dev/null || shasum -a 256 "$out.new") | cut -c1-64)
+printf '%s%16d%s' "$digest" "${#index}" IMPYRES1 >>"$out.new"
 mv "$out.new" "$out"; echo "Built $out"

@@ -23,7 +23,8 @@ run()
 
 `impy script.py` parses the program and every module it imports, compiles each function to a Wasm function, links them with
 the Impy runtime (objects, garbage collector, builtins; written in Loup) into one module, and pipes it to `loup-launcher`,
-whose Cranelift compiler turns it into machine code. No Wasm is written to disk and there is no interpreter loop.
+whose Cranelift compiler turns it into machine code. There is no interpreter loop. Finished modules are kept for the next run
+([start-up](#speed)).
 
 It compiles whole programs when they are loaded. It does not watch running code and recompile hot functions: Loup gives a
 guest no way to add code to itself, which is also why `eval`, `exec` and `compile` do not exist.
@@ -132,8 +133,13 @@ Start-up, in milliseconds:
 
 | | first run | later runs | with Loup 1.36.1, every run | CPython |
 |---|---|---|---|---|
-| a script of two lines | 183 | 60 | 476 | 13 |
-| one that imports seven library modules | 894 | 336 | 2233 | 69 |
+| a script of two lines | 151 | 13 | 425 | 12 |
+| one that imports seven library modules | 876 | 35 | 2011 | 69 |
+
+Impy keeps finished modules in `~/.cache/impy` (or `$XDG_CACHE_HOME/impy`), at most 128 MB. It runs one again only if it is the same Impy,
+command and directory, every source file the program was made from has the same contents, and no new file goes before one of them.
+Other arguments make no difference. `IMPY_CACHE` moves that directory, or turns it `off`. A program that imports compiled Loup modules, or
+a module that is not UTF-8, is compiled every time.
 
 Loup newer than 1.36.1 compiles the module on all cores and keeps the machine code in `~/.cache/loup/wasm`, so a program that has not
 changed skips that step; `LOUP_WASM_CACHE` moves that directory, or turns it `off`. A first run is mostly Loup compiling the module, so
@@ -151,6 +157,7 @@ python3.15 -I tests/differential.py $IMPY           # same output, exit code and
 python3.15 tests/syntax_errors.py $IMPY CPYTHON/Lib/test    # accept or reject like CPython
 python3.15 tests/syntax_corpus.py $IMPY LIB_DIR
 python3.15 tests/cpython.py $IMPY CPYTHON/Lib/test           # CPython's tests of the library and the builtins
+python3.15 -I tests/cache.py $IMPY                  # a kept program runs only while nothing it was made from has changed
 python3.15 tests/left_out.py $IMPY                  # nothing that a program needs is left out
 python3.15 tests/doom/run.py $IMPY doom/build/doom-headless freedoom1.wad
 python3 tests/doom/storm.py doom/build/doom-headless freedoom1.wad      # random messages must not crash the game

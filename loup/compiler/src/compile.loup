@@ -1,6 +1,7 @@
 @mode(host.dual)
 # From source files to one Wasm module: find what the program imports, compile every module, link.
-from io.fs import (isDir, isFile, listDir);
+from io.fs import (isDir, isFile);
+from cache import (Record, is_space);
 from system.env import (cwd, env);
 from system.text import (toBytes);
 from tree import (T, Y_ANNOTATIONS, Y_FUTURE, text);
@@ -16,10 +17,14 @@ pub class Options {
   pub let path: list[string];
   pub let preload: list[string];
   pub var abs: bool;
+  pub var late: bool; # the arguments are not part of the program; it asks for them when it runs
+  pub let made_from: Record;
   new() {
     this.path = [];
     this.preload = [];
     this.abs = false;
+    this.late = false;
+    this.made_from = Record();
   }
 }
 ## Module names of the library, and the resource of each.
@@ -86,7 +91,7 @@ func absolute(f: string): string {
   return "/" + o.join("/");
 }
 ## The source of a module, loaded from the search path or the library; an empty list if there is none.
-func find(name: string, dirs: list[string], lib: Library): list[Source] {
+func find(name: string, dirs: list[string], lib: Library, edits made_from: Record): list[Source] {
   let rel = name.replace(".", "/");
   var space = ""; # a directory without `__init__.py`: a package only if nothing else has the name
   for (d in dirs) {
@@ -95,6 +100,11 @@ func find(name: string, dirs: list[string], lib: Library): list[Source] {
     for (init in [true, false]) {
       if (not init) {
         let m = native_module(base); # compiled, it goes before the Python file beside it
+        if (m.file != "" or isFile(base + ".loup") or isFile(base + ".lphc")) {
+          made_from.ok = false; # it may depend on more files
+        }
+        made_from.note("no", base + ".loup");
+        made_from.note("no", base + ".lphc");
         if (m.text != "") {
           return [load(name, i"<{$m.file$}>", toBytes(m.text), false)];
         }
@@ -118,20 +128,23 @@ func find(name: string, dirs: list[string], lib: Library): list[Source] {
         } catch (IoError as e) {
           ok = false;
         }
+        made_from.file(f);
         if (ok) {
           return [load(name, f, b, init)];
         }
+      } else {
+        made_from.note("no", f);
       }
     }
     if (why != "") {
       return [load(name, i"<{$base$}>", toBytes(i"raise ImportError({$quoted(why)$}, name=__name__)\n"), false)];
     }
-    if (space == "" and isDir(base)) {
-      for (f in listDir(base)) {
-        if (f.endsWith(".py") and f != ".py") {
-          space = base;
-          break;
-        }
+    if (space == "") {
+      if (is_space(base)) {
+        space = base;
+        made_from.note("space", base);
+      } else {
+        made_from.note("nospace", base);
       }
     }
   }
@@ -191,7 +204,7 @@ pub func compile(main: Source, argv: list[string], opt: Options): bytes {
           continue;
         }
         seen[n] = true;
-        for (x in find(n, dirs, lib)) {
+        for (x in find(n, dirs, lib, edits: opt.made_from)) {
           srcs.push(x);
         }
       }
@@ -326,7 +339,11 @@ pub func compile(main: Source, argv: list[string], opt: Options): bytes {
       }
     }
     let av: list[int] = [];
-    for (a in argv) {
+    for (a in if (opt.late) {
+      []
+    } else {
+      argv
+    }) {
       av.push(p.str(T.sym(a), C_TEXT));
       av.push(1);
     }

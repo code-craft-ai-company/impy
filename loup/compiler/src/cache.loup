@@ -1,0 +1,282 @@
+@mode(host.dual)
+# Finished programs, kept for the next run. An entry is good only for the same Impy, command and directory, and only while every file it
+# was made from has the same contents and every file that would have gone before one of them is still missing.
+#
+# An entry is two files. The module, `<key>-<process>-<time>.wasm`, never changes. `<key>.txt` describes it:
+#   its name and size | a line for each thing it depends on: a letter and a path | an empty line | the key and the contents of the files
+# It is checked by putting the same text together again from what is there now.
+from io.fs import (createDir, createPrivateDir, info, isDir, isFile, listDir, listDirNames, remove, rename);
+from system.env import (cwd, env);
+from resource import (identity);
+extern native "c" func open(path: string, flags: int32): int32;
+extern native "c" func close(fd: int32): int32;
+extern native "c" func getpid(): int32;
+extern native "c" func time(at: int64): int64;
+const VERSION: string = "impy 1";
+const MOST: int = 134217728; # bytes in all; the oldest entries go first
+const OWN_DIRECTORY: int = 262144 + 65536 + 524288; # O_NOATIME, which only the owner may ask for, O_DIRECTORY and O_CLOEXEC
+## Whether modules in this directory make it a package without `__init__.py`.
+pub func is_space(d: string): bool {
+  if (not isDir(d)) {
+    return false;
+  }
+  for (f in listDir(d)) {
+    if (f.endsWith(".py") and f != ".py") {
+      return true;
+    }
+  }
+  return false;
+}
+## What a program was made from.
+pub class Record {
+  pub var ok: bool; # false: something in it cannot be checked again
+  let lines: list[string];
+  let texts: list[string];
+  let known: dict[string, bool];
+  new() {
+    this.ok = true;
+    this.lines = [];
+    this.texts = [];
+    this.known = {};
+  }
+  pub modifier func note(what: string, path: string): void {
+    let l = what + " " + path;
+    if (this.known.containsKey(l)) {
+      return;
+    }
+    this.known[l] = true;
+    if (path.contains("\n")) {
+      this.ok = false;
+    }
+    this.lines.push(l);
+  }
+  ## A file that was read.
+  pub modifier func file(path: string): void {
+    this.note("file", path);
+    try {
+      this.texts.push(readText(path));
+    } catch (IoError as e) {
+      this.ok = false; # not UTF-8
+    }
+  }
+  pub func text(first: string, key: string): string {
+    var o = [first];
+    for (l in this.lines) {
+      o.push(l);
+    }
+    o.push("");
+    o.push(part(key));
+    for (t in this.texts) {
+      o.push(part(t));
+    }
+    return o.join("\n");
+  }
+}
+func part(t: string): string {
+  return i"{$t.byteLength()$}\n{$t$}";
+}
+func number(s: string): string {
+  var a = 7;
+  var b = 11;
+  for (i in 0..s.byteLength()) {
+    let c = s.byteAt(i);
+    a = (a * 1000003 + c) & 1099511627775;
+    b = (b * 69069 + c) & 1099511627775;
+  }
+  return i"{$a$}-{$b$}";
+}
+pub class Cache {
+  let dir: string; # "" for none
+  let key: string;
+  let base: string;
+  ## `command` is all that the program depends on besides files.
+  new(command: list[string]) {
+    var d = place();
+    # what was not UTF-8 looks the same whatever it was
+    for (c in command) {
+      if (c.contains("\u{FFFD}")) {
+        d = "";
+      }
+    }
+    var k: list[string] = [];
+    if (d != "") {
+      k = [VERSION, identity(), cwd()];
+      for (c in command) {
+        k.push(part(c));
+      }
+    }
+    this.dir = d;
+    this.key = k.join("\n");
+    this.base = d + "/" + number(this.key);
+  }
+  ## The file descriptor of the finished program, or -1.
+  pub func find(): int {
+    if (this.dir == "") {
+      return 0 - 1;
+    }
+    let f = this.base + ".txt";
+    if (not isFile(f)) {
+      return 0 - 1;
+    }
+    try {
+      let t = readText(f);
+      let head = t.indexOf("\n\n");
+      if (head < 0) {
+        return 0 - 1;
+      }
+      let l = t.slice(0, head).split("\n");
+      let r = Record();
+      for (x in l.slice(1)) {
+        let at = x.indexOf(" ");
+        let what = x.slice(0, at);
+        let path = x.slice(at + 1);
+        if (what == "file") {
+          if (not isFile(path)) {
+            return 0 - 1;
+          }
+          safe {
+            r.file(path);
+          }
+        } else {
+          if (what == "no" and isFile(path) or what == "nodir" and isDir(path) or what == "space" and not is_space(path) or what == "nospace" and is_space(path)) {
+            return 0 - 1;
+          }
+          safe {
+            r.note(what, path);
+          }
+        }
+      }
+      if (not r.ok or r.text(l[0], this.key) != t) {
+        return 0 - 1;
+      }
+      let w = l[0].split(" ");
+      let m = this.dir + "/" + w[0];
+      if (info(m).size != int.parse(w[1])) {
+        return 0 - 1;
+      }
+      return open(m, 524288 as int32) as int;
+    } catch (Exception as e) {
+      return 0 - 1; # damaged, or going away
+    }
+  }
+  ## Keep a program; its file descriptor, or -1 if there is no place for it.
+  pub func keep(wasm: bytes, r: Record): int {
+    if (this.dir == "" or not r.ok) {
+      return 0 - 1;
+    }
+    var made = "";
+    try {
+      if (not isDir(this.dir)) {
+        createDir(this.dir.slice(0, this.dir.lastIndexOf("/")));
+        createPrivateDir(this.dir);
+      }
+      if (not ours(this.dir)) {
+        return 0 - 1;
+      }
+      let id = i"-{$getpid() as int$}-{$time(0 as int64) as int$}";
+      let name = this.base.slice(this.dir.len() + 1) + id + ".wasm";
+      this.make_room(wasm.len());
+      made = this.dir + "/" + name;
+      writeBytes(made, wasm);
+      let fd = open(made, 524288 as int32) as int;
+      let t = this.base + id + ".new";
+      writeText(t, r.text(i"{$name$} {$wasm.len()$}", this.key));
+      rename(t, this.base + ".txt");
+      return fd;
+    } catch (IoError as e) {
+      if (made != "") {
+        try {
+          remove(made);
+        } catch (IoError as f) {
+          return 0 - 1;
+        }
+      }
+      return 0 - 1;
+    }
+  }
+  ## Remove entries until there is room for another: first what an entry was replaced by, then the oldest.
+  func make_room(size: int): void {
+    var all: list[string] = [];
+    var total = size;
+    for (n in listDirNames(this.dir)[0]) {
+      let f = this.dir + "/" + n;
+      let own = f == this.base + ".txt" or f.startsWith(this.base + "-");
+      if (not (n.endsWith(".wasm") or n.endsWith(".txt") or n.endsWith(".new"))) {
+        continue;
+      }
+      try {
+        let i = info(f);
+        if (own and n.endsWith(".wasm")) {
+          remove(f);
+          continue;
+        }
+        total += i.size;
+        all.push(i"{$i.modifiedNs$} {$i.size$} {$f$}"); # times have the same number of digits
+      } catch (IoError as e) {
+        continue; # another process removed it
+      }
+    }
+    if (total <= MOST) {
+      return;
+    }
+    all.sort(func(a: string, b: string) => a.compareTo(b));
+    for (x in all) {
+      if (total <= MOST / 4 * 3) {
+        return;
+      }
+      let w = x.split(" ");
+      try {
+        remove(w.slice(2).join(" "));
+        total -= int.parse(w[1]);
+      } catch (IoError as e) {
+        continue;
+      }
+    }
+  }
+}
+## Whoever can write the directory decides what runs, so it has to be this user's own.
+func ours(d: string): bool {
+  let fd = open(d, OWN_DIRECTORY as int32);
+  if ((fd as int) < 0) {
+    return false;
+  }
+  close(fd);
+  return true;
+}
+## The directory: IMPY_CACHE names it or turns it `off`; otherwise it is where the user's caches are.
+func place(): string {
+  for (v in ["IMPY_WHOLE", "IMPY_MODULES", "IMPY_RESOURCES", "SUDO_UID"]) {
+    if (env(v).is_some()) {
+      return "";
+    }
+  }
+  let own = env("IMPY_CACHE") ?? "";
+  if (own != "") {
+    if (own == "off") {
+      return "";
+    }
+    if (not own.startsWith("/") or own.endsWith("/")) {
+      printErr("impy: IMPY_CACHE is neither `off` nor an absolute path; nothing is kept");
+      return "";
+    }
+    return if (isDir(own) and not ours(own)) {
+      ""
+    } else {
+      own
+    };
+  }
+  let x = env("XDG_CACHE_HOME") ?? "";
+  let h = env("HOME") ?? "";
+  let d = if (x.startsWith("/")) {
+    x + "/impy"
+  } else if (h.startsWith("/") and h != "/") {
+    h + "/.cache/impy"
+  } else {
+    ""
+  };
+  return if (d != "" and isDir(d) and not ours(d)) {
+    ""
+  } else {
+    d
+  };
+}

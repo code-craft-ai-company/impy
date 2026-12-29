@@ -3,7 +3,7 @@
 from io.fs import (isFile);
 extern native "c" func memfd_create(name: string, flags: int32): int32;
 extern native "c" func dup2(a: int32, b: int32): int32;
-extern native "c" func getpid(): int32;
+extern native "c" func fcntl(fd: int32, command: int32, least: int32): int32;
 ## A program of the Loup toolchain: beside the launcher that IMPY_LOUP names, on PATH, or where Loup installs itself; "" if it is not there.
 pub func tool(name: string): string {
   let own = env("IMPY_LOUP");
@@ -61,36 +61,45 @@ pub func more_stack(): void {
 func quote(s: string): string {
   return "'" + s.replace("'", "'\\''") + "'";
 }
-## The module arrives on standard input, so the program's own input moves to descriptor 3.
-pub func run(wasm: bytes): void {
+## Run a module that is not kept.
+pub func run(wasm: bytes, args: list[string]): void {
+  let fd = memfd_create("impy", 1 as int32) as int;
+  if (fd < 0) {
+    printErr("impy: cannot store the compiled module");
+    exit(70);
+  }
+  try {
+    writeBytes(i"/proc/self/fd/{$fd$}", wasm);
+  } catch (IoError as e) {
+    printErr("impy: cannot store the compiled module");
+    exit(70);
+  }
+  start(fd, args);
+}
+## The same file under a number that nothing else uses, closed when the launcher starts.
+func high(fd: int32): int32 {
+  return fcntl(fd, 1030 as int32, 10 as int32); # F_DUPFD_CLOEXEC
+}
+## The module arrives on standard input, so the program's own input moves to descriptor 3; its arguments are on descriptor 4.
+pub func start(module: int, args: list[string]): void {
   let l0 = launcher();
   if (not exists(l0)) {
     printErr("impy: cannot start loup-launcher: No such file or directory (os error 2)");
     exit(127);
   }
-  let l = quote(l0);
+  let m = high(module as int32);
+  let a = high(memfd_create("arguments", 1 as int32));
   dup2(0 as int32, 3 as int32);
-  let fd = memfd_create("impy", 0 as int32) as int;
-  var file = "";
-  var before = if (env("IMPY_STACK").is_some()) {
-    "unset IMPY_STACK; ulimit -S -s 8192;"
+  dup2(a, 4 as int32);
+  dup2(m, 0 as int32);
+  let before = if (env("IMPY_STACK").is_some()) {
+    "unset IMPY_STACK; ulimit -S -s 8192; "
   } else {
     ""
   };
-  if (fd >= 0) {
-    file = i"/proc/self/fd/{$fd$}";
-  } else {
-    file = (env("TMPDIR") ?? "/tmp") + i"/impy-{$getpid() as int$}.wasm";
-    before = before + i"rm -f {$quote(file)$};";
-  }
   try {
-    writeBytes(file, wasm);
-  } catch (IoError as e) {
-    printErr("impy: cannot store the compiled module");
-    exit(70);
-  }
-  try {
-    execReplace(i"exec <{$quote(file)$}; {$before$} exec {$l$} --run-bare /dev/stdin");
+    writeText("/proc/self/fd/4", args.join("\0"));
+    execReplace(i"{$before$}exec {$quote(l0)$} --run-bare /dev/stdin");
   } catch (IoError as e) {
     printErr("impy: cannot start loup-launcher");
   }
