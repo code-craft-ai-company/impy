@@ -7,7 +7,7 @@
 
 from mem import (copyw, malloc, mfree, moveb, mrealloc, msize, obj, ui);
 from hooks import (h_eq, h_hash);
-from value import (K_DICT, K_SET, g_exc, int_of, is_i, is_str, kind, push, set_flags, str_eq, str_hash, vlist);
+from value import (flags, K_DICT, K_SET, g_exc, int_of, is_i, is_str, kind, push, set_flags, str_eq, str_hash, vlist);
 
 pub const MISSING: uint64 = 0xFFFF_FFFF;
 pub const FAILED: uint64 = 0xFFFF_FFFE;
@@ -29,9 +29,33 @@ pub func d_room(d: uint64, n: uint64): void {
     }
 }
 
+# The table of a new instance has its entries in the instance itself (`vinst_room`, which sets the flag) until they outgrow it. The address
+# alone does not tell: a block of `malloc` may begin right behind an object of 48 bytes.
+pub const INST_ROOM: uint64 = 8;
+
+@overflowWrapping
+pub func d_inside(d: uint64): bool {
+    return bufGetU32(d, 0) == d + 40 and (flags(d - 8) & INST_ROOM) != 0;
+}
+
+# Move such entries out, for whoever is going to move the table.
+@overflowWrapping
+pub func d_out(d: uint64): void {
+    if (d_inside(d)) {
+        let n = bufGetU32(d, 1);
+        let b = msize((n + 1) * 24);
+        let q = malloc(b);
+        copyw(q, d + 40, n * 3);
+        bufSetU32(d, 0, q);
+        bufSetU32(d, 2, b / 24);
+    }
+}
+
 @overflowWrapping
 pub func d_free(d: uint64): void {
-    mfree(bufGetU32(d, 0), bufGetU32(d, 2) * 24);
+    if (not d_inside(d)) {
+        mfree(bufGetU32(d, 0), bufGetU32(d, 2) * 24);
+    }
     mfree(bufGetU32(d, 3), bufGetU32(d, 4) * 4);
     d_init(d);
 }
@@ -258,7 +282,13 @@ pub func d_add(d: uint64, k: uint64, v: uint64, h: uint64): void {
         } else {
             cap * 48
         });
-        bufSetU32(d, 0, mrealloc(bufGetU32(d, 0), cap * 24, b));
+        if (d_inside(d)) {
+            let q = malloc(b);
+            copyw(q, d + 40, cap * 3);
+            bufSetU32(d, 0, q);
+        } else {
+            bufSetU32(d, 0, mrealloc(bufGetU32(d, 0), cap * 24, b));
+        }
         bufSetU32(d, 2, b / 24);
     }
     let e = d_ent(d, i);
@@ -402,21 +432,28 @@ pub func d_put(d: uint64, k: uint64, v: uint64): void {
     let r = d_set(d, k, v);
 }
 
-# The entry under this very key object in a table without an index, or 0.
+# Store a value under an interned name that `lookup` found nothing for in the class: the common case of `d_put`, in one pass.
 @overflowWrapping
-pub func d_quick(d: uint64, k: uint64): uint64 {
-    if (bufGetU32(d, 4) != 0) {
-        return 0;
-    }
+pub func d_store(d: uint64, k: uint64, v: uint64): void {
+    let n = bufGetU32(d, 1);
+    let h = str_hash(k);
     var e = bufGetU32(d, 0);
-    let end = e + bufGetU32(d, 1) * 24;
+    let end = e + n * 24;
     while (e != end) {
-        if (bufGetU64(e, 1) == k) {
-            return e;
+        if (bufGetU32(e, 0) == h) {
+            break;
         }
         e = e + 24;
     }
-    return 0;
+    if (e != end or n >= 8 or n == bufGetU32(d, 2) or bufGetU32(d, 4) != 0) {
+        d_put(d, k, v);
+        return;
+    }
+    bufSetU32(e, 0, h);
+    bufSetU64(e, 1, k);
+    bufSetU64(e, 2, v);
+    bufSetU32(d, 1, n + 1);
+    bufSetU32(d, 5, bufGetU32(d, 5) + 1);
 }
 
 # Make the empty table `to` a copy.
@@ -453,6 +490,7 @@ pub func d_copy(to: uint64, d: uint64): void {
 @overflowWrapping
 pub func d_take(d: uint64, src: uint64): void {
     d_free(d);
+    d_out(src);
     copyw(d, src, 3);
     d_init(src);
 }

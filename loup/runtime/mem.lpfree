@@ -354,7 +354,24 @@ pub var g_pages: uint64 = 0;
 pub var g_large: uint64 = 0;
 pub var g_large_n: uint64 = 0;
 pub var g_large_cap: uint64 = 0;
-pub var g_nalloc: uint64 = 0;
+# Two words at an address that compiled code knows too, below the machine stack: allocations since the last collection, and how many there
+# may be before `rt_poll` has something to do. Compiled code compares them itself (`poll` in compiler/src/codegen.loup).
+pub const CLOCK: uint64 = 1024;
+
+@overflowWrapping
+pub func nalloc(): uint64 {
+    return bufGetU64(CLOCK, 0);
+}
+
+@overflowWrapping
+pub func set_nalloc(n: uint64): void {
+    bufSetU64(CLOCK, 0, n);
+}
+
+@overflowWrapping
+pub func set_alarm(n: uint64): void {
+    bufSetU64(CLOCK, 1, n);
+}
 pub const PAGE: uint64 = 65536;
 
 @overflowWrapping
@@ -377,7 +394,7 @@ pub func cell_new(c: uint64): uint64 {
 # An object of `n` bytes with its header written; the caller fills in the rest.
 @overflowWrapping
 pub func obj(tag: uint64, n: uint64): uint64 {
-    g_nalloc = g_nalloc + 1;
+    set_nalloc(nalloc() + 1);
     let c = (n + 15) >> 4;
     var p: uint64 = 0;
     if (n > 256) {
@@ -396,7 +413,7 @@ pub func obj(tag: uint64, n: uint64): uint64 {
 
 @overflowWrapping
 pub func obj_large(n: uint64): uint64 {
-    g_nalloc = g_nalloc + (n >> 9);
+    set_nalloc(nalloc() + (n >> 9));
     if (g_large_n == g_large_cap) {
         let cap = if (g_large_cap == 0) {
             (128 as uint64)

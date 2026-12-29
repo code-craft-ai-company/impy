@@ -7,7 +7,11 @@ as_i64
 as_int
 ascii_str
 attr
+attr_find
+attr_property
 attr_set
+attr_set_slow
+attr_slow
 big_class
 big_i64
 big_size
@@ -30,7 +34,9 @@ call_func
 call_here
 call_native
 call_native__thunk
+call_slow
 call_with
+callm_slow
 callq
 callv
 catchable
@@ -63,10 +69,10 @@ d_get
 d_lacks
 d_link
 d_name
-d_quick
 d_room
 d_same
 d_set
+d_store
 dcall0
 dcall1
 dec_float
@@ -167,12 +173,14 @@ lpow10
 lshift
 lsub
 madd
+make
 malloc
 malloc_big
 mark
 mark_parts
 mark_range
 mark_table
+may_add
 mbits
 mcmp
 mfree
@@ -343,6 +351,7 @@ utf8_valid
 vbytes
 vdict
 vinst
+vinst_room
 vint
 viter
 vlist

@@ -5,10 +5,11 @@ from mem import (obj, wasm_fill);
 from hooks import (h_repr);
 from names import (S___context__, C_PERCENT, C_c, C_d, C_n, C_r, C_s, C_t, S__empty, S_args, S_value);
 from value import (g_handled, I_ASTEP, DBL, I_CORO, I_ENUM, I_FILTER, I_MAP, I_REV, I_ZIP, K_BIG, K_BOUND, K_BYTES, K_CELL, K_CLASS, K_CLASSM, K_COMPLEX, K_DICT, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_LIST, K_MODULE, K_NATIVE, K_PROPERTY, K_RANGE, K_SET, K_SLICE, K_STATICM, K_STR, K_SUPER, K_TUPLE, K_VIEW, NONE, NOTIMPL, TAG, T_ASYNCGEN, T_BASEEXC, T_BOOL, T_BUILTINFN, T_BYTEARRAY, T_BYTES, T_CELL, T_CLASSMETHOD, T_COMPLEX, T_COROUTINE, T_COROWRAP, T_DICT, T_DKEYS, T_ELLIPSIST, T_ENUMT, T_FILTERT, T_FLOAT, T_FROZENDICT, T_FROZENSET, T_FUNCTION, T_GENERATOR, T_INT, T_ITERATOR, T_KEYERR, T_LAZY, T_LIST, T_MAPT, T_METHOD, T_MODULE, T_NONETYPE, T_NOTIMPLT, T_OBJECT, T_PROPERTY, T_RANGE, T_REVT, T_SET, T_SLICE, T_STATICMETHOD, T_STOPITER, T_STR, T_SUPER, T_TUPLE, T_TYPE, T_ZIPT, a32, ascii_str, builder, built, cls, drop_builder, flags, g_exc, is_bool, is_str, kind, putb, putc, puti, puts, seq_n, seq_p, set_flags, sn, tuple1, vtuple, w1);
-from dict import (d_init, d_name, d_put);
+from dict import (INST_ROOM, d_init, d_name, d_put);
 
 pub var g_ver: uint64 = 0; # grows whenever a class changes
-pub var g_mcache: uint64 = 0; # 2048 pairs of (class, name) and what the class has under that name
+pub var g_mcache: uint64 = 0; # 2048 pairs of (class, name) and what the class has under that name; then as many for `attr_place`
+pub const MCACHE: uint64 = 32768;
 pub var g_codes: uint64 = 0; # u32 address of every code object
 pub var g_ncodes: uint64 = 0;
 pub var g_modules: uint64 = 0; # dict objects: every module of the program
@@ -33,6 +34,12 @@ pub func code_nnames(c: uint64): uint64 {
 @overflowWrapping
 pub func code_npos(c: uint64): uint64 {
     return bufGetU32(c, 2);
+}
+
+# In front of the code: how many arguments it takes if a call only has to put them into its frame, else a number no call has.
+@overflowWrapping
+pub func code_plain(c: uint64): uint64 {
+    return bufGetU32(c - 8, 0);
 }
 
 @overflowWrapping
@@ -202,6 +209,22 @@ pub func vinst(c: uint64, payload: uint64): uint64 {
     bufSetU32(v, 1, c);
     d_init(v + 8);
     bufSetU64(v, 4, payload);
+    bufSetU64(v, 5, 0);
+    return v;
+}
+
+# An instance with room for the attributes of `room` names in it: 1 to 8, so that it still is a small object.
+@overflowWrapping
+pub func vinst_room(c: uint64, room: uint64): uint64 {
+    let n = (48 + room * 24 + 15) & 0xFFF0;
+    let v = obj(K_INST | (INST_ROOM << 16), n);
+    bufSetU32(v, 1, c);
+    bufSetU32(v, 2, v + 48);
+    bufSetU32(v, 3, 0);
+    bufSetU32(v, 4, (n - 48) / 24);
+    bufSetU32(v, 5, 0);
+    bufSetU64(v, 3, 0);
+    bufSetU64(v, 4, 0);
     bufSetU64(v, 5, 0);
     return v;
 }
@@ -473,6 +496,17 @@ pub func lookup(c: uint64, name: uint64): uint64 {
     return lookup_slow(c, name, e, key);
 }
 
+# Where the entry for this class and name is that says where in the tables of its instances the attribute usually is: as an offset in
+# bytes from the first entry, with these flags. It is only there for names that the class itself does not have.
+pub const PLACE_GET: uint64 = 0x1_0000_0000; # reading it takes no more than finding it there
+pub const PLACE_SET: uint64 = 0x2_0000_0000; # nor does changing it
+pub const PLACE_ADD: uint64 = 0x4_0000_0000; # nor making it
+
+@overflowWrapping
+pub func attr_place(c: uint64, name: uint64): uint64 {
+    return g_mcache + MCACHE + ((((c >> 4) ^ (name >> 4) ^ (name >> 13)) & 2047) << 4);
+}
+
 @overflowWrapping
 pub func lookup_slow(c: uint64, name: uint64, e: uint64, key: uint64): uint64 {
     if (not is_class(c)) {
@@ -493,7 +527,7 @@ pub func lookup_slow(c: uint64, name: uint64, e: uint64, key: uint64): uint64 {
 
 @overflowWrapping
 pub func cache_clear(): void {
-    wasm_fill(g_mcache, 0, 2048 * 16);
+    wasm_fill(g_mcache, 0, MCACHE * 2);
 }
 
 @overflowWrapping

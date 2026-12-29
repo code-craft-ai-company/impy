@@ -56,6 +56,7 @@ pub const I32_GE: int = 78;
 pub const I64_EQZ: int = 80;
 pub const I64_EQ: int = 81;
 pub const I64_NE: int = 82;
+pub const I64_LTU: int = 84;
 pub const I64_GEU: int = 90;
 pub const I32_ADD: int = 106;
 pub const I32_SUB: int = 107;

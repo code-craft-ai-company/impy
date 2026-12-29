@@ -3,8 +3,9 @@
 from tree import (ATTR, AWAIT, BINOP, BOOL, BOOLOP, BYTES, CALL, COMPARE, DICT, DICTCOMP, ELLIPSIS, FINTERP, FLIT, FSTRING, GENEXP, IFEXP, LAMBDA, LIST, LISTCOMP, NAME, NONE, NUM, P_AS, P_CLASS, P_KW, P_MAP, P_OR, P_SEQ, P_SINGLE, P_STAR, P_VALUE, SET, SETCOMP, SLICE, STARRED, STR, SUBSCRIPT, S_ANN, S_ASSERT, S_ASSIGN, S_AUG, S_BREAK, S_CLASS, S_CONTINUE, S_DEF, S_DELETE, S_EXPR, S_FOR, S_FROM, S_GLOBAL, S_IF, S_IMPORT, S_MATCH, S_NONLOCAL, S_PASS, S_RAISE, S_RETURN, S_TRY, S_TYPE, S_WHILE, S_WITH, T, TSTRING, TUPLE, TYPEVAR, TYPEVARTUPLE, UNARY, WALRUS, YIELD, YIELDFROM, Y_ANNOTATE, Y_CLASS, Y_CLASSDICT, Y_DEBUG, Y_DOT0, Y_DOTFORMAT, Y_DOTNS, Y_DOTTP, Y_STAR, Y_SUPER, end, f0, f1, f2, f3, f4, f5, f6, f7, kind, li, ll, plain_params, start, text);
 from scope import (CLASS, K_ANNOT, K_BOUND, K_CLASSANN, K_DEFAULT, K_TPARAMS, Scope, Scopes, V_CELL, V_CLASS, V_CLASSDICT, V_FAST, V_GLOBAL, before, collect_ann, fn_annotations, mangle);
 from program import (C_BIG, C_BUILTIN, C_BYTES, C_COMPLEX, C_NAME, C_TEXT, Code, Module, Program);
-from ir import (CALL as W_CALL, DROP, ELSE, END, EXTEND32_S, EXTEND_U, FP, FUNC, Frame, GET, I32, I32_ADD, I32_EQ, I32_EQZ, I32_GE, I32_GT, I32_LE, I32_LT, I32_NE, I64, I64_ADD, I64_AND, I64_EQ, I64_EQZ, I64_GEU, I64_LOAD, I64_MUL, I64_NE, I64_OR, I64_STORE, I64_SUB, I64_XOR, IF, LA, LB, LM, LN, LT, LX, PC, RETURN, SET as W_SET, TEE, T_EMPTY, T_I32, T_I64, WRAP);
+from ir import (CALL as W_CALL, DROP, ELSE, END, EXTEND32_S, EXTEND_U, FP, FUNC, Frame, GET, I32, I32_ADD, I32_EQ, I32_EQZ, I32_GE, I32_GT, I32_LE, I32_LT, I32_NE, I64, I64_ADD, I64_AND, I64_EQ, I64_EQZ, I64_GEU, I64_LOAD, I64_LTU, I64_MUL, I64_NE, I64_OR, I64_STORE, I64_SUB, I64_XOR, IF, LA, LB, LM, LN, LT, LX, PC, RETURN, SET as W_SET, TEE, T_EMPTY, T_I32, T_I64, WRAP);
 # Python values as the runtime tags them. INT is the tag of a 32-bit integer (0xFFFE in the top 16 bits); a float is its bits plus FLOAT.
+const CLOCK: int = 1024;
 const V_NONE: int = 2;
 const V_FALSE: int = 6;
 const V_TRUE: int = 7;
@@ -568,9 +569,16 @@ pub class Gen {
     this.rt("rt_forget");
   }
   safe modifier func poll(): void {
+    let ok = this.label();
+    # CLOCK in runtime/mem.lpfree
+    this.i32(CLOCK);
+    this.f.mem(I64_LOAD, 0);
+    this.i32(CLOCK);
+    this.f.mem(I64_LOAD, 8);
+    this.op(I64_LTU);
+    this.ji(ok);
     this.rt("rt_poll");
     this.op(I32_EQZ);
-    let ok = this.label();
     this.ji(ok);
     this.fail();
     this.place(ok);

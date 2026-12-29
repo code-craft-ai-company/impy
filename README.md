@@ -113,18 +113,18 @@ Milliseconds on one 4-core cloud machine, best of seven runs:
 
 | | Impy | CPython 3.15.3 |
 |---|---|---|
-| `fib(27)` | 26 | 20 |
-| 1M-step integer loop past 2³¹ | 56 | 61 |
-| Mandelbrot 100×100 | 25 | 16 |
-| 200k objects made by `__add__` | 53 | 29 |
-| sieve to 500k | 60 | 32 |
-| 500k dict updates | 55 | 38 |
-| 200k string operations | 39 | 19 |
+| `fib(27)` | 13 | 16 |
+| 1M-step integer loop past 2³¹ | 36 | 45 |
+| Mandelbrot 100×100 | 18 | 13 |
+| 200k objects made by `__add__` | 24 | 20 |
+| sieve to 500k | 46 | 26 |
+| 500k dict updates | 38 | 27 |
+| 200k string operations | 29 | 15 |
 
-So Impy is **slower than CPython** at present: 1.5 times on average over `tests/speed`. Function calls take 1.4 times as long, method
-calls and making objects about 2 times, exceptions 3 times and generators 3.5 times. `match`, garbage collection and the integer loop
-are faster than CPython's.
-Turning floats into text takes 1.1 times as long, `json` 1.2 times, and creating and comparing dataclasses 2.2 times. `json` with
+So Impy is **a little slower than CPython** at present: 1.1 times on average over `tests/speed`. Function calls, reading and setting
+attributes, `match`, garbage collection and the integer loop are faster than CPython's, and making objects is about even. Method calls
+take 1.3 times as long, exceptions 2.5 times and generators 3 times.
+Turning floats into text takes as long, `json` 1.1 times, and creating and comparing dataclasses 2.4 times. `json` with
 `sort_keys`, `default`, hooks or subclasses of the plain types runs in Python instead, about 17 times slower for 3,000 values.
 
 Start-up, in milliseconds:
