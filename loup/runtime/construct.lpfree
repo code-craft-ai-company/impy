@@ -707,7 +707,7 @@ pub func construct(k: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
     }
     if (k == T_CELL) {
         if (n > 1) {
-            return err(T_TYPEERR, "cell expected at most 1 argument, got %d", TAG | n);
+            return err(T_TYPEERR, "cell expected at most 1 argument, got %d", n);
         }
         return cell1(K_CELL, x);
     }
@@ -778,7 +778,7 @@ pub func construct(k: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
             seq_n(kw)
         };
         if (given > 2) {
-            return err(T_TYPEERR, "enumerate() takes at most 2 arguments (%d given)", TAG | given);
+            return err(T_TYPEERR, "enumerate() takes at most 2 arguments (%d given)", given);
         }
         if (given == 2 and st == 0 or given == 1 and n == 0 and kwget(a, n, kw, S_iterable) == 0) {
             return err(T_TYPEERR, "enumerate() got an unexpected keyword argument");
@@ -836,7 +836,7 @@ pub func construct(k: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
     }
     if (k == T_ALIAS) {
         if (n != 2 or kw != 0) {
-            return err(T_TYPEERR, "GenericAlias expected 2 arguments, got %d", TAG | n);
+            return err(T_TYPEERR, "GenericAlias expected 2 arguments, got %d", n);
         }
         return make_alias(bufGetU64(a, 0), bufGetU64(a, 1));
     }

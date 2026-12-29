@@ -89,6 +89,7 @@ eq
 eqb
 eqi
 exc_from
+exc_new
 f2i
 ffloor
 fields_eq
@@ -176,6 +177,7 @@ lshift
 lsub
 madd
 make
+make_exception
 malloc
 malloc_big
 mark
@@ -303,6 +305,7 @@ rt_uncatch
 rt_unpack
 rt_yield
 sarg
+say
 seq_has
 set_add
 set_desc

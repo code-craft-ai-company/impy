@@ -11,10 +11,10 @@ NR == FNR { hot[$1] = 1; next }
 skip { if (/^}/) skip = 0; next }
 /^define / {
   n = $0; sub(/^[^@]*@/, "", n); sub(/\(.*/, "", n); gsub(/"/, "", n)
-  if (n ~ /^(err|err1|err_str|say|no_attr|intern_lit|lit|def_all|def_type|rt_type|builtin_as|wrap_native|share_method)$/) a = " noinline cold minsize optsize"
+  if (n ~ /^(err|err1|err_str|no_attr|intern_lit|lit|def_all|def_type|rt_type|builtin_as|wrap_native|share_method)$/) a = " noinline cold minsize optsize"
   else if (n ~ /^(attr|attr_set)$/) a = " alwaysinline"
   # the rarer half of a hot function: apart from it, so that the common half has few registers to save
-  else if (n ~ /^(poll_slow|callm_slow|call_slow|attr_slow|attr_set_slow|attr_property|gen_odd_slow|gen_end_slow|call_bound|gen_item|next_slow|make|lookup_slow|info_slow)$/) a = (n in hot) ? " noinline" : " noinline minsize optsize"
+  else if (n ~ /^(poll_slow|callm_slow|call_slow|attr_slow|attr_set_slow|attr_property|gen_odd_slow|gen_end_slow|call_bound|gen_item|next_slow|make|make_exception|lookup_slow|info_slow)$/) a = (n in hot) ? " noinline" : " noinline minsize optsize"
   else if (n in hot) a = ""
   else a = " minsize optsize"
   sub(/ noredzone \{$/, a " noredzone {")

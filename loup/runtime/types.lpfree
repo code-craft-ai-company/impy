@@ -4,8 +4,8 @@
 from mem import (obj, wasm_fill);
 from hooks import (h_repr);
 from names import (S___context__, C_PERCENT, C_c, C_d, C_n, C_r, C_s, C_t, S__empty, S_args, S_value);
-from value import (g_handled, I_ASTEP, DBL, I_CORO, I_ENUM, I_FILTER, I_MAP, I_REV, I_ZIP, K_BIG, K_BOUND, K_BYTES, K_CELL, K_CLASS, K_CLASSM, K_COMPLEX, K_DICT, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_LIST, K_MODULE, K_NATIVE, K_PROPERTY, K_RANGE, K_SET, K_SLICE, K_STATICM, K_STR, K_SUPER, K_TUPLE, K_VIEW, NONE, NOTIMPL, TAG, T_ASYNCGEN, T_BASEEXC, T_BOOL, T_BUILTINFN, T_BYTEARRAY, T_BYTES, T_CELL, T_CLASSMETHOD, T_COMPLEX, T_COROUTINE, T_COROWRAP, T_DICT, T_DKEYS, T_ELLIPSIST, T_ENUMT, T_FILTERT, T_FLOAT, T_FROZENDICT, T_FROZENSET, T_FUNCTION, T_GENERATOR, T_INT, T_ITERATOR, T_KEYERR, T_LAZY, T_LIST, T_MAPT, T_METHOD, T_MODULE, T_NONETYPE, T_NOTIMPLT, T_OBJECT, T_PROPERTY, T_RANGE, T_REVT, T_SET, T_SLICE, T_STATICMETHOD, T_STOPITER, T_STR, T_SUPER, T_TUPLE, T_TYPE, T_ZIPT, a32, ascii_str, builder, built, cls, drop_builder, flags, g_exc, is_bool, is_str, kind, putb, putc, puti, puts, seq_n, seq_p, set_flags, sn, tuple1, vtuple, w1);
-from dict import (INST_ROOM, d_init, d_name, d_put);
+from value import (by_n, by_p, by_room, T_ATTRERR, g_handled, I_ASTEP, DBL, I_CORO, I_ENUM, I_FILTER, I_MAP, I_REV, I_ZIP, K_BIG, K_BOUND, K_BYTES, K_CELL, K_CLASS, K_CLASSM, K_COMPLEX, K_DICT, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_LIST, K_MODULE, K_NATIVE, K_PROPERTY, K_RANGE, K_SET, K_SLICE, K_STATICM, K_STR, K_SUPER, K_TUPLE, K_VIEW, NONE, NOTIMPL, TAG, T_ASYNCGEN, T_BASEEXC, T_BOOL, T_BUILTINFN, T_BYTEARRAY, T_BYTES, T_CELL, T_CLASSMETHOD, T_COMPLEX, T_COROUTINE, T_COROWRAP, T_DICT, T_DKEYS, T_ELLIPSIST, T_ENUMT, T_FILTERT, T_FLOAT, T_FROZENDICT, T_FROZENSET, T_FUNCTION, T_GENERATOR, T_INT, T_ITERATOR, T_KEYERR, T_LAZY, T_LIST, T_MAPT, T_METHOD, T_MODULE, T_NONETYPE, T_NOTIMPLT, T_OBJECT, T_PROPERTY, T_RANGE, T_REVT, T_SET, T_SLICE, T_STATICMETHOD, T_STOPITER, T_STR, T_SUPER, T_TUPLE, T_TYPE, T_ZIPT, a32, ascii_str, builder, built, cls, drop_builder, flags, g_exc, is_bool, is_str, kind, putb, putc, puti, puts, seq_n, seq_p, set_flags, sn, tuple1, vtuple, w1);
+from dict import (d_store, INST_ROOM, d_init, d_name, d_put);
 
 pub var g_ver: uint64 = 0; # grows whenever a class changes
 pub var g_mcache: uint64 = 0; # 2048 pairs of (class, name) and what the class has under that name; then as many for `attr_place`
@@ -174,6 +174,8 @@ pub func vclass(tag: uint64, name: uint64, qualname: uint64, meta: uint64, bases
 # What the fast paths want to know about a class (see `info`).
 pub const INFO_GETATTR: uint64 = 1; # has its own __getattribute__
 pub const INFO_SETATTR: uint64 = 2; # storing an attribute takes more than storing it
+pub const INFO_PLAIN: uint64 = 8; # an exception that keeps nothing of its arguments but `args`
+pub const INFO_EXC: uint64 = 16; # that, and calling it only makes one and runs an `__init__` in Python if there is one
 pub const INFO_SIMPLE: uint64 = 4; # calling it only makes an instance and runs __init__
 
 # Instance: class, attributes, the builtin value of a subclass of a builtin type, and the dict that
@@ -563,8 +565,22 @@ pub func user_dunder(v: uint64, name: uint64): uint64 {
 # ---------------------------------------------------------------- exceptions
 @overflowWrapping
 pub func make_exc(id: uint64, args: uint64): uint64 {
-    let e = vinst(cls(id), 0);
-    d_put(e + 8, S_args, args);
+    let e = exc_new(cls(id), args);
+    return e;
+}
+
+# An exception of this class with its `args`. It has room for the traceback and one more, an AttributeError also for the name and object, a StopIteration for
+# its value.
+@overflowWrapping
+pub func exc_new(c: uint64, args: uint64): uint64 {
+    let e = vinst_room(c, if (c == cls(T_ATTRERR)) {
+        (5 as uint64)
+    } else if (c == cls(T_STOPITER)) {
+        (4 as uint64)
+    } else {
+        (3 as uint64)
+    });
+    d_store(e + 8, S_args, args);
     return e;
 }
 
@@ -587,10 +603,22 @@ pub func say(m: string, a: uint64, b: uint64, c: uint64): uint64 {
     var arg = a;
     var k: uint64 = 0;
     for (var i: uint64 = 0; i < n; i = i + 1) {
-        let x = m.byteAt(i as int) as uint64;
-        if (x != C_PERCENT) {
-            putb(o, x);
-            continue;
+        # what stands between two holes, straight into the text
+        let had = by_n(o);
+        by_room(o, had + n - i + 16);
+        var p = by_p(o) + had;
+        while (i < n) {
+            let x = m.byteAt(i as int) as uint64;
+            if (x == C_PERCENT) {
+                break;
+            }
+            bufSetU8(p, 0, x);
+            p = p + 1;
+            i = i + 1;
+        }
+        bufSetU32(o, 1, p - by_p(o));
+        if (i == n) {
+            break;
         }
         i = i + 1;
         let y = m.byteAt(i as int) as uint64;
