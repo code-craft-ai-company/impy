@@ -124,8 +124,7 @@ Milliseconds on one 4-core cloud machine, best of seven runs:
 
 So Impy is **about as fast as CPython** at present, on average over `tests/speed`. Function calls, reading and setting attributes,
 raising and catching exceptions, `match`, garbage collection and the integer loop are faster than CPython's, and making objects is about
-even. Method calls take 1.2 times as long, generators 1.7 times, `with` blocks 2.3 times (3.6 times if an exception ends them) and an
-exception with a message from Impy itself, such as a missing attribute's, 1 to 1.6 times.
+even. Method calls take 1.2 times as long, generators 1.7 times and `with` blocks 1.6 times (2.3 times if an exception ends them).
 Turning floats into text takes as long, `json` 1.1 times, and creating and comparing dataclasses 2 times. `json` with
 `sort_keys`, `default`, hooks or subclasses of the plain types runs in Python instead, about 17 times slower for 3,000 values.
 

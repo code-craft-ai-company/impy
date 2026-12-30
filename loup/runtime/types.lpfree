@@ -5,9 +5,12 @@ from mem import (obj, wasm_fill);
 from hooks import (h_repr);
 from names import (S___context__, C_PERCENT, C_c, C_d, C_n, C_r, C_s, C_t, S__empty, S_args, S_value);
 from value import (by_n, by_p, by_room, T_ATTRERR, g_handled, I_ASTEP, DBL, I_CORO, I_ENUM, I_FILTER, I_MAP, I_REV, I_ZIP, K_BIG, K_BOUND, K_BYTES, K_CELL, K_CLASS, K_CLASSM, K_COMPLEX, K_DICT, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_LIST, K_MODULE, K_NATIVE, K_PROPERTY, K_RANGE, K_SET, K_SLICE, K_STATICM, K_STR, K_SUPER, K_TUPLE, K_VIEW, NONE, NOTIMPL, TAG, T_ASYNCGEN, T_BASEEXC, T_BOOL, T_BUILTINFN, T_BYTEARRAY, T_BYTES, T_CELL, T_CLASSMETHOD, T_COMPLEX, T_COROUTINE, T_COROWRAP, T_DICT, T_DKEYS, T_ELLIPSIST, T_ENUMT, T_FILTERT, T_FLOAT, T_FROZENDICT, T_FROZENSET, T_FUNCTION, T_GENERATOR, T_INT, T_ITERATOR, T_KEYERR, T_LAZY, T_LIST, T_MAPT, T_METHOD, T_MODULE, T_NONETYPE, T_NOTIMPLT, T_OBJECT, T_PROPERTY, T_RANGE, T_REVT, T_SET, T_SLICE, T_STATICMETHOD, T_STOPITER, T_STR, T_SUPER, T_TUPLE, T_TYPE, T_ZIPT, a32, ascii_str, builder, built, cls, drop_builder, flags, g_exc, is_bool, is_str, kind, putb, putc, puti, puts, seq_n, seq_p, set_flags, sn, tuple1, vtuple, w1);
-from dict import (d_store, INST_ROOM, d_init, d_name, d_put);
+from dict import (d_fill, d_store, INST_ROOM, d_init, d_name, d_put);
 
 pub var g_ver: uint64 = 0; # grows whenever a class changes
+pub var g_said_c: uint64 = 0; # the last message about a missing attribute: the class, the name and the text; emptied with the cache
+pub var g_said_name: uint64 = 0;
+pub var g_said: uint64 = 0;
 pub var g_mcache: uint64 = 0; # 2048 pairs of (class, name) and what the class has under that name; then as many for `attr_place`
 pub const MCACHE: uint64 = 32768;
 pub var g_codes: uint64 = 0; # u32 address of every code object
@@ -530,6 +533,7 @@ pub func lookup_slow(c: uint64, name: uint64, e: uint64, key: uint64): uint64 {
 @overflowWrapping
 pub func cache_clear(): void {
     wasm_fill(g_mcache, 0, MCACHE * 2);
+    g_said_c = 0;
 }
 
 @overflowWrapping
@@ -580,7 +584,7 @@ pub func exc_new(c: uint64, args: uint64): uint64 {
     } else {
         (3 as uint64)
     });
-    d_store(e + 8, S_args, args);
+    d_fill(e + 8, S_args, args);
     return e;
 }
 

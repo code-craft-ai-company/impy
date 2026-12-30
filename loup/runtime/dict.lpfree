@@ -456,6 +456,18 @@ pub func d_store(d: uint64, k: uint64, v: uint64): void {
     bufSetU32(d, 5, bufGetU32(d, 5) + 1);
 }
 
+# The same for a table made with room for it that cannot have the name yet. (An interned name has its hash.)
+@overflowWrapping
+pub func d_fill(d: uint64, k: uint64, v: uint64): void {
+    let n = bufGetU32(d, 1);
+    let e = bufGetU32(d, 0) + n * 24;
+    bufSetU32(e, 0, bufGetU32(k, 1));
+    bufSetU64(e, 1, k);
+    bufSetU64(e, 2, v);
+    bufSetU32(d, 1, n + 1);
+    bufSetU32(d, 5, n + 1);
+}
+
 # Make the empty table `to` a copy.
 @overflowWrapping
 pub func d_copy(to: uint64, d: uint64): void {

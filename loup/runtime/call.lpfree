@@ -371,6 +371,12 @@ pub func put_quoted(o: uint64, s: uint64): void {
 pub func bind_args(f: uint64, c: uint64, a: uint64, n: uint64, kw: uint64, p: uint64): uint64 {
     let np = code_npos(c);
     let fl = code_flags(c);
+    if (kw == 0 and (fl & 3) == 1 and n >= np and bufGetU32(c, 4) == 0) {
+        # only `*args` to fill
+        copyw(p, a, np);
+        bufSetU64(p, np, tuple_of(a + np * 8, n - np));
+        return 1;
+    }
     let star = np + bufGetU32(c, 4);
     let name = f_qualname(f);
     let given = if (n < np) {

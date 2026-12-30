@@ -1930,12 +1930,7 @@ pub class Gen {
   safe modifier func dunder_call(obj: int, n: string): void {
     this.get(obj);
     this.names(n);
-    this.rt("rt_dunder");
-    this.chk();
-    this.i32(0);
-    this.i32(0);
-    this.imm(0);
-    this.rt("rt_call");
+    this.rt("rt_dunder_call");
     this.chk();
   }
   safe modifier func comp(e: int): void {
@@ -3415,17 +3410,19 @@ pub class Gen {
   }
   ## Call `__exit__(None, None, None)`.
   safe modifier func exit_ok(x: int, a: bool): void {
-    let b = this.temps(3);
-    for (i in 0..3) {
-      this.putimm(b + i, V_NONE);
-    }
+    let b = this.temps(4);
+    this.get(x + 3);
+    this.put(b);
     this.get(x);
-    this.call_rt(b, 3);
+    this.ptr(b);
+    this.imm(0);
+    this.rt("rt_exit");
+    this.chk();
     if (a) {
       this.await_();
     }
     this.op(DROP);
-    this.reset(this.f.tsp - 3);
+    this.reset(this.f.tsp - 4);
   }
   safe modifier func with_(s: int, i: int): void {
     if (i == ll(f0(s))) {
@@ -3435,10 +3432,11 @@ pub class Gen {
     let it = li(f0(s), i);
     let a = f2(s) == 1;
     let line = this.f.line;
-    let ex = this.temps(6);
+    let ex = this.temps(8);
     let val = ex + 1;
     let sv = ex + 2;
-    let args = ex + 3;
+    let own = ex + 3; # the object, if `ex` is a plain function
+    let args = ex + 4;
     this.at(it);
     this.expr(f0(it));
     this.put(val);
@@ -3449,7 +3447,8 @@ pub class Gen {
     } else {
       "__exit__"
     });
-    this.rt("rt_dunder");
+    this.ptr(own);
+    this.rt("rt_with");
     this.chk();
     this.put(ex);
     this.safe_();
@@ -3484,25 +3483,17 @@ pub class Gen {
     this.line(line);
     this.ptr(sv);
     this.rt("rt_catch");
-    this.put(args + 1);
+    this.put(val);
     let h2 = this.label();
     let swallow = this.label();
     this.enter(U_HANDLER, sv, 0, h2);
-    this.get(args + 1);
-    this.names("__class__");
-    this.rt("rt_getattr");
-    this.chk();
+    this.get(own);
     this.put(args);
-    this.get(args + 1);
-    this.names("__traceback__");
-    this.rt("rt_getattr");
-    this.chk();
-    this.put(args + 2);
-    this.get(args + 1);
-    this.put(val);
-    this.safe_();
     this.get(ex);
-    this.call_rt(args, 3);
+    this.ptr(args);
+    this.get(val);
+    this.rt("rt_exit");
+    this.chk();
     if (a) {
       this.await_();
     }

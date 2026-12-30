@@ -16,7 +16,7 @@ from num import (fneg, g_from, g_len, trim);
 from host import (eprint, exit_with, g_out, import_names, lossy, read_file);
 from native import (call_back, native_free);
 from gc import (g_counting, set_threshold, g_atexit, g_weak_gone, g_weak_hook, collect, g_nstatics, g_sources, g_statics, g_threshold);
-from ops import (g_returned, gen_send, g_depth, info_init, mod_get, delitem, g_reclimit, call_here, attr, attr_set, args_room, bind, binop, cmp, cv0, cv1, cv2, dict_set, eq, getattr, getattr_opt, getitem, hash, info, info_slots, iter, len, mod_dict, next, or_else, repr, set_add, setattr, setitem, to_list, to_seq, to_str, truth, unary);
+from ops import (traceback, g_returned, gen_send, g_depth, info_init, mod_get, delitem, g_reclimit, call_here, attr, attr_set, args_room, bind, binop, cmp, cv0, cv1, cv2, dict_set, eq, getattr, getattr_opt, getitem, hash, info, info_slots, iter, len, mod_dict, next, or_else, repr, set_add, setattr, setitem, to_list, to_seq, to_str, truth, unary);
 from text import (bytes_like, bytes_percent, convert, format, percent);
 from call import (make_exception, bad_init, set_bases, class_ns, astep, awaitable, build_class, call, call_func, force_lazy, g_budget, g_yfdone, import_from, import_module, named, super_new, yf_step);
 from construct import (construct, dict_update, eg_split, isinstance, parse_int, sort_list, to_int);
@@ -1697,9 +1697,8 @@ pub func rt_agval(v: uint64): uint64 {
 }
 
 # A special method looked up on the type and bound, for `with` and `async for`.
-@cexport
 @overflowWrapping
-pub func rt_dunder(v: uint64, name: uint64): uint64 {
+func dunder(v: uint64, name: uint64): uint64 {
     let f = lookup(type_of(v), name);
     if (f != 0) {
         return bind(f, v, type_of(v));
@@ -1715,6 +1714,60 @@ pub func rt_dunder(v: uint64, name: uint64): uint64 {
     } else {
         err(T_TYPEERR, "'%t' object does not support the context manager protocol (missed %s method)", v, name)
     };
+}
+
+# Call the special method of this name without arguments. (These do not call other `rt_` functions: one that is called from here too is
+# compiled as a function of its own, with one more call for whoever comes from outside.)
+@cexport
+@overflowWrapping
+pub func rt_dunder_call(v: uint64, name: uint64): uint64 {
+    let f = lookup(type_of(v), name);
+    let p = g_sp;
+    if (kind(f) == K_FUNC and p + 8 <= g_stack_end) {
+        bufSetU64(p, 0, v);
+        g_sp = p + 8;
+        let r = call_here(f, p, 1, 0);
+        g_sp = p;
+        return r;
+    }
+    let b = dunder(v, name);
+    if (b == 0) {
+        return 0;
+    }
+    return call(b, p, 0, 0);
+}
+
+# The `__exit__` of a `with` statement. If it is a function that wants the object first, the object is left at `at`, else 0.
+@cexport
+@overflowWrapping
+pub func rt_with(v: uint64, name: uint64, at: uint32): uint64 {
+    let f = lookup(type_of(v), name);
+    if (kind(f) == K_FUNC) {
+        bufSetU64(at as uint64, 0, v);
+        return f;
+    }
+    bufSetU64(at as uint64, 0, 0);
+    return dunder(v, name);
+}
+
+# Call it for an exception, or for none (0). There is room for four arguments at `at`, and the first is what `rt_with` left.
+@cexport
+@overflowWrapping
+pub func rt_exit(f: uint64, at32: uint32, e: uint64): uint64 {
+    let at = at32 as uint64;
+    if (e == 0) {
+        bufSetU64(at, 1, NONE);
+        bufSetU64(at, 2, NONE);
+        bufSetU64(at, 3, NONE);
+    } else {
+        bufSetU64(at, 1, type_of(e));
+        bufSetU64(at, 2, e);
+        bufSetU64(at, 3, traceback(e));
+    }
+    if (bufGetU64(at, 0) != 0) {
+        return call_here(f, at, 4, 0);
+    }
+    return call(f, at + 8, 3, 0);
 }
 
 @cexport

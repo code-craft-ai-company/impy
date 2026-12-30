@@ -64,6 +64,7 @@ cut_right
 cv1
 cv2
 d_add
+d_fill
 d_find
 d_free
 d_get
@@ -280,7 +281,9 @@ rt_cmp
 rt_cmpb
 rt_concat
 rt_dict_set
+rt_dunder_call
 rt_exc_match
+rt_exit
 rt_format
 rt_getattr
 rt_getitem
@@ -303,6 +306,7 @@ rt_tuple
 rt_unary
 rt_uncatch
 rt_unpack
+rt_with
 rt_yield
 sarg
 say
@@ -343,6 +347,7 @@ to_list
 to_seq
 to_str
 to_tuple
+traceback
 trim
 truth
 tuple_of

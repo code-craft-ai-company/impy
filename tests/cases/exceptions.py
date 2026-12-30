@@ -220,6 +220,131 @@ for i in range(40000):
         e.k = [i]
         if i % 400 < 2: kept.append(e)
 gc.collect(); print(len(kept), all(e.k == [e.args[0]] == e.args[1] and e.__traceback__ for e in kept), kept[3].args)
+
+# ---- `with`, in every way out of it and with every kind of `__enter__` and `__exit__`
+import functools
+class R:
+    def __init__(self, r=None): self.r = r
+    def __enter__(self): print("in", end=" "); return self
+    def __exit__(self, t, v, tb): print("out", t and t.__name__, v, tb and tb.tb_lineno - here.__code__.co_firstlineno, end="; "); return self.r
+def here(): pass
+def ways(c):
+    for i in range(3):
+        with c, R(c.r) as d:
+            if i == 0: continue
+            if i == 1: print(d is c, end=" "); break
+    with c: return 5
+def back(c):
+    with c as x, R() as y: raise ValueError(x is c, y is c)
+    return "swallowed"
+print(ways(R()), back(R(1)))
+try: back(R(0))
+except ValueError as e: print(e, e.__context__)
+class Rebinds:
+    def __enter__(self): self = 1; return self
+    def __exit__(self, *a): b = a; self = a = None; print(len(b), b[0], end="; "); return True
+for i in range(2):
+    with Rebinds() as r: print(r, end=" "); [][1]
+class St:
+    @staticmethod
+    def __enter__(): return "static"
+    @staticmethod
+    def __exit__(*a): print(len(a), a[1], end="; "); return True
+class Cl:
+    @classmethod
+    def __enter__(cls): return cls.__name__
+    @classmethod
+    def __exit__(cls, a, b, c, *d, e=4, **k): print(cls.__name__, a, d, e, k, end="; "); return True
+class Call:
+    def __call__(self, *a): print("called", len(a), end="; "); return True
+class Ob: __enter__ = Call(); __exit__ = Call()
+class Pa: __enter__ = functools.partial(lambda *a: print("partial", len(a), end=" "), 0); __exit__ = functools.partial(lambda n, *a: print(n, len(a), end="; ") or 1, 7)
+class De:
+    def __enter__(self, x="d"): return x
+    def __exit__(self, a=1, b=2, c=3, d=4): print(a, d, end="; "); return 1
+class Ge:
+    def __enter__(self): yield 1
+    def __exit__(self, *a): yield 2
+class Pr:
+    @property
+    def __enter__(self): print("got", end=" "); return lambda: "p"
+    @property
+    def __exit__(self): return lambda *a: print("prop", len(a), end="; ") or True
+for c in St(), Cl(), Ob(), Pa(), De(), Ge(), Pr():
+    with c as x: print(x if isinstance(x, (str, bool)) else type(x).__name__, end=" ")
+    with c: raise KeyError("k")
+print()
+class Bad1:
+    def __enter__(self): pass
+class Bad2:
+    def __exit__(self): pass
+class Bad3:
+    def __enter__(self): pass
+    def __exit__(self, a): pass
+class Bad4:
+    def __enter__(self): raise OSError("enter")
+    def __exit__(self, *a): print("never")
+class Bad5:
+    def __enter__(self): pass
+    def __exit__(self, *a): raise OSError("exit")
+class Own: pass
+o = Own(); o.__enter__ = o.__exit__ = lambda *a: 1
+def use(c, bad):
+    with c:
+        if bad: raise KeyError("in")
+for c in Bad1(), Bad2(), Bad3(), Bad4(), Bad5(), o, 5, Own:
+    for bad in 0, 1:
+        try: use(c, bad); print("fine", end="; ")
+        except Exception as e: print(type(e).__name__, str(e) if type(c) is not Bad3 else "", repr(e.__context__), end="; ")
+print()
+class Fake(Exception):
+    __class__ = property(lambda s: KeyError); __traceback__ = 5
+class Look:
+    def __enter__(self): pass
+    def __exit__(self, t, v, tb): print(t.__name__, type(v).__name__, type(tb).__name__, tb.tb_next, sorted(k for k in dir(tb.tb_frame) if k in ("f_back", "f_code", "f_lasti", "f_lineno")), end="; "); return True
+with Look(): raise Fake
+def nest(n):
+    with R() as r:
+        if n: nest(n - 1)
+        else: raise IndexError("deep")
+try: nest(3)
+except IndexError as e: print(len(traceback.extract_tb(e.__traceback__)))
+async def co():
+    class A2:
+        async def __aenter__(self): return "a"
+        async def __aexit__(self, *a): print("aexit", len(a), a[0] and a[0].__name__, end="; "); return True
+    async with A2() as a: print(a, end=" ")
+    async with A2() as a: raise KeyError
+    async with A2() as a: return 3
+try: co().send(None)
+except StopIteration as e: print(e.value)
+# what an attribute of an exception does when it is set, before and after the place is known
+class V(Exception):
+    def __init__(self, a): super().__init__(a); self.a = a; self.b = 2
+def sets(e, n, v):
+    try: setattr(e, n, v)
+    except Exception as x: return f"{type(x).__name__}: {x}"
+    return getattr(e, n)
+for i in range(3):
+    e = V(i); e.args = [i, 1]; e.a += 1; e.__cause__ = V(9); print(e.args, e.a, e.b, e.__suppress_context__, e.__cause__, vars(e), end=" ")
+    e.__suppress_context__ = False
+    print(sets(e, "__cause__", 5), sets(e, "__context__", 5), sets(e, "__traceback__", 5), sets(e, "args", 5), sets(e, "args", "ab"), e.args)
+class V2(V):
+    b = property(lambda s: "p", lambda s, v: print("set", v, end=" "))
+class V3(V):
+    def __setattr__(self, n, v): print("sa", n, end=" "); super().__setattr__(n, v)
+for c in V2, V3, V2, V3: e = c(1); e.a = 5; e.args = [3]; print(vars(e), e.b, e.args, end="; ")
+print()
+# the text of a missing attribute's error
+def miss(o, n):
+    try: getattr(o, n)
+    except AttributeError as e: return f"{e} {e.name} {e.obj is o}"
+class N1: pass
+class N2: pass
+for o in N1(), N1(), N2(), N1(), 5, "s", None, N1, N2, []: print(miss(o, "zz"), miss(o, "yy"), miss(o, "yy"), sep=", ")
+o = N1(); print(miss(o, "q")); N1.__name__ = "Other"; print(miss(o, "q")); o.__class__ = N2; print(miss(o, "q"))
+def fresh(i): return type(f"T{i}", (), {})()
+gc.collect(); print({miss(fresh(i), "w") == f"'T{i}' object has no attribute 'w' w True" for i in range(20000)})
 def final(n):
     raise LookupError(f"bye {n}")
 final(3)
