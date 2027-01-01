@@ -134,6 +134,7 @@ func run_script(args_: list[string], edits opt: Options): int {
   }
   safe {
     opt.late = true;
+    opt.cache.push(c);
   }
   var w = b"";
   try {

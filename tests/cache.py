@@ -79,7 +79,32 @@ with tempfile.TemporaryDirectory() as t:
     wasm = kept / mine().read_text(encoding="utf-8").split()[0]; os.truncate(wasm, 1000); new("a program cut short", "d\n", "d.py")
     os.remove(kept / mine().read_text(encoding="utf-8").split()[0]); new("a program that is gone", "d\n", "d.py")
     check("one program for each description", len(programs()), len(list(kept.glob("*.txt"))))
-    check("nothing left over", [p.name for p in kept.iterdir() if p.suffix not in (".txt", ".wasm")], [])
+    check("nothing left over", [p.name for p in kept.iterdir() if p.suffix not in (".txt", ".wasm", ".image")], [])
+    # the library part, which the next compilation of the same script takes over (image.loup)
+    def images(): return {(p.name, p.stat().st_ino) for p in kept.glob("*.image")}
+    def over(what, want, text, name="i.py", took=True):
+        "The script gets a new text. It runs, as it does without the library part, and took that over or made it anew."
+        w(name, text); before = images(); got = run(name); alike = program() == scratch(name); check(what, (got, before == images(), alike), (want, took, True))
+    def program(): return max(kept.glob("*.wasm"), key=lambda p: p.stat().st_mtime_ns).read_bytes()
+    def scratch(name):
+        d = top / "scratch"; run(name, IMPY_CACHE=str(d)); b = next(d.glob("*.wasm")).read_bytes()
+        for p in d.iterdir(): p.unlink()
+        return b
+    head = "import textwrap, im\n"; w("im.py", "y = 1\n")
+    over("a script with a library", "a1\n", head + "print(textwrap.dedent(' a') + str(im.y))\n", took=False)
+    over("another number", "a2\n", head + "print(textwrap.dedent(' a') + str(im.y + 1))\n")
+    over("a new name", "b1\n", head + "zzz = ' b'\nprint(textwrap.dedent(zzz) + str(im.y))\n")
+    w("im.py", "y = 5\n"); over("a module of its own changed too", "b5\n", head + "print(textwrap.dedent(' b') + str(im.y))\n")
+    w("im.py", "y = 6\ndef more(): return y\n"); over("only that module", "b6\n", head + "print(textwrap.dedent(' b') + str(im.y))\n")
+    over("a name that needs more of the library", "a\nb\n", head + "print(textwrap.fill('a b', 1))\n", took=False)
+    over("one more import", "a\nb\n1\n", head + "import json\nprint(textwrap.fill('a b', 1)); print(json.dumps(1))\n", took=False)
+    over("the imports in another order", "a\nb\n1\n", "import json\n" + head + "print(textwrap.fill('a b', 1)); print(json.dumps(1))\n")
+    w("re.py", "raise ImportError('mine')\n"); w("i.py", (work / "i.py").read_text() + "# 1\n"); check("a module that the library imports", "ImportError: mine" in run("i.py"), True)
+    os.remove(work / "re.py"); over("and without it again", "a\nb\n1\n", (work / "i.py").read_text() + "# 2\n")
+    picture = next(p for p in kept.glob("*.image") if b"\ni.py" in p.read_bytes()); good = picture.read_bytes(); n = 2
+    for what, b in ("empty", b""), ("cut", good[:-1]), ("cut in the middle", good[:len(good) // 2]), ("for other imports", good.replace(b"json import", b"jsom import", 1)), ("longer", good + b"M"), ("of numbers too large", good[:3000] + b"\xff" * 3000 + good[6000:]):
+        picture.write_bytes(b); n += 1; over(f"library part: {what}", "a\nb\n1\n", (work / "i.py").read_text() + f"# {n}\n", took=False)
+        check("it is whole again", picture.read_bytes() == good, True)
     # many at once, while the module changes
     w("many.py", "import mm; print(mm.x)"); w("mm.py", "x = 0")
     with ThreadPoolExecutor(8) as pool: check("eight at once", {*pool.map(lambda i: run("many.py"), range(24))}, {"0\n"})

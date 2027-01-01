@@ -2,11 +2,12 @@
 # Finished programs, kept for the next run. An entry is good only for the same Impy, command and directory, and only while every file it
 # was made from has the same contents and every file that would have gone before one of them is still missing.
 #
-# An entry is two files. The module, `<key>-<process>-<time>.wasm`, never changes. `<key>.txt` describes it:
+# An entry is two files, and a third that only the next compilation of the same script uses (`image`). The module, `<key>-<process>-<time>.wasm`, never changes. `<key>.txt` describes it:
 #   its name and size | a line for each thing it depends on: a letter and a path | an empty line | the key and the contents of the files
 # It is checked by putting the same text together again from what is there now.
 from io.fs import (createDir, createPrivateDir, info, isDir, isFile, listDir, listDirNames, remove, rename);
 from system.env import (cwd, env);
+from system.text import (toBytes);
 from resource import (identity);
 extern native "c" func open(path: string, flags: int32): int32;
 extern native "c" func close(fd: int32): int32;
@@ -89,7 +90,9 @@ pub class Cache {
   let dir: string; # "" for none
   let key: string;
   let base: string;
-  ## `command` is all that the program depends on besides files.
+  let script: string; # the key without the contents of the script
+  let image_file: string;
+  ## `command` is all that the program depends on besides files: the script's name, what is in it, and the options.
   new(command: list[string]) {
     var d = place();
     # what was not UTF-8 looks the same whatever it was
@@ -108,6 +111,11 @@ pub class Cache {
     this.dir = d;
     this.key = k.join("\n");
     this.base = d + "/" + number(this.key);
+    if (d != "") {
+      k.remove(4); # the contents
+    }
+    this.script = k.join("\n");
+    this.image_file = d + "/" + number(this.script) + ".image";
   }
   ## The file descriptor of the finished program, or -1.
   pub func find(): int {
@@ -159,6 +167,41 @@ pub class Cache {
       return 0 - 1; # damaged, or going away
     }
   }
+  ## The library part of a program (image.loup), for the same script after a change; empty if there is none.
+  pub func image(): bytes {
+    return if (this.dir != "" and isFile(this.image_file)) {
+      readBytes(this.image_file)
+    } else {
+      b""
+    };
+  }
+  ## What an image begins with. `terms` is what else it is for.
+  pub func image_head(terms: string): bytes {
+    return toBytes(part(this.script) + part(terms));
+  }
+  pub func keep_image(b: bytes): void {
+    if (this.dir == "") {
+      return;
+    }
+    try {
+      if (not this.ready()) {
+        return;
+      }
+      let t = i"{$this.image_file$}-{$getpid() as int$}.new";
+      writeBytes(t, b);
+      rename(t, this.image_file);
+    } catch (IoError as e) {
+      return; # the program runs without it
+    }
+  }
+  ## Make the directory if it is missing; whether it can be used.
+  func ready(): bool {
+    if (not isDir(this.dir)) {
+      createDir(this.dir.slice(0, this.dir.lastIndexOf("/")));
+      createPrivateDir(this.dir);
+    }
+    return ours(this.dir);
+  }
   ## Keep a program; its file descriptor, or -1 if there is no place for it.
   pub func keep(wasm: bytes, r: Record): int {
     if (this.dir == "" or not r.ok) {
@@ -166,11 +209,7 @@ pub class Cache {
     }
     var made = "";
     try {
-      if (not isDir(this.dir)) {
-        createDir(this.dir.slice(0, this.dir.lastIndexOf("/")));
-        createPrivateDir(this.dir);
-      }
-      if (not ours(this.dir)) {
+      if (not this.ready()) {
         return 0 - 1;
       }
       let id = i"-{$getpid() as int$}-{$time(0 as int64) as int$}";
@@ -201,7 +240,7 @@ pub class Cache {
     for (n in listDirNames(this.dir)[0]) {
       let f = this.dir + "/" + n;
       let own = f == this.base + ".txt" or f.startsWith(this.base + "-");
-      if (not (n.endsWith(".wasm") or n.endsWith(".txt") or n.endsWith(".new"))) {
+      if (not (n.endsWith(".wasm") or n.endsWith(".txt") or n.endsWith(".new") or n.endsWith(".image"))) {
         continue;
       }
       try {

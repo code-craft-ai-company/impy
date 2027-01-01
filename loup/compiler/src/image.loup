@@ -1,0 +1,286 @@
+@mode(host.dual)
+# The compiled library part of a program, kept for the next time the program changes.
+#
+# What the library contributes depends on the program in two ways: what the program imports, and which names stand in it, since those
+# bring in library functions (reach.loup). So an image is good for a program of the same imports, as long as none of its new names is one
+# that something left out of the image waits for. A name that the program no longer has does no harm: the image holds more than is
+# needed then. The library is compiled before the program's own modules, so nothing in it depends on them.
+from tree import (T, text);
+from ir import (sleb, uleb);
+from program import (C_BYTES, C_COMPLEX, C_MODULE, C_TUPLE, Code, Placed, Program);
+from reach import (Reach);
+const END_OF_IMAGE: int = 77;
+class Writer {
+  pub let o: list[int];
+  let strs: list[int]; # the symbols in it, numbered as they come
+  let number: dict[int, int];
+  new() {
+    this.o = [];
+    this.strs = [];
+    this.number = {};
+  }
+  pub func u(v: int): void {
+    uleb(edits: this.o, v);
+  }
+  pub func s(v: int): void {
+    sleb(edits: this.o, v);
+  }
+  pub func words(l: list[string]): void {
+    this.u(l.len());
+    for (x in l) {
+      this.word(x);
+    }
+  }
+  pub func word(x: string): void {
+    let n = x.byteLength();
+    this.u(n);
+    for (i in 0..n) {
+      this.o.push(x.byteAt(i));
+    }
+  }
+  ## A symbol: its number here, or the next number and its text.
+  pub func sym(y: int): void {
+    let g = this.number.get(y);
+    if (g.is_some()) {
+      this.u(g.unwrap());
+      return;
+    }
+    let i = this.strs.len();
+    this.number[y] = i;
+    this.strs.push(y);
+    this.u(i);
+    this.word(text(y));
+  }
+}
+class Reader {
+  let b: bytes;
+  var p: int;
+  let syms: list[int];
+  new(b: bytes, from_: int) {
+    this.b = b;
+    this.p = from_;
+    this.syms = [];
+  }
+  pub safe modifier func u(): int {
+    var v = this.b[this.p] as int;
+    this.p = this.p + 1;
+    if (v < 128) {
+      return v;
+    }
+    v = v & 127;
+    var s = 7;
+    while (true) {
+      let c = this.b[this.p] as int;
+      this.p = this.p + 1;
+      v = v | (c & 127) << s;
+      s += 7;
+      if (c < 128) {
+        return v;
+      }
+    }
+    return v;
+  }
+  pub safe modifier func s(): int {
+    var v = 0;
+    var s = 0;
+    while (true) {
+      let c = this.b[this.p] as int;
+      this.p = this.p + 1;
+      v = v | (c & 127) << s;
+      s += 7;
+      if (c < 128) {
+        return if (s < 64 and c & 64 != 0) {
+          v | (0 - 1) << s
+        } else {
+          v
+        };
+      }
+    }
+    return v;
+  }
+  pub safe modifier func raw(): bytes {
+    let n = this.u();
+    this.p = this.p + n;
+    return this.b.slice(this.p - n, this.p);
+  }
+  pub safe modifier func word(): string {
+    return this.raw().decode();
+  }
+  pub safe modifier func words(): list[string] {
+    let o: list[string] = [];
+    for (i in 0..this.u()) {
+      o.push(this.word());
+    }
+    return o;
+  }
+  pub safe modifier func sym(): int {
+    let i = this.u();
+    if (i == this.syms.len()) {
+      this.syms.push(T.sym(this.word()));
+    }
+    return this.syms[i];
+  }
+  pub func done(): bool {
+    return this.p == this.b.len() - 1 and (this.b[this.p] as int) == END_OF_IMAGE;
+  }
+}
+## What a program must still have in common with the one that the image was made for.
+pub class Terms {
+  pub let asked: list[string]; # modules that library code asks for
+  pub let awaited: list[string]; # names that would need more of the library
+  new(asked: list[string], awaited: list[string]) {
+    this.asked = asked;
+    this.awaited = awaited;
+  }
+}
+pub func write(head: bytes, t: Terms, p: Program, mods: list[Placed], reach: Reach): bytes {
+  let w = Writer();
+  for (x in head) {
+    w.o.push(x as int);
+  }
+  w.words(t.asked);
+  w.words(t.awaited);
+  w.words(reach.looked_up());
+  w.words(p.used.keys());
+  w.u(mods.len());
+  for (m in mods) {
+    w.sym(m.name);
+    w.sym(m.path);
+    w.u(m.base);
+    w.u(m.code);
+    w.u(m.names.len());
+    for (n in m.names) {
+      w.sym(n);
+    }
+  }
+  w.u(p.nslots);
+  w.u(p.tags.len());
+  for (i in 0..p.tags.len()) {
+    let t = p.tags[i];
+    w.u(p.slots[i]);
+    w.u(t);
+    if (t == C_TUPLE) {
+      w.u(p.items[p.a[i]].len());
+      for (v in p.items[p.a[i]]) {
+        w.s(v);
+      }
+    } else if (t == C_MODULE or t == C_COMPLEX) {
+      w.s(p.a[i]);
+      w.s(p.b[i]);
+    } else {
+      w.sym(p.a[i]);
+      w.s(p.b[i]);
+    }
+  }
+  w.u(p.codes.len());
+  for (c in p.codes) {
+    for (v in [c.name, c.qual, c.file, c.doc + 1, c.npos, c.nposonly, c.nkw, c.flags, c.line, c.nfree, c.nslots]) {
+      w.s(v);
+    }
+    w.sym(c.qualname);
+    w.u(c.params.len());
+    for (v in c.params) {
+      w.s(v);
+    }
+  }
+  let code: list[int] = [];
+  for (c in p.codes) {
+    uleb(edits: code, c.body.len());
+    for (x in c.body) {
+      code.push(x as int);
+    }
+  }
+  w.u(code.len());
+  for (x in code) {
+    w.o.push(x);
+  }
+  w.o.push(END_OF_IMAGE); # for a file cut short
+  let o = w.o; # a copy: in Loup 1.36.1 the bytes of `w.o` itself go with `w`
+  return bytesFromInts(o);
+}
+pub func begins_with(b: bytes, head: bytes): bool {
+  if (b.len() < head.len()) {
+    return false;
+  }
+  for (i in 0..head.len()) {
+    if (b[i] != head[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+## An image that is being read: first the terms, and the rest only if they are met.
+pub class Image {
+  let r: Reader;
+  pub let terms: Terms;
+  new(b: bytes, from_: int) {
+    this.r = Reader(b, from_);
+    let r = this.r;
+    safe {
+      let asked = r.words();
+      this.terms = Terms(asked, r.words());
+    }
+  }
+  pub func take(edits p: Program, edits mods: list[Placed], edits reach: Reach): bool {
+    let r = this.r;
+    safe {
+      reach.look_up(r.words());
+      for (n in r.words()) {
+        p.used[n] = true;
+      }
+      for (i in 0..r.u()) {
+        let name = r.sym();
+        let path = r.sym();
+        let base = r.u();
+        let m = Placed(name, path, base);
+        m.code = r.u();
+        for (j in 0..r.u()) {
+          m.names.push(r.sym());
+        }
+        mods.push(m);
+      }
+      let nslots = r.u();
+      for (i in 0..r.u()) {
+        p.nslots = r.u();
+        let t = r.u();
+        if (t == C_TUPLE) {
+          let l: list[int] = [];
+          for (j in 0..r.u()) {
+            l.push(r.s());
+          }
+          p.tuple(l);
+        } else {
+          let a = if (t == C_MODULE or t == C_COMPLEX) {
+            r.s()
+          } else {
+            r.sym()
+          };
+          let b = r.s();
+          if (t < C_BYTES) {
+            p.str(a, t);
+          } else {
+            p.cnst(t, a, b);
+          }
+        }
+      }
+      p.nslots = nslots;
+      for (i in 0..r.u()) {
+        let v: list[int] = [];
+        for (j in 0..11) {
+          v.push(r.s());
+        }
+        let q = r.sym();
+        let l: list[int] = [];
+        for (j in 0..r.u()) {
+          l.push(r.s());
+        }
+        let c = Code(v[0], v[1], v[2], v[3] - 1, l, v[4], v[5], v[6], v[7], v[8], q, v[9]);
+        c.nslots = v[10];
+        p.codes.push(c);
+      }
+      p.ready = r.raw();
+      p.nready = p.codes.len();
+    }
+    return r.done();
+  }
+}

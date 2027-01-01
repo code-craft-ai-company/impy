@@ -3,7 +3,7 @@
 from system.env import (env);
 from tree import (text);
 from reach import (Reach);
-from program import (C_BYTES, C_COMPLEX, C_MODULE, C_TUPLE, Module, Program);
+from program import (C_BYTES, C_COMPLEX, C_MODULE, C_TUPLE, Placed, Program);
 from ir import (BLOCK, BR, BR_IF, CALL, DROP, END, Frame, GET, GLOBAL_GET, GLOBAL_SET, I32_ADD, I32_EQ, I32_GE, I32_NE, I32_SUB, I64_LOAD, I64_STORE, IF, LOAD8, LOOP, RETURN, SET, STORE8, TEE, T_EMPTY, T_EXTERN, T_I32, T_I64, WRAP, sleb, uleb);
 # Loup host functions used by the shims: module, name, parameters, results; e externref, i i32, l i64.
 ## The runtime's function that a compiled Loup module calls Python's functions with.
@@ -437,10 +437,11 @@ pub class ObjectRuntime {
       append(edits: code, f);
     }
     append(edits: code, this.runtime_code(p, reach));
-    for (c in p.codes) {
-      let f = c.body;
-      uleb(edits: code, f.len());
-      copy(edits: code, f, 0, f.len());
+    let own: list[int] = []; # what follows the code that is ready
+    for (i in p.nready..nc) {
+      let f = p.codes[i].body;
+      uleb(edits: own, f.len());
+      copy(edits: own, f, 0, f.len());
     }
     let s = Frame(0, 0);
     s.op(0);
@@ -457,9 +458,9 @@ pub class ObjectRuntime {
     s.op(208);
     s.op(T_EXTERN);
     s.op(END);
-    uleb(edits: code, s.c.len());
-    append(edits: code, s.c);
-    append(edits: code, [2, 0, END]);
+    uleb(edits: own, s.c.len());
+    append(edits: own, s.c);
+    append(edits: own, [2, 0, END]);
     let data: list[int] = [];
     copy(edits: data, this.b, this.from_[11], this.to[11]);
     append(edits: data, [0, 65]);
@@ -486,7 +487,14 @@ pub class ObjectRuntime {
     section(edits: o, 6, nglob + 3, globals);
     section(edits: o, 7, 5, exports);
     section(edits: o, 9, this.count[9] + 1, elems);
-    section(edits: o, 10, this.shims.len() + this.count[10] + nc + 2, code);
+    let count: list[int] = [];
+    uleb(edits: count, this.shims.len() + this.count[10] + nc + 2);
+    o.push(10);
+    uleb(edits: o, count.len() + code.len() + p.ready.len() + own.len());
+    append(edits: o, count);
+    append(edits: o, code);
+    copy(edits: o, p.ready, 0, p.ready.len());
+    append(edits: o, own);
     section(edits: o, 11, this.count[11] + 1, data);
     o.push(0);
     uleb(edits: o, names.len());
@@ -822,7 +830,7 @@ func utf8(s: string): list[int] {
   return o;
 }
 ## Constants, code objects and modules in the form `rt_load` reads.
-pub func table(program: Program, mods: list[Module]): list[int] {
+pub func table(program: Program, mods: list[Placed]): list[int] {
   let p = program;
   let base = p.sbase + p.nslots * 8;
   let w: list[int] = [];

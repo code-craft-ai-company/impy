@@ -80,6 +80,21 @@ pub class Module {
     this.code = 0;
   }
 }
+## Where a module is in the program, for the table that the runtime reads.
+pub class Placed {
+  pub let name: int;
+  pub let path: int;
+  pub let base: int;
+  pub var names: list[int];
+  pub var code: int;
+  new(name: int, path: int, base: int) {
+    this.name = name;
+    this.path = path;
+    this.base = base;
+    this.names = [];
+    this.code = 0;
+  }
+}
 pub class Program {
   # Constants: slot, tag and two numbers. A tuple's items are `items[a]`: an immediate value or a slot, each followed by 0 or 1.
   pub let slots: list[int];
@@ -91,6 +106,8 @@ pub class Program {
   let others: dict[string, int];
   pub var nslots: int;
   pub let codes: list[Code];
+  pub var ready: bytes; # the bodies of the first functions, each after its size: the library part, if it comes from an image
+  pub var nready: int; # how many they are; their `body` is empty
   pub let sbase: int;
   pub let tbase: int;
   pub let rt: dict[string, int];
@@ -108,6 +125,8 @@ pub class Program {
     this.others = {};
     this.nslots = 0;
     this.codes = [];
+    this.ready = b"";
+    this.nready = 0;
     this.sbase = sbase;
     this.tbase = tbase;
     this.rt = rt;

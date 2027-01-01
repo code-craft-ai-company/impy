@@ -1,7 +1,7 @@
 @mode(host.dual)
 # From source files to one Wasm module: find what the program imports, compile every module, link.
 from io.fs import (isDir, isFile);
-from cache import (Record, is_space);
+from cache import (Cache, Record, is_space);
 from system.env import (cwd, env);
 from system.text import (toBytes);
 from tree import (T, Y_ANNOTATIONS, Y_FUTURE, text);
@@ -9,7 +9,8 @@ from scope import (Scopes);
 from source import (Failure, Source, decode, load);
 from native import (native_module, quoted);
 from resource import (pack, resource);
-from program import (C_MODULE, C_TEXT, Module, Program);
+from program import (C_MODULE, C_TEXT, Module, Placed, Program);
+from image import (Image, Terms, begins_with, write);
 from codegen import (Gen, resolve);
 from link import (ObjectRuntime, table);
 from reach import (Reach);
@@ -19,7 +20,9 @@ pub class Options {
   pub var abs: bool;
   pub var late: bool; # the arguments are not part of the program; it asks for them when it runs
   pub let made_from: Record;
+  pub let cache: list[Cache]; # where to keep the library part: one or none
   new() {
+    this.cache = [];
     this.path = [];
     this.preload = [];
     this.abs = false;
@@ -90,8 +93,8 @@ func absolute(f: string): string {
   }
   return "/" + o.join("/");
 }
-## The source of a module, loaded from the search path or the library; an empty list if there is none.
-func find(name: string, dirs: list[string], lib: Library, edits made_from: Record): list[Source] {
+## The source of a module that is not the library's; an empty list if there is none.
+func outside(name: string, dirs: list[string], lib: Library, edits made_from: Record): list[Source] {
   let rel = name.replace(".", "/");
   var space = ""; # a directory without `__init__.py`: a package only if nothing else has the name
   for (d in dirs) {
@@ -148,46 +151,56 @@ func find(name: string, dirs: list[string], lib: Library, edits made_from: Recor
       }
     }
   }
-  let r = lib.files.get(name);
-  if (r.is_none()) {
-    return if (space == "") {
-      []
-    } else {
-      [load(name, space, b"", true)]
-    };
-  }
-  return [load(name, i"<impy>/{$rel$}.py", resource(r.unwrap()), lib.is_package(name))];
+  return if (space == "" or lib.files.containsKey(name)) {
+    []
+  } else {
+    [load(name, space, b"", true)]
+  };
 }
-pub func compile(main: Source, argv: list[string], opt: Options): bytes {
-  let lib = Library();
-  var dirs = [parent(main.file)];
-  for (d in opt.path) {
-    dirs.push(d);
+## The same for a module of the library.
+func inside(name: string, lib: Library): list[Source] {
+  let r = lib.files.get(name);
+  return if (r.is_none()) {
+    []
+  } else {
+    [load(name, i"<impy>/{$name.replace(".", "/")$}.py", resource(r.unwrap()), lib.is_package(name))]
+  };
+}
+## The modules of one program, as they are found.
+class Found {
+  let lib: Library;
+  let dirs: list[string];
+  let opt: Options;
+  let libnames: dict[int, bool];
+  let seen: dict[string, bool];
+  let show: bool; # to see why a program is large
+  pub let srcs: list[Source];
+  pub let reach: Reach;
+  let users: list[int]; # sources that use builtins written in Python
+  var i: int; # the sources before it have been looked through
+  var links: list[list[int]]; # imports that are not passed on to `reach` yet
+  let asked: list[string]; # what the program asks for and does not have itself
+  let asked_inside: list[string]; # the same for the library
+  var own: bool; # so far only the program's side is read
+  pub var apart: bool; # the library uses no module of the program
+  new(main: Source, dirs: list[string], libnames: dict[int, bool], opt: Options) {
+    this.lib = Library();
+    this.dirs = dirs;
+    this.opt = opt;
+    this.libnames = libnames;
+    this.seen = {};
+    this.show = env("IMPY_MODULES").is_some();
+    this.srcs = [main];
+    this.reach = Reach(env("IMPY_WHOLE").is_some());
+    this.users = [];
+    this.i = 0;
+    this.links = [];
+    this.asked = [];
+    this.asked_inside = [];
+    this.own = true;
+    this.apart = true;
   }
-  let libnames: dict[int, bool] = {};
-  let builtins: dict[int, bool] = {};
-  let bl = load("_builtins", "", resource("lib/_builtins.py"), false);
-  for (n in bl.scopes.module_names()) {
-    if (not text(n).startsWith("_")) {
-      libnames[n] = true;
-    }
-  }
-  for (w in resource("builtins.txt").decode().split("\n")) {
-    for (x in w.split(" ")) {
-      if (x.trim() != "") {
-        builtins[T.sym(x.trim())] = true;
-      }
-    }
-  }
-  let srcs = [main];
-  let seen: dict[string, bool] = {};
-  let reach = Reach(env("IMPY_WHOLE").is_some());
-  let show = env("IMPY_MODULES").is_some(); # to see why a program is large
-  let library: list[int] = []; # sources that use builtins written in Python
-  var i = 0;
-  var want = opt.preload;
-  var links: list[list[int]] = []; # the imports taken in the last round
-  while (true) {
+  safe modifier func take(want: list[string]): void {
     for (w in want) {
       if (w.contains("*")) {
         continue;
@@ -200,104 +213,231 @@ pub func compile(main: Source, argv: list[string], opt: Options): bytes {
           n + "." + part
         };
         n = real_name(n);
-        if (n == "builtins" or n == "_rt" or seen.containsKey(n)) {
+        if (n == "builtins" or n == "_rt" or this.seen.containsKey(n)) {
           continue;
         }
-        seen[n] = true;
-        for (x in find(n, dirs, lib, edits: opt.made_from)) {
-          srcs.push(x);
+        this.seen[n] = true;
+        let o = this.opt;
+        var found = false;
+        for (x in outside(n, this.dirs, this.lib, edits: o.made_from)) {
+          this.srcs.push(x);
+          found = true;
+        }
+        if (this.own) {
+          if (not found) {
+            this.asked.push(n);
+          }
+        } else if (found) {
+          this.apart = false;
+        } else {
+          this.asked_inside.push(n);
+          this.add_inside(n);
         }
       }
     }
-    want = [];
-    while (i < srcs.len()) {
-      let s = srcs[i];
+  }
+  safe modifier func add_inside(n: string): void {
+    for (x in inside(n, this.lib)) {
+      this.srcs.push(x);
+    }
+  }
+  ## Look through the new sources; returns the modules they need by themselves.
+  safe modifier func look(): list[string] {
+    let want: list[string] = [];
+    let r = this.reach;
+    while (this.i < this.srcs.len()) {
+      let s = this.srcs[this.i];
       for (n in ["_typing", "string.templatelib"]) {
         if (s.scopes.needs.containsKey(n)) {
           want.push(n);
         }
       }
-      safe {
-        reach.add(s);
-      }
-      if (uses_library(s.scopes, libnames) or names_library(s.src, libnames)) {
-        if (show) {
+      r.add(s);
+      if (uses_library(s.scopes, this.libnames) or names_library(s.src, this.libnames)) {
+        if (this.show) {
           print(i"{$s.name$} uses builtins of the library\n");
         }
         want.push("_builtins");
-        library.push(i);
+        this.users.push(this.i);
       }
-      i += 1;
+      this.i = this.i + 1;
     }
-    if (seen.containsKey("_builtins")) {
-      safe {
-        while (library.len() > 0) {
-          reach.link(library.pop(), "_builtins");
+    return want;
+  }
+  ## Note the imports that count by now, and add the modules they name.
+  safe modifier func follow(edits want: list[string]): void {
+    let r = this.reach;
+    while (r.wanted.len() > 0) {
+      let k = r.wanted.pop();
+      this.links.push(k);
+      let s = this.srcs[k[0]];
+      let m = s.scopes.imports[k[1]];
+      let t = target(s, m);
+      if (t != "") {
+        for (j in 2..m.len()) {
+          want.push(t + "." + text(m[j]));
         }
+        want.push(t);
       }
-    }
-    safe {
-      for (k in links) {
-        let s = srcs[k[0]];
-        let m = s.scopes.imports[k[1]];
-        let r = target(s, m);
-        if (show) {
-          print(i"{$s.name$} imports {$r$}\n");
-        }
-        var n = "";
-        for (part in r.split(".")) {
-          n = if (n == "") {
-            part
-          } else {
-            n + "." + part
-          };
-          if (m[0] < 0 or n != r) {
-            reach.link(k[0], real_name(n));
-          }
-        }
-        if (m[0] >= 0) {
-          let here = s.scopes.import_as[k[1]];
-          for (j in 2..m.len()) {
-            if (text(m[j]) == "*") {
-              reach.link(k[0], real_name(r));
-              reach.star(real_name(r));
-            } else {
-              reach.link_name(k[0], real_name(r), text(m[j]), text(here[j - 2]));
-              reach.link(k[0], r + "." + text(m[j]));
-            }
-          }
-        }
-      }
-      links = [];
-      reach.run();
-      while (reach.wanted.len() > 0) {
-        let k = reach.wanted.pop();
-        links.push(k);
-        let s = srcs[k[0]];
-        let m = s.scopes.imports[k[1]];
-        let r = target(s, m);
-        if (r != "") {
-          for (j in 2..m.len()) {
-            want.push(r + "." + text(m[j]));
-          }
-          want.push(r);
-        }
-      }
-    }
-    if (want.len() == 0 and links.len() == 0) {
-      break;
     }
   }
-  safe {
-    let rt = ObjectRuntime(resource("rt.wasm"));
-    rt.read();
-    if (show) {
-      reach.show();
+  ## Find the program's own modules. What they import from the library is only noted.
+  pub safe modifier func program(): void {
+    var want = this.opt.preload;
+    while (true) {
+      this.take(want);
+      want = this.look();
+      this.follow(edits: want);
+      if (want.len() == 0) {
+        break;
+      }
     }
-    let p = Program(rt.pages * 65536, rt.table, rt.exports, builtins, libnames, reach.left);
+    this.own = false;
+  }
+  ## An import of the program in words.
+  func term(k: list[int]): string {
+    let s = this.srcs[k[0]];
+    let m = s.scopes.imports[k[1]];
+    let l = [target(s, m), if (m[0] < 0) {
+      "import"
+    } else {
+      "from"
+    }];
+    if (m[0] >= 0) {
+      for (j in 2..m.len()) {
+        l.push(text(m[j]));
+        if (text(m[j]) != "*") {
+          l.push(text(s.scopes.import_as[k[1]][j - 2]));
+        }
+      }
+    }
+    return l.join(" ");
+  }
+  ## Everything about the program's side that the library part depends on, but for the names in it.
+  pub func terms(): string {
+    let o: dict[string, bool] = {};
+    for (k in this.links) {
+      o[this.term(k)] = true;
+    }
+    for (n in this.asked) {
+      o["ask " + n] = true;
+    }
+    if (this.reach.whole) {
+      o["whole"] = true;
+    }
+    if (this.users.len() > 0) {
+      o["builtins"] = true;
+    }
+    var l = o.keys();
+    l.sort(func(a: string, b: string) => a.compareTo(b));
+    return l.join("\n");
+  }
+  ## Whether the library part that an image holds is right for this program.
+  pub func meets(t: Terms): bool {
+    let waits: dict[string, bool] = {};
+    for (n in t.awaited) {
+      waits[n] = true;
+    }
+    for (n in this.reach.own()) {
+      if (waits.containsKey(n)) {
+        return false;
+      }
+    }
+    let o = this.opt;
+    for (n in t.asked) {
+      if (not this.seen.containsKey(n) and outside(n, this.dirs, this.lib, edits: o.made_from).len() > 0) {
+        return false;
+      }
+    }
+    return true;
+  }
+  pub func kept_terms(): Terms {
+    return Terms(this.asked_inside, this.reach.awaited());
+  }
+  ## Find the modules of the library, and what is needed of them.
+  pub safe modifier func library(): void {
+    let r = this.reach;
+    # the order of the program's imports makes no difference to the result, so an image is the same as what is compiled without it
+    this.asked.sort(func(a: string, b: string) => a.compareTo(b));
+    for (n in this.asked) {
+      this.add_inside(n);
+    }
+    let by: dict[string, list[int]] = {};
+    for (k in this.links) {
+      by[this.term(k)] = k;
+    }
+    let terms = by.keys();
+    terms.sort(func(a: string, b: string) => a.compareTo(b));
+    this.links = [];
+    for (x in terms) {
+      this.links.push(by[x]);
+    }
+    var want: list[string] = [];
+    while (true) {
+      this.take(want);
+      want = this.look();
+      if (this.seen.containsKey("_builtins")) {
+        while (this.users.len() > 0) {
+          r.link(this.users.pop(), "_builtins");
+        }
+      }
+      for (k in this.links) {
+        this.pass(k);
+      }
+      this.links = [];
+      r.run();
+      this.follow(edits: want);
+      if (want.len() == 0 and this.links.len() == 0) {
+        break;
+      }
+    }
+  }
+  ## Tell `reach` of an import.
+  safe modifier func pass(k: list[int]): void {
+    let reach = this.reach;
+    let s = this.srcs[k[0]];
+    let m = s.scopes.imports[k[1]];
+    let r = target(s, m);
+    if (this.show) {
+      print(i"{$s.name$} imports {$r$}\n");
+    }
+    var n = "";
+    for (part in r.split(".")) {
+      n = if (n == "") {
+        part
+      } else {
+        n + "." + part
+      };
+      if (m[0] < 0 or n != r) {
+        reach.link(k[0], real_name(n));
+      }
+    }
+    if (m[0] >= 0) {
+      let here = s.scopes.import_as[k[1]];
+      for (j in 2..m.len()) {
+        if (text(m[j]) == "*") {
+          reach.link(k[0], real_name(r));
+          reach.star(real_name(r));
+        } else {
+          reach.link_name(k[0], real_name(r), text(m[j]), text(here[j - 2]));
+          reach.link(k[0], r + "." + text(m[j]));
+        }
+      }
+    }
+  }
+}
+func in_library(s: Source): bool {
+  return s.file.startsWith("<impy>/");
+}
+## Generate the code of the library's modules, or of the program's own.
+func generate(edits p: Program, edits done: list[Placed], srcs: list[Source], library: bool, opt: Options): void {
+  let show = env("IMPY_MODULES").is_some();
+  safe {
     let mods: list[Module] = [];
-    for (i in 0..srcs.len()) {
-      let s = srcs[i];
+    for (s in srcs) {
+      if (in_library(s) != library) {
+        continue;
+      }
       let names = s.scopes.module_names();
       let base = p.nslots;
       p.nslots = base + names.len();
@@ -314,7 +454,7 @@ pub func compile(main: Source, argv: list[string], opt: Options): bytes {
         l.push(1);
       }
       let t = p.tuple(l);
-      let slot = p.cnst(C_MODULE, i, 0);
+      let slot = p.cnst(C_MODULE, done.len() + mods.len(), 0);
       var future = false;
       for (m in s.scopes.imports) {
         if (m[0] == 0 and m[1] == Y_FUTURE and m.slice(2).contains(Y_ANNOTATIONS)) {
@@ -326,7 +466,10 @@ pub func compile(main: Source, argv: list[string], opt: Options): bytes {
     for (m in mods) {
       let g = Gen(p, m);
       let first = p.codes.len();
-      m.code = g.module();
+      let at = Placed(m.name, m.path, m.base);
+      at.names = m.names;
+      at.code = g.module();
+      done.push(at);
       if (show) {
         var n = 0;
         for (c in p.codes.slice(first)) {
@@ -338,6 +481,66 @@ pub func compile(main: Source, argv: list[string], opt: Options): bytes {
         print(i"{$n$} {$text(m.name)$}\n");
       }
     }
+  }
+}
+pub func compile(main: Source, argv: list[string], opt: Options): bytes {
+  let libnames: dict[int, bool] = {};
+  let builtins: dict[int, bool] = {};
+  let bl = load("_builtins", "", resource("lib/_builtins.py"), false);
+  for (n in bl.scopes.module_names()) {
+    if (not text(n).startsWith("_")) {
+      libnames[n] = true;
+    }
+  }
+  for (w in resource("builtins.txt").decode().split("\n")) {
+    for (x in w.split(" ")) {
+      if (x.trim() != "") {
+        builtins[T.sym(x.trim())] = true;
+      }
+    }
+  }
+  var dirs = [parent(main.file)];
+  for (d in opt.path) {
+    dirs.push(d);
+  }
+  safe {
+    let found = Found(main, dirs, libnames, opt);
+    found.program();
+    let reach = found.reach;
+    let rt = ObjectRuntime(resource("rt.wasm"));
+    rt.read();
+    let head = if (opt.cache.len() > 0) {
+      opt.cache[0].image_head(found.terms())
+    } else {
+      b""
+    };
+    var p = Program(rt.pages * 65536, rt.table, rt.exports, builtins, libnames, reach.left);
+    var mods: list[Placed] = [];
+    var whole = false; # the library part is complete
+    if (head.len() > 0) {
+      try {
+        let b = opt.cache[0].image();
+        if (begins_with(b, head)) {
+          let image = Image(b, head.len());
+          whole = found.meets(image.terms) and image.take(edits: p, edits: mods, edits: reach);
+        }
+      } catch (Exception as e) {
+        whole = false; # damaged
+      }
+    }
+    if (not whole) {
+      found.library();
+      p = Program(rt.pages * 65536, rt.table, rt.exports, builtins, libnames, reach.left); # only now is it known what is left out
+      mods = [];
+      generate(edits: p, edits: mods, found.srcs, true, opt);
+      if (head.len() > 0 and found.apart and mods.len() > 0) {
+        opt.cache[0].keep_image(write(head, found.kept_terms(), p, mods, reach));
+      }
+    }
+    if (env("IMPY_MODULES").is_some()) {
+      reach.show();
+    }
+    generate(edits: p, edits: mods, found.srcs, false, opt);
     let av: list[int] = [];
     for (a in if (opt.late) {
       []

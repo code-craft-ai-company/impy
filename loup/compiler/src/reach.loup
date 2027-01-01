@@ -659,6 +659,49 @@ pub class Reach {
       }
     }
   }
+  ## The names of builtins among all that may be looked up, and the same names taken over from an image.
+  pub func looked_up(): list[string] {
+    let o: dict[string, bool] = {};
+    for (l in resource("natives.txt").decode().split("\n")) {
+      let n = l.split(" ")[0];
+      if (this.any.containsKey(n)) {
+        o[n] = true;
+      }
+    }
+    return o.keys();
+  }
+  pub safe modifier func look_up(l: list[string]): void {
+    for (n in l) {
+      this.any[n] = true;
+    }
+  }
+  ## The names that stand in the program itself.
+  pub func own(): list[string] {
+    return this.names[0].has.keys();
+  }
+  ## The names that something left out waits for, without those that the program has already.
+  pub func awaited(): list[string] {
+    let o: dict[string, bool] = {};
+    for (n in this.wait.keys()) {
+      o[n] = true;
+    }
+    for (a in this.names) {
+      for (n in a.wait.keys()) {
+        o[n] = true;
+      }
+      for (n in a.to_name.keys()) {
+        if (not a.has.containsKey(n)) {
+          o[n] = true;
+        }
+      }
+    }
+    for (n in this.names[0].has.keys()) {
+      if (o.containsKey(n)) {
+        o.remove(n);
+      }
+    }
+    return o.keys();
+  }
   pub func natives(): dict[string, bool] {
     let o: dict[string, bool] = {};
     for (l in resource("natives.txt").decode().split("\n")) {

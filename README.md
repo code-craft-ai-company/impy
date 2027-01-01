@@ -130,18 +130,23 @@ Turning floats into text takes as long, `json` 1.1 times, and creating and compa
 
 Start-up, in milliseconds:
 
-| | first run | later runs | with Loup 1.36.1, every run | CPython |
+| | first run | after an edit | later runs | CPython |
 |---|---|---|---|---|
-| a script of two lines | 151 | 13 | 425 | 12 |
-| one that imports seven library modules | 876 | 35 | 2011 | 69 |
+| a script of two lines | 138 | 138 | 11 | 11 |
+| one that imports seven library modules | 866 | 641 | 33 | 67 |
+| the same two with Loup 1.36.1 | 460, 2048 | 411, 1862 | 407, 1810 | |
+| and with Loup's `main` of January 2027 | 156, 896 | 84, 306 | 12, 33 | |
 
 Impy keeps finished modules in `~/.cache/impy` (or `$XDG_CACHE_HOME/impy`), at most 128 MB. It runs one again only if it is the same Impy,
 command and directory, every source file the program was made from has the same contents, and no new file goes before one of them.
 Other arguments make no difference. `IMPY_CACHE` moves that directory, or turns it `off`. A program that imports compiled Loup modules, or
 a module that is not UTF-8, is compiled every time.
 
+After an edit, only the program's own modules are compiled again. The code of the library modules it uses is kept too, and is good as long as
+the program imports the same things and no new name in it calls for a library function that was left out before.
+
 Loup newer than 1.36.1 compiles the module on all cores and keeps the machine code in `~/.cache/loup/wasm`, so a program that has not
-changed skips that step; `LOUP_WASM_CACHE` moves that directory, or turns it `off`. A first run is mostly Loup compiling the module, so
+changed skips that step, and with Loup newer than 1.36.3 so do the functions that have not; `LOUP_WASM_CACHE` moves that directory, or turns it `off`. A first run is mostly Loup compiling the module, so
 Impy leaves out the builtins and library functions whose names are nowhere in the program. A program that may use names not in its text
 (`getattr` with a computed name, `vars`, `dir`, `__dict__`, …) keeps them all and starts later. `IMPY_WHOLE=1` keeps them always.
 
