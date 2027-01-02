@@ -112,28 +112,27 @@ Milliseconds on one 4-core cloud machine, best of seven runs:
 
 | | Impy | CPython 3.15.3 |
 |---|---|---|
-| `fib(27)` | 13 | 16 |
-| 1M-step integer loop past 2³¹ | 36 | 45 |
-| Mandelbrot 100×100 | 18 | 13 |
-| 200k objects made by `__add__` | 24 | 20 |
-| sieve to 500k | 46 | 26 |
-| 500k dict updates | 38 | 27 |
-| 200k string operations | 29 | 15 |
+| `fib(27)` | 15 | 19 |
+| 1M-step integer loop past 2³¹ | 43 | 52 |
+| Mandelbrot 100×100 | 22 | 15 |
+| 200k objects made by `__add__` | 25 | 24 |
+| sieve to 500k | 53 | 30 |
+| 500k dict updates | 44 | 31 |
+| 200k string operations | 32 | 15 |
 
-So Impy is **about as fast as CPython** at present, on average over `tests/speed`. Function calls, reading and setting attributes,
-raising and catching exceptions, `match`, garbage collection and the integer loop are faster than CPython's, and making objects is about
-even. Method calls take 1.2 times as long, generators 1.7 times and `with` blocks 1.6 times (2.3 times if an exception ends them).
-Turning floats into text takes as long, `json` 1.1 times, and creating and comparing dataclasses 2 times. `json` with
-`sort_keys`, `default`, hooks or subclasses of the plain types runs in Python instead, about 17 times slower for 3,000 values.
+So Impy is **about as fast as CPython** at present, on average over `tests/speed`. Function and method calls, reading and setting
+attributes, plain `with` blocks, garbage collection and the integer loop are faster than CPython's. Making objects, turning floats into
+text, `json` and comparing dataclasses take about as long. Creating dataclasses and generators take
+1.3 times as long, `with` blocks that an exception ends 1.3 to 1.6 times. `json` with `sort_keys`, `default`, hooks or subclasses of
+the plain types runs in Python instead, about 17 times slower for 3,000 values.
 
 Start-up, in milliseconds:
 
 | | first run | after an edit | later runs | CPython |
 |---|---|---|---|---|
-| a script of two lines | 138 | 138 | 11 | 11 |
-| one that imports seven library modules | 866 | 641 | 33 | 67 |
-| the same two with Loup 1.36.1 | 460, 2048 | 411, 1862 | 407, 1810 | |
-| and with Loup's `main` of January 2027 | 156, 896 | 84, 306 | 12, 33 | |
+| a script of two lines, with Loup 1.36.3 | 163 | 164 | 12 | 13 |
+| one that imports seven library modules | 1060 | 773 | 39 | 68 |
+| the same two with Loup's `main` of January 2027 | 178, 1151 | 113, 402 | 12, 40 | |
 
 Impy keeps finished modules in `~/.cache/impy` (or `$XDG_CACHE_HOME/impy`), at most 128 MB. It runs one again only if it is the same Impy,
 command and directory, every source file the program was made from has the same contents, and no new file goes before one of them.
