@@ -23,13 +23,42 @@ def _unfloat16(b, order):
     return s * m * 2.0 ** -24 if e == 0 else (s * float("inf") if m == 0 else float("nan")) if e == 31 else s * (1024 + m) * 2.0 ** (e - 25)
 class Struct:
     __module__ = "_struct"
-    def __init__(self, format):
-        if isinstance(format, (bytes, bytearray)): format = bytes(format).decode("ascii")
+    size = -1
+    def __new__(cls, *a, **k):
+        s = object.__new__(cls)
+        if len(a) + len(k) == 1 and (a or "format" in k): bad = None
+        elif len(a) + len(k) > 1: bad = TypeError(f"Struct() takes at most 1 argument ({len(a) + len(k)} given)")
+        elif not k and cls.__init__ is Struct.__init__: return s  # `__init__` raises, unless it was `__new__` alone that was called
+        else: bad = TypeError("Struct() missing required argument 'format' (pos 1)")
+        if bad is None:
+            try: s._set(a[0] if a else k["format"]); return s
+            except (TypeError, ValueError, error) as e: bad = e; what = f"Invalid 'format' argument for Struct.__new__(): {e}"
+        else: what = str(bad)
+        if cls.__init__ is Struct.__init__ or cls.__new__ is not Struct.__new__: raise bad
+        import warnings
+        warnings.warn(what, DeprecationWarning, stacklevel=2); return s
+    def __init__(self, *a, **k):
+        if "format" in self.__dict__ and type(self).__init__ is Struct.__init__ and type(self).__new__ is not Struct.__new__: return
+        if len(a) + len(k) > 1: raise TypeError(f"Struct() takes at most 1 argument ({len(a) + len(k)} given)")
+        if not a and "format" not in k: raise TypeError("Struct() missing required argument 'format' (pos 1)")
+        format = a[0] if a else k["format"]
+        if "format" not in self.__dict__: self._set(format)
+        elif type(format) is not str or format != self.format:
+            f = bytes(format).decode("latin-1") if isinstance(format, (bytes, bytearray)) else format
+            if f != self.format:
+                import warnings
+                warnings.warn("Re-initialization of Struct by calling the __init__() method will not work in future Python versions" if type(self).__init__ is Struct.__init__ else "Different format arguments for __new__() and __init__() methods of Struct", FutureWarning, stacklevel=2); self._set(format)
+    def __getattr__(self, name):
+        if name == "_items" or name == "_order": raise RuntimeError("Struct object is not initialized")
+        raise AttributeError(f"'{type(self).__name__}' object has no attribute '{name}'", name=name, obj=self)
+    def _set(self, format):
+        if isinstance(format, (bytes, bytearray)): format = bytes(format).decode("latin-1")
         elif not isinstance(format, str): raise TypeError(f"Struct() argument 1 must be a str or bytes object, not {type(format).__name__}")
-        if not format.isascii(): raise UnicodeEncodeError("ascii", format, 0, 1, "ordinal not in range(128)")
-        self.format = format; f = format; mode = "@"
+        if not format.isascii(): raise ValueError("non-ASCII character in struct format")
+        if "\0" in format: raise error("embedded null character")
+        f = format; mode = "@"
         if f and f[0] in "@=<>!": mode = f[0]; f = f[1:]
-        self._order = "big" if mode in ">!" else "little"; table = _native if mode == "@" else _standard; items = []; at = 0; i = 0
+        table = _native if mode == "@" else _standard; items = []; at = 0; i = 0
         while i < len(f):
             c = f[i]; i += 1
             if c.isspace(): continue
@@ -39,6 +68,7 @@ class Struct:
                 while i < len(f) and f[i].isdigit(): n = n * 10 + int(f[i]); i += 1
                 if i >= len(f): raise error("repeat count given without format specifier")
                 c = f[i]; i += 1
+            if c == "Z" and f[i:i + 1] in ("f", "d"): c = f[i].upper(); i += 1
             if c not in table: raise error("bad char in struct format")
             size, align = table[c]; at = (at + align - 1) // align * align
             if c in "spx":
@@ -50,8 +80,8 @@ class Struct:
                 if n * size >= 1 << 32: at += n * size  # past what there is memory for: only its size can be asked for
                 else:
                     for _ in range(n): items.append((c, at, size)); at += size
-        self.size = at; self._items = items
-    def __repr__(self): return f"{type(self).__name__}({self.format!r})"
+        self.format = format; self._order = "big" if mode in ">!" else "little"; self.size = at; self._items = items
+    def __repr__(self): self._items; return f"{type(self).__name__}({self.format!r})"
     def __sizeof__(self): return 48 + 24 * len(self._items)
     def _put(self, vals, name="pack"):
         if len(vals) != len(self._items): raise error(f"{name} expected {len(self._items)} items for packing (got {len(vals)})")
@@ -71,7 +101,7 @@ class Struct:
             elif c == "s" or c == "p":
                 if not isinstance(v, (bytes, bytearray)): raise error(f"argument for '{c}' must be a bytes object")
                 if c == "s": v = bytes(v[:n]); o[at:at + len(v)] = v
-                elif n: v = bytes(v[:min(n - 1, 255)]); o[at] = len(v); o[at + 1:at + 1 + len(v)] = v
+                elif n: v = bytes(v[:n - 1]); o[at] = min(len(v), 255); o[at + 1:at + 1 + len(v)] = v
             elif c == "c":
                 if not isinstance(v, (bytes, bytearray)) or len(v) != 1: raise error("char format requires a bytes object of length 1")
                 o[at] = v[0]
@@ -86,8 +116,10 @@ class Struct:
         return o
     def pack(self, *vals): return bytes(self._put(vals))
     def pack_into(self, buffer, offset, /, *vals):
-        b = memoryview(buffer)
+        b = memoryview(buffer); self._items
+        if not hasattr(type(offset), "__index__"): raise TypeError(f"'{type(offset).__name__}' object cannot be interpreted as an integer")
         if b.readonly: raise TypeError("read-write bytes-like object expected")
+        if b.format != "B" or b.ndim != 1: b = b.cast("B")
         o = self._put(vals, "pack_into"); n = len(b); offset = offset.__index__()
         if offset < 0:
             if offset + self.size > 0: raise error(f"no space to pack {self.size} bytes at offset {offset}")
@@ -107,10 +139,12 @@ class Struct:
             else: r.append(_unpack_float(c, x, order))
         return tuple(r)
     def unpack(self, buffer, /):
+        self._items
         b = buffer if type(buffer) is bytes else as_bytes(buffer)
         if len(b) != self.size: raise error(f"unpack requires a buffer of {self.size} bytes")
         return self._get(b, 0)
     def unpack_from(self, buffer, offset=0):
+        self._items
         b = buffer if type(buffer) is bytes else as_bytes(buffer); n = len(b)
         if offset < 0:
             if offset + self.size > 0: raise error(f"not enough data to unpack {self.size} bytes at offset {offset}")
@@ -119,6 +153,7 @@ class Struct:
         if n - offset < self.size: raise error(f"unpack_from requires a buffer of at least {offset + self.size} bytes for unpacking {self.size} bytes at offset {offset} (actual buffer size is {n})")
         return self._get(b, offset)
     def iter_unpack(self, buffer, /):
+        self._items
         b = as_bytes(buffer)
         if self.size == 0: raise error("cannot iteratively unpack with a struct of length 0")
         if len(b) % self.size: raise error(f"iterative unpacking requires a buffer of a multiple of {self.size} bytes")

@@ -65,7 +65,7 @@ class TypeVar(_Param):
         if i == n and self.__default__ is not NoDefault: return (*args, self.__default__)
         raise TypeError(f"Too few arguments for {alias}; actual {n}, expected at least {i + 1}")
 class _Attr:
-    __slots__ = ("__origin__",); __hash__ = None
+    __slots__ = ("__origin__", "__weakref__"); __hash__ = None
     def __init__(self, o): self.__origin__ = o
     def __eq__(self, o): return self.__origin__ == o.__origin__ if type(o) is type(self) else NotImplemented
     def __mro_entries__(self, bases): raise TypeError(f"Cannot subclass an instance of {type(self).__name__}")

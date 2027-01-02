@@ -84,16 +84,16 @@ def _dir(path):
     return p
 def remove(path, *, dir_fd=None): _rt.remove(_name(path))
 unlink = remove
-class stat_result(tuple):
-    st_mode = property(lambda s: s[0]); st_ino = property(lambda s: s[1]); st_dev = property(lambda s: s[2]); st_nlink = property(lambda s: s[3]); st_uid = property(lambda s: s[4]); st_gid = property(lambda s: s[5])
-    st_size = property(lambda s: s[6]); st_atime = property(lambda s: s[7]); st_mtime = property(lambda s: s[8]); st_ctime = property(lambda s: s[9])
-    st_atime_ns = property(lambda s: s[7] * 10 ** 9); st_mtime_ns = property(lambda s: s[8] * 10 ** 9); st_ctime_ns = property(lambda s: s[9] * 10 ** 9)
+from _structseq import structseq as _structseq
+class stat_result(_structseq, names="st_mode st_ino st_dev st_nlink st_uid st_gid st_size - - - st_atime st_mtime st_ctime st_atime_ns st_mtime_ns st_ctime_ns st_blksize st_blocks st_rdev", n=10):
+    _shown = "st_mode st_ino st_dev st_nlink st_uid st_gid st_size st_atime st_mtime st_ctime".split()
 def stat(path, *, dir_fd=None, follow_symlinks=True):
     """The kind of a file and its size. The host tells no times, owners or links, and the number is made from the name."""
     p = _name(path); k = _kind(p)
     if not k: raise _error(ENOENT, path)
     if _b._pending: _b._sync()
-    return stat_result((st.S_IFDIR | 0o755 if k == 2 else st.S_IFREG | 0o644, hash(globals()["path"].normpath(join(getcwd(), p))) & 0xffffffffffffffff, 1, 1, 0, 0, 0 if k == 2 else _rt.file_size(p), 0, 0, 0))
+    n = 0 if k == 2 else _rt.file_size(p)
+    return stat_result((st.S_IFDIR | 0o755 if k == 2 else st.S_IFREG | 0o644, hash(globals()["path"].normpath(join(getcwd(), p))) & 0xffffffffffffffff, 1, 1, 0, 0, n, 0, 0, 0, 0.0, 0.0, 0.0, 0, 0, 0, 4096, n + 511 >> 9, 0))
 lstat = fstat = stat
 def access(path, mode, **k): return _rt.exists(_name(path))
 def utime(path, times=None, *, ns=None, dir_fd=None, follow_symlinks=True): stat(path)
@@ -228,7 +228,6 @@ def _exit(status): raise SystemExit(status)
 def get_terminal_size(fd=1): raise OSError(25, "Inappropriate ioctl for device")
 def isatty(fd): return False
 def register_at_fork(**k): pass
-def times(): t = _rt.clock(1) / 1e9; return (t, 0.0, 0.0, 0.0, t)
-class terminal_size(tuple):
-    columns = property(lambda s: s[0]); lines = property(lambda s: s[1])
-    def __repr__(self): return f"os.terminal_size(columns={self[0]}, lines={self[1]})"
+class times_result(_structseq, names="user system children_user children_system elapsed"): pass
+def times(): t = _rt.clock(1) / 1e9; return times_result((t, 0.0, 0.0, 0.0, t))
+class terminal_size(_structseq, names="columns lines"): pass

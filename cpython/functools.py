@@ -400,8 +400,10 @@ class partial:
         return MethodType(self, obj)
 
     def __reduce__(self):
+        # Impy: `__dict__` has the slots too
+        d = {k: v for k, v in self.__dict__.items() if k not in partial.__slots__}
         return type(self), (self.func,), (self.func, self.args,
-               self.keywords or None, self.__dict__ or None)
+               self.keywords or None, d or None)
 
     def __setstate__(self, state):
         if not isinstance(state, tuple):

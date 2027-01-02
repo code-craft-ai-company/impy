@@ -29,10 +29,14 @@ def _page(m):
 def lookup(encoding, /):
     if not isinstance(encoding, str): raise TypeError(f"lookup() argument must be str, not {type(encoding).__name__}")
     if "\0" in encoding: raise ValueError("embedded null character")
-    n = _normalize_encoding(encoding).lower(); r = _cache.get(n)
+    k = encoding.lower().replace(" ", "-"); r = _cache.get(k)
     if r is not None: return r
+    if not encoding.isascii():
+        import warnings
+        warnings.warn("Support for non-ascii encoding names will be removed in 3.17", DeprecationWarning, stacklevel=2)
+    n = _normalize_encoding(k)
     for f in _search:
-        r = f(n)
+        r = f(k)
         if r is not None:
             if not isinstance(r, tuple) or len(r) != 4: raise TypeError("codec search functions must return 4-tuples")
             break
@@ -43,7 +47,8 @@ def lookup(encoding, /):
             m = _codepages.ALIASES.get(n, n)
             if m not in _codepages.PAGES: raise LookupError(f"unknown encoding: {encoding}")
         r = _make(m)
-    _cache[n] = r; return r
+    if len(_cache) >= 500: _cache.clear()
+    _cache[k] = r; return r
 def _pair(name):
     if name == "unicode-escape": return unicode_escape_encode, unicode_escape_decode
     if name == "raw-unicode-escape": return raw_unicode_escape_encode, raw_unicode_escape_decode
@@ -114,9 +119,14 @@ def _make(name):
             if whence == 0 and offset == 0: self.reset()
     class StreamReader(Marked, codecs.StreamReader):
         def decode(self, b, errors="strict"): return self._part(b, errors, False)
+    if name in ("hex", "base64", "uu", "quopri"):
+        class StreamReader(codecs.StreamReader):
+            charbuffertype = bytes
+            def decode(self, b, errors="strict"): return dec(b, errors)
     return codecs.CodecInfo(enc, dec, streamreader=StreamReader, streamwriter=StreamWriter, incrementalencoder=IncrementalEncoder, incrementaldecoder=IncrementalDecoder, name=name, _is_text_encoding=name not in ("hex", "base64", "rot-13", "uu", "quopri"))
 def _partial(name, b, errors, final):
     """Decode, but leave an unfinished character at the end for later unless this is all."""
+    if name in ("unicode-escape", "raw-unicode-escape"): return _unescape(_b(b), errors, final, name[0] == "r")
     n = len(b)
     if not final:
         if name == "utf-8":
@@ -179,6 +189,7 @@ def _unescape(b, errors, final, raw):
         j = s.find("\\", i)
         if j < 0: o.append(s[i:]); i = n; break
         o.append(s[i:j]); i = j; c = s[i + 1:i + 2]; bad = None; e = i + 2
+        if raw and not c and not final: break
         if raw and c not in ("u", "U"): o.append("\\"); i += 1; continue_ = c == "\\"; o.append("\\") if continue_ else None; i += continue_; continue
         if c == "":
             if not final: break
@@ -210,7 +221,9 @@ def _unescape(b, errors, final, raw):
     return "".join(o), (i if i < n else given)
 def unicode_escape_decode(b, errors=None, final=True): return _unescape(b.encode("latin-1") if isinstance(b, str) else _b(b), errors, final, False)
 def raw_unicode_escape_decode(b, errors=None, final=True): return _unescape(b.encode("latin-1") if isinstance(b, str) else _b(b), errors, final, True)
-def escape_encode(b, errors=None): return repr(bytes(b))[2:-1].replace('"', '"').replace("'", "\\'").encode() if b"'" in b and b'"' not in b else repr(bytes(b))[2:-1].encode(), len(b)
+def escape_encode(b, errors=None):
+    if not isinstance(b, bytes): raise TypeError(f"escape_encode() argument 1 must be bytes, not {type(b).__name__}")
+    return repr(bytes(b))[2:-1].replace('"', '"').replace("'", "\\'").encode() if b"'" in b and b'"' not in b else repr(bytes(b))[2:-1].encode(), len(b)
 def escape_decode(b, errors=None):
     s = (b if isinstance(b, str) else _b(b).decode("latin-1")); s = s.encode().decode("latin-1") if isinstance(b, str) else s; o = []; i = 0; n = len(s)
     while i < n:

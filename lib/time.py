@@ -8,25 +8,24 @@ def monotonic(): return _rt.clock(1) / 1e9
 def monotonic_ns(): return _rt.clock(1)
 perf_counter = process_time = thread_time = monotonic; perf_counter_ns = process_time_ns = thread_time_ns = monotonic_ns
 def sleep(s, /):
+    s = _real(s)
+    if s != s: raise ValueError("Invalid value NaN (not a number)")
     if s < 0: raise ValueError("sleep length must be non-negative")
     _rt.sleep_ns(int(s * 1e9))
 def tzset(): pass
-def _ro(i): return property(lambda s: s[i] if i < 9 else s._x[i - 9])
-class struct_time(tuple):
-    n_fields = 11; n_sequence_fields = 9; n_unnamed_fields = 0; __match_args__ = ("tm_year", "tm_mon", "tm_mday", "tm_hour", "tm_min", "tm_sec", "tm_wday", "tm_yday", "tm_isdst")
-    tm_year = _ro(0); tm_mon = _ro(1); tm_mday = _ro(2); tm_hour = _ro(3); tm_min = _ro(4); tm_sec = _ro(5); tm_wday = _ro(6); tm_yday = _ro(7); tm_isdst = _ro(8); tm_zone = _ro(9); tm_gmtoff = _ro(10)
-    def __new__(cls, t, d={}):
-        t = tuple(t)
-        if len(t) < 9: raise TypeError(f"time.struct_time() takes an at least 9-sequence ({len(t)}-sequence given)")
-        if len(t) > 11: raise TypeError(f"time.struct_time() takes an at most 11-sequence ({len(t)}-sequence given)")
-        s = tuple.__new__(cls, t[:9]); s._x = (*t[9:], None, None)[:2]; return s
-    def __repr__(self): return "time.struct_time(" + ", ".join([f"{n}={v!r}" for n, v in zip(self.__match_args__, self)]) + ")"
-    def __reduce__(self): return struct_time, (tuple(self) + self._x,)
+from _structseq import structseq as _structseq
+class struct_time(_structseq, names="tm_year tm_mon tm_mday tm_hour tm_min tm_sec tm_wday tm_yday tm_isdst tm_zone tm_gmtoff", n=9): pass
 def _days(y, m, d): y -= m < 3; e = y // 400; n = y - e * 400; return e * 146097 + n * 365 + n // 4 - n // 100 + (153 * (m + (9 if m < 3 else -3)) + 2) // 5 + d - 719469
+def _real(s):
+    """A number of seconds as a float or an int."""
+    if isinstance(s, (float, int)): return s
+    if hasattr(type(s), "__index__"): return s.__index__()
+    if hasattr(type(s), "__float__"): return s.__float__()
+    raise TypeError(f"must be real number, not {type(s).__name__}")
 def gmtime(s=None, /):
-    s = _rt.clock(0) // 1000000000 if s is None else s
+    s = _rt.clock(0) // 1000000000 if s is None else _real(s)
     if s != s: raise ValueError("Invalid value NaN (not a number)")
-    s = s.__floor__() if isinstance(s, float) else s.__index__()
+    s = s.__floor__() if isinstance(s, float) else s
     if not -67768040609740800 <= s <= 67767976233532799: raise OverflowError("timestamp out of range for platform time_t")
     n, t = divmod(s, 86400); z = n + 719468; e = z // 146097; o = z - e * 146097; y = (o - o // 1460 + o // 36524 - o // 146096) // 365; k = o - (365 * y + y // 4 - y // 100); m = (5 * k + 2) // 153
     d = k - (153 * m + 2) // 5 + 1; m += 3 if m < 10 else -9; y += e * 400 + (m < 3); return struct_time((y, m, d, t // 3600, t // 60 % 60, t % 60, (n + 3) % 7, n - _days(y, 1, 1) + 1, 0, "UTC", 0))
@@ -45,7 +44,7 @@ def asctime(t=None, /):
 def ctime(s=None, /): return asctime(gmtime(s))
 def _range(t):
     y, m, d, h, mi, s, w, j, z = t
-    if abs(y) >= 1 << 31: raise OverflowError("year out of range")
+    if not 1900 - (1 << 31) <= y < 1 << 31: raise OverflowError("year out of range")
     m = m or 1; d = d or 1; j = j or 1; w = (w + 1) % 7 - 1 if w >= -1 else w
     for v, a, b, n in (m, 1, 12, "month"), (d, 1, 31, "day of month"), (h, 0, 23, "hour"), (mi, 0, 59, "minute"), (s, 0, 61, "seconds"), (j, 1, 366, "day of year"):
         if not a <= v <= b: raise ValueError(n + " out of range")

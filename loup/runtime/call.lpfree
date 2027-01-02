@@ -6,10 +6,10 @@
 
 from mem import (sent, call_code, copyw, obj, zerow);
 from hooks import (h_repr, h_call_native, h_construct, h_sort_list);
-from names import (S___c__, S___next__, S___orig_class__, S_register, C_UNDER, S___prepare__, S___getitem__, C_DOT, C_QUOTE, C_s, S__0slots, S___abstractmethods__, S___await__, S___call__, S___class_getitem__, S___classcell__, S___dict__, S___eq__, S___hash__, S___init__, S___init_subclass__, S___isabstractmethod__, S___mro_entries__, S___new__, S___orig_bases__, S___origin__, S___qualname__, S___set_name__, S___slots__, S_args, S_close, S_metaclass, S_name, S_replace, S_send, S_sorted, S_throw);
-from value import (T_INT, T_BYTES, K_TUPLE, T_ATTRERR, intern_lit, is_lit, put, starts, FALSE, I_ASTEP, I_CORO, K_AGVAL, K_BOUND, K_CELL, K_CLASS, K_CLASSM, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_MODULE, K_NATIVE, K_PROPERTY, K_STATICM, K_SUPER, NONE, TRUE, T_ALIAS, T_BASEEXC, T_BOOL, T_BYTEARRAY, T_DICT, T_ELLIPSIST, T_FEXISTS, T_FNFERR, T_FUNCTION, T_GENERATOR, T_GENEXIT, T_IMPORTERR, T_ISDIRERR, T_LIST, T_MODNOTFOUND, T_NONETYPE, T_NOTDIRERR, T_OBJECT, T_OSERR, T_PERMERR, T_RANGE, T_RECERR, T_RUNTIMEERR, T_SET, T_SLICE, T_STOPASYNC, T_STOPITER, T_TIMEOUTERR, T_TYPE, T_TYPEERR, T_VALUEERR, a32, ascii_str, builder, built, by_n, cell1, cell3, cls, flags, g_exc, g_nogc, g_sp, g_stack_end, g_stopval, int_of, intern, intern_at, is_i, is_str, kind, list_add, list_of, list_remove, lit, push, putb, putl, puts, putu, seq_at, seq_n, seq_p, sn, sp, str_eq, tuple_of, vlist, vtuple, w1, w2, w3, w4);
+from names import (S___doc__, S___c__, S___next__, S___orig_class__, S_register, C_UNDER, S___prepare__, S___getitem__, C_DOT, C_QUOTE, C_s, S__0slots, S___abstractmethods__, S___await__, S___call__, S___class_getitem__, S___classcell__, S___dict__, S___eq__, S___hash__, S___init__, S___init_subclass__, S___isabstractmethod__, S___mro_entries__, S___new__, S___orig_bases__, S___origin__, S___qualname__, S___set_name__, S___slots__, S_args, S_close, S_metaclass, S_name, S_replace, S_send, S_sorted, S_throw);
+from value import (cell2, T_PROPERTY, T_INT, T_BYTES, K_TUPLE, T_ATTRERR, intern_lit, is_lit, put, starts, FALSE, I_ASTEP, I_CORO, K_AGVAL, K_BOUND, K_CELL, K_CLASS, K_CLASSM, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_MODULE, K_NATIVE, K_PROPERTY, K_STATICM, K_SUPER, NONE, TRUE, T_ALIAS, T_BASEEXC, T_BOOL, T_BYTEARRAY, T_DICT, T_ELLIPSIST, T_FEXISTS, T_FNFERR, T_FUNCTION, T_GENERATOR, T_GENEXIT, T_IMPORTERR, T_ISDIRERR, T_LIST, T_MODNOTFOUND, T_NONETYPE, T_NOTDIRERR, T_OBJECT, T_OSERR, T_PERMERR, T_RANGE, T_RECERR, T_RUNTIMEERR, T_SET, T_SLICE, T_STOPASYNC, T_STOPITER, T_TIMEOUTERR, T_TYPE, T_TYPEERR, T_VALUEERR, a32, ascii_str, builder, built, by_n, cell1, cell3, cls, flags, g_exc, g_nogc, g_sp, g_stack_end, g_stopval, int_of, intern, intern_at, is_i, is_str, kind, list_add, list_of, list_remove, lit, push, putb, putl, puts, putu, seq_at, seq_n, seq_p, sn, sp, str_eq, tuple_of, vlist, vtuple, w1, w2, w3, w4);
 from dict import (d_store, vset, MISSING, d_del, d_key, d_len, d_n, d_name, d_put, d_set, d_val, is_dict, vdict);
-from types import (m_file, INFO_EXC, exc_new, classes_changed, err2, c_bases, g_loaded, GEN_DONE, INFO_SIMPLE, c_builtin, c_kind, c_meta, c_mro, c_name, cache_clear, code_at, code_flags, code_npos, code_param, code_slots, err, err_str, exc_is, f_code, f_defaults, f_kwdefaults, f_qualname, g_modules, gen_func, i_cls, i_d, i_payload, is_a, is_class, is_inst, is_native, is_sub, lookup, lookup_user, m_name, m_state, make_exc, plural, seq_has, tname, type_of, un, vclass, vfunc, vinst, vinst_room);
+from types import (user_dunder, m_file, INFO_EXC, exc_new, classes_changed, err2, c_bases, g_loaded, GEN_DONE, INFO_SIMPLE, c_builtin, c_kind, c_meta, c_mro, c_name, cache_clear, code_at, code_flags, code_npos, code_param, code_slots, err, err_str, exc_is, f_code, f_defaults, f_kwdefaults, f_qualname, g_modules, gen_func, i_cls, i_d, i_payload, is_a, is_class, is_inst, is_native, is_sub, lookup, lookup_user, m_name, m_state, make_exc, plural, seq_has, tname, type_of, un, vclass, vfunc, vinst, vinst_room);
 from gc import (subclasses);
 from ops import (gen_new, gen_send, g_deep, deeper, note, f_attr, object_setattr, alias_class, set_add, truth, mod_raw, no_method, setitem, call_here, g_depth, g_reclimit, NATIVE_FIELDS_SET, args_room, bind, callk, cv0, cv1, dcall0, dcall2, find, g_returned, getattr, getattr_opt, has, info, info_init, len, next, rfind, setattr, stop_value, to_list, to_seq);
 
@@ -655,7 +655,10 @@ pub func object_new(c: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
         }
     }
     if (k == T_OBJECT) {
-        if ((n > 0 or kw != 0) and has_native(c, S___init__) and has_native(c, S___new__)) {
+        if ((n > 0 or kw != 0) and not has_native(c, S___new__)) {
+            return err(T_TYPEERR, "object.__new__() takes exactly one argument (the type to instantiate)");
+        }
+        if ((n > 0 or kw != 0) and has_native(c, S___init__)) {
             return err(T_TYPEERR, "%n() takes no arguments", c);
         }
         return vinst(c, 0);
@@ -679,6 +682,21 @@ pub func object_new(c: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
         # an alias is an instance itself, not something that one holds
         bufSetU32(p, 1, c);
         return p;
+    }
+    if (k == T_PROPERTY and p != 0) {
+        let v = vinst(c, p);
+        let doc = if (w4(p) != NONE) {
+            w4(p)
+        } else {
+            getattr_opt(w1(p), S___doc__)
+        };
+        if (doc == 1) {
+            return 0;
+        }
+        if (doc > NONE) { # goes before the documentation of the class
+            d_put(v + 8, S___doc__, doc);
+        }
+        return v;
     }
     return if (p == 0) {
         (0 as uint64)
@@ -964,10 +982,10 @@ pub func awaitable(v: uint64): uint64 {
         return 0;
     }
     if (kind(r) == K_GEN and (code_flags(f_code(gen_func(r))) & 12) == 8) {
-        return err(T_TYPEERR, "__await__() must return an iterator, not coroutine");
+        return err(T_TYPEERR, "%t.__await__() must return an iterator, not coroutine", v);
     }
     if (kind(r) != K_GEN and kind(r) != K_ITER and has(r, S___next__) < 2) {
-        return err(T_TYPEERR, "__await__() must return an iterator, not %t", r);
+        return err(T_TYPEERR, "%t.__await__() must return an iterator, not %t", v, r);
     }
     return r;
 }
@@ -1121,10 +1139,10 @@ pub func resolve_bases(bases: uint64): uint64 {
         if (r == 0) {
             return 0;
         }
-        let l = to_list(r);
-        if (l == 0) {
-            return 0;
+        if (kind(un(r)) != K_TUPLE) {
+            return err(T_TYPEERR, "__mro_entries__ must return a tuple");
         }
+        let l = un(r);
         for (var j: uint64 = 0; j < seq_n(l); j = j + 1) {
             if (not is_class(seq_at(l, j))) {
                 return err(T_TYPEERR, "bases must be types");
@@ -1281,6 +1299,18 @@ pub func new_type(meta: uint64, name: uint64, bases: uint64, ns: uint64, kv: uin
         }
     }
     let orig = not all_classes(bases);
+    for (var i: uint64 = 0; orig and i < seq_n(bases); i = i + 1) {
+        let b = seq_at(bases, i);
+        if (not is_class(b)) {
+            let f = getattr_opt(b, S___mro_entries__);
+            if (f == 1) {
+                return 0;
+            }
+            if (f != 0) {
+                return err(T_TYPEERR, "type() doesn't support MRO entry resolution; use types.new_class()");
+            }
+        }
+    }
     let bs = resolve_bases(bases);
     if (bs == 0) {
         return 0;
@@ -1343,10 +1373,10 @@ pub func new_type(meta: uint64, name: uint64, bases: uint64, ns: uint64, kv: uin
     let f1 = d_name(d, S___init_subclass__);
     let f2 = d_name(d, S___class_getitem__);
     if (kind(f1) == K_FUNC) {
-        d_put(d, S___init_subclass__, cell1(K_CLASSM, f1));
+        d_put(d, S___init_subclass__, cell2(K_CLASSM, f1, 0));
     }
     if (kind(f2) == K_FUNC) {
-        d_put(d, S___class_getitem__, cell1(K_CLASSM, f2));
+        d_put(d, S___class_getitem__, cell2(K_CLASSM, f2, 0));
     }
     let sl = d_name(d, S___slots__);
     var all = true;
@@ -1425,7 +1455,11 @@ pub func new_type(meta: uint64, name: uint64, bases: uint64, ns: uint64, kv: uin
     let vals = d_copy_items(d);
     for (var i: uint64 = 0; i < seq_n(vals); i = i + 2) {
         let v = seq_at(vals, i + 1);
-        if (is_inst(v)) {
+        if (kind(v) == K_PROPERTY) {
+            bufSetU64(v, 5, seq_at(vals, i));
+        } else if (is_inst(v) and i_payload(v) != 0 and kind(i_payload(v)) == K_PROPERTY and user_dunder(v, S___set_name__) == 0) {
+            bufSetU64(i_payload(v), 5, seq_at(vals, i));
+        } else if (is_inst(v)) {
             let f = has(v, S___set_name__);
             if (f == 1) {
                 return 0;

@@ -16,6 +16,9 @@ __all__ = ['commonprefix', 'exists', 'getatime', 'getctime', 'getmtime',
 # This is false for dangling symbolic links on systems that support them.
 def exists(path):
     """Test whether a path exists.  Returns False for broken symbolic links"""
+    if path.__class__ is bool:
+        import warnings
+        warnings.warn("bool is used as a file descriptor", RuntimeWarning, stacklevel=2)
     try:
         return os._kind(path) != 0  # Impy: os.stat reads the file for its size
     except (OSError, ValueError):

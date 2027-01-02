@@ -808,7 +808,10 @@ class Builder {
           }
         }
       }
-      this.visit(f0(n));
+      # `(name): annotation` alone does not make the name local
+      if (f3(n) == 1 or f2(n) > 0 or kind(f0(n)) != NAME) {
+        this.visit(f0(n));
+      }
       if (f2(n) > 0) {
         this.visit(f2(n));
       }

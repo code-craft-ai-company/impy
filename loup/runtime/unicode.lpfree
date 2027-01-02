@@ -353,7 +353,7 @@ pub func final_sigma(p: uint64, n: uint64, i: uint64): bool {
     j = i + 2;
     while (j < n) {
         let c = char_at(p + j);
-        if (ucased(c)) {
+        if (c != 0x345 and ucased(c)) {
             return false;
         }
         if (c != C_QUOTE and c != 0x2019 and c != 0xAD and c != 0x345) {

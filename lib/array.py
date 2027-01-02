@@ -1,6 +1,7 @@
 """Arrays of numbers. The items are a list; the bytes are made when asked for."""
-import sys, _struct
+import sys, _rt, _struct
 from _buffer import as_bytes
+_index = _rt.index
 typecodes = ("b", "B", "u", "w", "h", "H", "i", "I", "l", "L", "q", "Q", "e", "f", "d", "Zf", "Zd")
 _SIZE = {"b": 1, "B": 1, "u": 4, "w": 4, "h": 2, "H": 2, "i": 4, "I": 4, "l": 8, "L": 8, "q": 8, "Q": 8, "e": 2, "f": 4, "d": 8, "Zf": 8, "Zd": 16}
 _CODE = {"l": "q", "L": "Q", "Zf": "F", "Zd": "D"}
@@ -32,7 +33,7 @@ class array:
             if len(x) != 1: raise TypeError(f"array item must be a string of length 1, not a string of length {len(x)}")
             return str(x)
         if not hasattr(x, "__index__"): raise TypeError(f"'{type(x).__name__}' object cannot be interpreted as an integer")
-        x = int(x.__index__()); b = _SIZE[t] * 8; lo, hi = (0, (1 << b) - 1) if t.isupper() else (-(1 << b - 1), (1 << b - 1) - 1)
+        x = _index(x); b = _SIZE[t] * 8; lo, hi = (0, (1 << b) - 1) if t.isupper() else (-(1 << b - 1), (1 << b - 1) - 1)
         if x < lo: raise OverflowError("can't convert negative int to unsigned" if t in "LQI" else f"{_NAME.get(t, 'int')} is less than minimum")
         if x > hi: raise OverflowError("int too big to convert" if t in "lLqQ" else f"{_NAME.get(t, 'int')} is greater than maximum")
         return x
@@ -107,7 +108,7 @@ class array:
         z = _SIZE[self._t]; i = a // z; e = -(-(a + len(v)) // z); o = bytearray(self._get(i * z, e * z)); o[a - i * z:a - i * z + len(v)] = v
         n = self._new([]); n.frombytes(o); self._l[i:e] = n._l
     def __len__(self): return len(self._l)
-    def __iter__(self): return iter(self._l)
+    def __iter__(self): return _rt.iter_over(self._l, self)
     def __getitem__(self, i):
         if isinstance(i, slice): return self._new(self._l[i])
         if not hasattr(i, "__index__"): raise TypeError("array indices must be integers")

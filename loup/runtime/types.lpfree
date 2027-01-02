@@ -18,6 +18,7 @@ pub var g_ncodes: uint64 = 0;
 pub var g_modules: uint64 = 0; # dict objects: every module of the program
 pub var g_loaded: uint64 = 0; # those that have been imported, which is `sys.modules`
 pub var g_builtins: uint64 = 0;
+pub var g_bslots: uint64 = 0; # the statics that hold builtins: for each its name and its number
 pub var g_code_objects: uint64 = 0; # by code
 pub var g_reprs: uint64 = 0; # list of what is being printed, to stop at cycles
 

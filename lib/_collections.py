@@ -207,8 +207,16 @@ class OrderedDict(dict):
     def popitem(self, last=True):
         if not self: raise KeyError("dictionary is empty")
         k = next(dict.__reversed__(self) if last else dict.__iter__(self)); return k, dict.pop(self, k)
-    def copy(self): r = self.__class__(self); r.__dict__.update(self.__dict__); return r
-    def __eq__(self, o): return dict.__eq__(self, o) and list(dict.__iter__(self)) == list(dict.__iter__(o)) if isinstance(o, OrderedDict) else dict.__eq__(self, o)
+    def copy(self):
+        n = len(self); r = self.__class__(self)
+        if len(self) != n: raise RuntimeError("OrderedDict mutated during iteration")
+        r.__dict__.update(self.__dict__); return r
+    def __eq__(self, o):
+        if not isinstance(o, OrderedDict): return dict.__eq__(self, o)
+        if not dict.__eq__(self, o): return False
+        a = list(dict.__iter__(self)); b = list(dict.__iter__(o)); r = a == b; c = list(dict.__iter__(self))
+        if len(a) != len(c) or any([x is not y for x, y in zip(a, c)]): raise RuntimeError("OrderedDict mutated during iteration")
+        return r
     def __ne__(self, o): r = self == o; return r if r is NotImplemented else not r
     __hash__ = None
     def __or__(self, o):

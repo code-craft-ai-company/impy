@@ -5,7 +5,7 @@
 
 from mem import (copyb, eqb, si, stop, ui, unbits, zerow);
 from hooks import (h_import_module, h_call, h_to_int);
-from names import (S_object, C_0, C_1, C_9, C_BANG, C_CARET, C_COLON, C_COMMA, C_DOT, C_EQUALS, C_GT, C_HASH, C_LBRACE, C_LBRACKET, C_LPAREN, C_LT, C_MINUS, C_PERCENT, C_PLUS, C_QUERY, C_QUOTE, C_RBRACE, C_RBRACKET, C_RPAREN, C_SEMI, C_STAR, C_UE, C_UF, C_UG, C_UL, C_UNDER, C_UX, C_a, C_b, C_c, C_d, C_e, C_f, C_g, C_h, C_i, C_j, C_l, C_n, C_o, C_r, C_s, C_u, C_x, C_z, S___float__, S___format__, S___getitem__, S___index__, S___int__, S___missing__, S__empty, S_backslashreplace, S_count, S_encoding, S_errors, S_ignore, S_keepends, S_maxsplit, S_replace, S_sep, S_strict, S_tabsize, S_xmlcharrefreplace);
+from names import (S_zfill, S_expandtabs, S___bytes__, S_strip, S_lstrip, S_rstrip, S_object, C_0, C_1, C_9, C_BANG, C_CARET, C_COLON, C_COMMA, C_DOT, C_EQUALS, C_GT, C_HASH, C_LBRACE, C_LBRACKET, C_LPAREN, C_LT, C_MINUS, C_PERCENT, C_PLUS, C_QUERY, C_QUOTE, C_RBRACE, C_RBRACKET, C_RPAREN, C_SEMI, C_STAR, C_UE, C_UF, C_UG, C_UL, C_UNDER, C_UX, C_a, C_b, C_c, C_d, C_e, C_f, C_g, C_h, C_i, C_j, C_l, C_n, C_o, C_r, C_s, C_u, C_x, C_z, S___float__, S___format__, S___getitem__, S___index__, S___int__, S___missing__, S__empty, S_backslashreplace, S_count, S_encoding, S_errors, S_ignore, S_keepends, S_maxsplit, S_replace, S_sep, S_strict, S_tabsize, S_xmlcharrefreplace);
 from value import (intern_lit, K_MODULE, K_RANGE, tuple_of, g_nogc, T_MEMERR, MOST, tuple2, FALSE, K_BYTES, K_COMPLEX, K_LIST, K_STR, K_TUPLE, NOLIMIT, NONE, TAG, TRUE, T_INDEXERR, T_LOOKUPERR, T_OVERFLOW, T_STR, T_TYPEERR, T_UNIDECERR, T_UNIENCERR, T_VALUEERR, ascii_str, builder, built, by_n, by_p, char_at, char_len, cls, count_chars, drop_builder, ends, flags, flt, g_exc, g_sp, intern, intern_at, is_ascii, is_f, is_lit, is_seq, is_str, kind, known, lit, push, put, putb, putc, putl, putn, puts, putu, putx, reverse, schars, seq_at, seq_n, seq_p, sn, sp, str_char, str_of, str_room, tuple3, vb, vbytes, vi32, vlist, vtuple, w1, w2);
 from dict import (d_name, MISSING, d_get, d_key, d_n, d_set, d_val, is_dict, vdict);
 from types import (m_state, g_modules, is_inst, i_d, make_exc, err, err_str, exc_is, key_err, lookup, tname, un, user_dunder);
@@ -57,7 +57,13 @@ pub func sarg(v: uint64, what: string): uint64 {
     }
     let o = builder();
     putl(o, what);
-    putl(o, " must be str, not ");
+    if (what.byteLength() == 0) {
+        putl(o, "must be str, not ");
+    } else if (what.byteLength() < 32) {
+        putl(o, " must be str, not ");
+    } else { # a whole sentence
+        putb(o, 32);
+    }
     if (v == NONE) {
         putl(o, "None");
     } else {
@@ -116,7 +122,7 @@ pub func bounds(a: uint64, n: uint64): uint64 {
 # str.find and str.rfind: the character index as an int, -1 when absent.
 @overflowWrapping
 pub func str_find(a: uint64, n: uint64, rev: bool): uint64 {
-    let sub = sarg(bufGetU64(a, 1), "find() argument");
+    let sub = sarg(bufGetU64(a, 1), "find() argument 1");
     if (sub == 0) {
         return 0;
     }
@@ -230,9 +236,9 @@ pub func str_affix(a: uint64, n: uint64, end: bool): uint64 {
     }
     for (var i: uint64 = 0; i < seq_n(x); i = i + 1) {
         let s = sarg(seq_at(x, i), if (end) {
-            "endswith"
+            "tuple for endswith must only contain str, not"
         } else {
-            "startswith"
+            "tuple for startswith must only contain str, not"
         });
         if (s == 0) {
             return 0;
@@ -298,9 +304,15 @@ pub func str_strip(a: uint64, n: uint64, left: bool, right: bool): uint64 {
     let c = argor(a, n, 1, NONE);
     var set: uint64 = 0;
     if (c != NONE) {
-        let t = sarg(c, "strip arg");
-        if (t == 0) {
-            return 0;
+        let t = un(c);
+        if (not is_str(t)) {
+            return err(T_TYPEERR, "%s arg must be None or str", if (left and right) {
+                S_strip
+            } else if (left) {
+                S_lstrip
+            } else {
+                S_rstrip
+            });
         }
         set = t;
     }
@@ -576,7 +588,7 @@ pub func str_replace(a: uint64, n: uint64, kw: uint64): uint64 {
 
 @overflowWrapping
 pub func str_partition(a: uint64, rev: bool): uint64 {
-    let s = sarg(bufGetU64(a, 1), "separator");
+    let s = sarg(bufGetU64(a, 1), "");
     if (s == 0) {
         return 0;
     }
@@ -646,7 +658,7 @@ pub func str_just(a: uint64, n: uint64, al: uint64): uint64 {
     let s = bufGetU64(a, 0);
     var c: uint64 = 32;
     if (n > 2) {
-        let f = sarg(bufGetU64(a, 2), "fill");
+        let f = sarg(bufGetU64(a, 2), "The fill character must be a unicode character, not");
         if (f == 0) {
             return 0;
         }
@@ -893,6 +905,9 @@ pub func str_maketrans(a: uint64, n: uint64): uint64 {
             if (k == 0) {
                 continue;
             }
+            if (not is_str(k) and as_int(k) == 0) {
+                return err(T_TYPEERR, "keys in translate table mustbe strings or integers");
+            }
             if (is_str(k) and schars(k) != 1) {
                 return err(T_VALUEERR, "string keys in translate table must be of length 1");
             }
@@ -907,11 +922,11 @@ pub func str_maketrans(a: uint64, n: uint64): uint64 {
         }
         return d;
     }
-    let s = sarg(x, "maketrans arg");
-    if (s == 0) {
-        return 0;
+    if (not is_str(x)) {
+        return err(T_TYPEERR, "first maketrans argument must be a string if there is a second argument");
     }
-    let t = sarg(bufGetU64(a, 1), "maketrans arg");
+    let s = x;
+    let t = sarg(bufGetU64(a, 1), "maketrans() argument 2");
     if (t == 0) {
         return 0;
     }
@@ -929,7 +944,7 @@ pub func str_maketrans(a: uint64, n: uint64): uint64 {
         q = q + char_len(q);
     }
     if (n > 2) {
-        let z = sarg(bufGetU64(a, 2), "maketrans arg");
+        let z = sarg(bufGetU64(a, 2), "maketrans() argument 3");
         if (z == 0) {
             return 0;
         }
@@ -1754,14 +1769,23 @@ pub func ascii(s: uint64): uint64 {
 
 # str.format. `g_auto` counts the automatic fields: -1 once explicit numbers were used.
 pub var g_auto: int = 0;
+var g_mapping: uint64 = 0; # what `format_map` looks names up in
 
 @overflowWrapping
 pub func str_format(f: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
+    return str_format_in(f, a, n, kw, 0);
+}
+
+@overflowWrapping
+func str_format_in(f: uint64, a: uint64, n: uint64, kw: uint64, map: uint64): uint64 {
     let had = g_auto;
+    let was = g_mapping;
     g_auto = 0;
+    g_mapping = map;
     let o = builder();
     let r = put_format(o, sp(f), sn(f), a, n, kw, 0);
     g_auto = had;
+    g_mapping = was;
     return if (r == 0) {
         (0 as uint64)
     } else {
@@ -1799,7 +1823,15 @@ pub func field_value(p: uint64, n: uint64, a: uint64, na: uint64, kw: uint64): u
         e = e + 1;
     }
     var v: uint64 = 0;
-    if (e == 0 or all_digits(p, e)) {
+    if (g_mapping != 0) {
+        if (e == 0 or all_digits(p, e)) {
+            return err(T_VALUEERR, "Format string contains positional fields");
+        }
+        v = getitem(g_mapping, str_of(p, e));
+        if (v == 0) {
+            return 0;
+        }
+    } else if (e == 0 or all_digits(p, e)) {
         var i: uint64 = 0;
         if (e == 0) {
             if (g_auto < 0) {
@@ -1812,6 +1844,9 @@ pub func field_value(p: uint64, n: uint64, a: uint64, na: uint64, kw: uint64): u
                 return err(T_VALUEERR, "cannot switch from automatic field numbering to manual field specification");
             }
             g_auto = 0 - 1;
+            if (e > 18) {
+                return err(T_VALUEERR, "Too many decimal digits in format string");
+            }
             i = small_num(p, e);
         }
         if (i >= na) {
@@ -1849,6 +1884,12 @@ pub func field_value(p: uint64, n: uint64, a: uint64, na: uint64, kw: uint64): u
         if (e == n) {
             return err(T_VALUEERR, "Missing ']' in format string");
         }
+        if (e == st) {
+            return err(T_VALUEERR, "Empty attribute in format string");
+        }
+        if (e - st > 18 and all_digits(p + st, e - st)) {
+            return err(T_VALUEERR, "Too many decimal digits in format string");
+        }
         let y = getitem(v, if (all_digits(p + st, e - st)) {
             TAG | small_num(p + st, e - st)
         } else {
@@ -1868,7 +1909,7 @@ pub func field_value(p: uint64, n: uint64, a: uint64, na: uint64, kw: uint64): u
 
 @overflowWrapping
 pub func put_format(o: uint64, f: uint64, n: uint64, a: uint64, na: uint64, kw: uint64, depth: uint64): uint64 {
-    if (depth > 2) {
+    if (depth > 1) {
         return err(T_VALUEERR, "Max string recursion exceeded");
     }
     var i: uint64 = 0;
@@ -1887,50 +1928,37 @@ pub func put_format(o: uint64, f: uint64, n: uint64, a: uint64, na: uint64, kw: 
         if (c == C_RBRACE) {
             return err(T_VALUEERR, "Single '}' encountered in format string");
         }
-        var j = i + 1;
-        var d: uint64 = 1;
-        var br: int = 0;
-        var cut: uint64 = 0;
+        let st = i + 1;
+        if (st == n) {
+            return err(T_VALUEERR, "Single '{' encountered in format string");
+        }
+        var j = st; # to the end of the field's name
         while (j < n) {
             let x = bufGetU8(f, j);
+            if (x == C_RBRACE or x == C_COLON or x == C_BANG) {
+                break;
+            }
             if (x == C_LBRACE) {
-                d = d + 1;
-            } else if (x == C_RBRACE) {
-                d = d - 1;
-                if (d == 0) {
-                    break;
-                }
-            } else if (cut == 0) {
-                if (x == C_LBRACKET) {
-                    br = br + 1;
-                } else if (x == C_RBRACKET) {
-                    br = br - 1;
-                } else if (br == 0 and (x == C_COLON or x == C_BANG)) {
-                    cut = j;
+                return err(T_VALUEERR, "unexpected '{' in field name");
+            }
+            if (x == C_LBRACKET) {
+                while (j < n and bufGetU8(f, j) != C_RBRACKET) {
+                    j = j + 1;
                 }
             }
             j = j + 1;
         }
-        if (j == n) {
-            return if (n == i + 1) {
-                err(T_VALUEERR, "Single '{' encountered in format string")
-            } else {
-                err(T_VALUEERR, "expected '}' before end of string")
-            };
+        if (j >= n) {
+            return err(T_VALUEERR, "expected '}' before end of string");
         }
-        if (cut == 0) {
-            cut = j;
-        }
-        let st = i + 1;
-        i = j + 1;
+        let cut = j;
         var conv: uint64 = 0;
-        var spec = cut;
-        if (cut < j and bufGetU8(f, cut) == C_BANG) {
-            let x = if (cut + 1 < j) {
-                char_at(f + cut + 1)
-            } else {
-                (32 as uint64)
-            };
+        if (bufGetU8(f, j) == C_BANG) {
+            j = j + 1;
+            if (j == n) {
+                return err(T_VALUEERR, "end of string while looking for conversion specifier");
+            }
+            let x = char_at(f + j);
             conv = if (x == C_s) {
                 (1 as uint64)
             } else if (x == C_r) {
@@ -1938,22 +1966,44 @@ pub func put_format(o: uint64, f: uint64, n: uint64, a: uint64, na: uint64, kw: 
             } else if (x == C_a) {
                 (3 as uint64)
             } else {
-                (9 as uint64)
+                x + 9
             };
-            if (conv == 9) {
-                return err(T_VALUEERR, "Unknown conversion specifier %c", x);
+            j = j + char_len(f + j);
+            if (j == n) {
+                return err(T_VALUEERR, "unmatched '{' in format spec");
             }
-            spec = cut + 2;
-            if (spec < j and bufGetU8(f, spec) != C_COLON) {
+            if (bufGetU8(f, j) != C_COLON and bufGetU8(f, j) != C_RBRACE) {
                 return err(T_VALUEERR, "expected ':' after conversion specifier");
             }
         }
-        if (spec < j) {
-            spec = spec + 1;
+        var spec = j;
+        if (bufGetU8(f, j) == C_COLON) {
+            spec = j + 1;
+            var d: uint64 = 1;
+            j = spec;
+            while (j < n) {
+                let x = bufGetU8(f, j);
+                if (x == C_LBRACE) {
+                    d = d + 1;
+                } else if (x == C_RBRACE) {
+                    d = d - 1;
+                    if (d == 0) {
+                        break;
+                    }
+                }
+                j = j + 1;
+            }
+            if (j == n) {
+                return err(T_VALUEERR, "unmatched '{' in format spec");
+            }
         }
+        i = j + 1;
         let v = field_value(f + st, cut - st, a, na, kw);
         if (v == 0) {
             return 0;
+        }
+        if (conv > 3) {
+            return err(T_VALUEERR, "Unknown conversion specifier %c", conv - 9);
         }
         let u = convert(v, conv);
         if (u == 0) {
@@ -1979,28 +2029,7 @@ pub func put_format(o: uint64, f: uint64, n: uint64, a: uint64, na: uint64, kw: 
 
 @overflowWrapping
 pub func str_format_map(s: uint64, m: uint64): uint64 {
-    let l = to_list(m);
-    if (l == 0) {
-        return 0;
-    }
-    let k = seq_n(l);
-    let from_sp = g_sp;
-    let p = args_room(k);
-    zerow(p, k);
-    for (var i: uint64 = 0; i < k; i = i + 1) {
-        let v = getitem(m, seq_at(l, i));
-        if (v == 0) {
-            g_sp = from_sp;
-            return 0;
-        }
-        bufSetU64(p, i, v);
-        if (is_str(seq_at(l, i))) {
-            bufSetU64(seq_p(l), i, intern(seq_at(l, i)));
-        }
-    }
-    let r = str_format(s, p, 0, l);
-    g_sp = from_sp;
-    return r;
+    return str_format_in(s, 0, 0, 0, m);
 }
 
 # ---------------------------------------------------------------- %
@@ -2146,7 +2175,7 @@ pub func percent(fs: uint64, arg: uint64): uint64 {
                 i = i + 1;
             }
             if (i == len) {
-                return err(T_VALUEERR, "incomplete format key");
+                return err(T_VALUEERR, "stray %% or incomplete format key at position %d", start);
             }
             key = str_of(f + st, i - st);
             i = i + 1;
@@ -2228,7 +2257,7 @@ pub func percent(fs: uint64, arg: uint64): uint64 {
                 bufSetU64(w, 5, swidth(w) * 10 + bufGetU8(f, i) - 48);
                 i = i + 1;
                 if (swidth(w) > 1000000000) {
-                    return err(T_VALUEERR, "width too big");
+                    return err(T_VALUEERR, "width too big at position %d", start);
                 }
             }
         }
@@ -2263,7 +2292,7 @@ pub func percent(fs: uint64, arg: uint64): uint64 {
                     p = p * 10 + bufGetU8(f, i) - 48;
                     i = i + 1;
                     if (p > 1000000000) {
-                        return err(T_VALUEERR, "precision too big");
+                        return err(T_VALUEERR, "precision too big at position %d", start);
                     }
                 }
                 bufSetU64(w, 7, p + 1);
@@ -2311,6 +2340,36 @@ pub func percent(fs: uint64, arg: uint64): uint64 {
                 } else {
                     raw
                 };
+            }
+            if (raw != 0 and (t == C_s or t == C_b) and not (key != 0 and is_str(un(v)))) {
+                let y = if (key != 0) {
+                    v
+                } else if (kind(raw) == K_TUPLE) {
+                    seq_at(raw, used - 1)
+                } else {
+                    raw
+                };
+                var b = buffer_of(y);
+                if (b == 0) {
+                    return 0;
+                }
+                if (kind(b) != K_BYTES) {
+                    let g = has(y, S___bytes__);
+                    if (g == 1) {
+                        return 0;
+                    }
+                    if (g == 0) {
+                        return percent_bad(key, tup, used, C_b, "a bytes-like object, or an object that implements __bytes__", y);
+                    }
+                    b = un(dcall0(y, g));
+                    if (b == 0) {
+                        return 0;
+                    }
+                    if (kind(b) != K_BYTES) {
+                        return err(T_TYPEERR, "__bytes__ returned non-bytes (type %t)", b);
+                    }
+                }
+                v = bytes_up(b);
             }
             let x = convert(v, if (t == C_r and raw == 0) {
                 (2 as uint64)
@@ -2418,6 +2477,31 @@ pub func percent(fs: uint64, arg: uint64): uint64 {
             let u = un(v);
             var x = u;
             if (is_str(u)) {
+                if (raw != 0) {
+                    let y = if (key != 0) {
+                        u
+                    } else if (kind(raw) == K_TUPLE) {
+                        seq_at(raw, used - 1)
+                    } else {
+                        raw
+                    };
+                    if (key == 0 and kind(un(y)) != K_BYTES) {
+                        return percent_bad(key, tup, used, t, "an integer in range(256) or a single byte", y);
+                    }
+                    if (schars(u) != 1) {
+                        let b = builder();
+                        put_place(b, key, tup, used);
+                        putl(b, ": %c requires an integer in range(256) or a single byte, not a ");
+                        puts(b, if (key == 0) {
+                            tname(y)
+                        } else {
+                            lit("bytes")
+                        });
+                        putl(b, " object of length ");
+                        putu(b, schars(u));
+                        return err_str(T_TYPEERR, built(b));
+                    }
+                }
                 if (schars(u) != 1) {
                     let b = builder();
                     put_place(b, key, tup, used);
@@ -2449,7 +2533,11 @@ pub func percent(fs: uint64, arg: uint64): uint64 {
         }
     }
     if (not mapped and used < total and (tup or not (is_dict(un(arg)) or kind(un(arg)) == K_LIST or kind(un(arg)) == K_RANGE or raw == 0 and kind(un(arg)) == K_BYTES or user_dunder(arg, S___getitem__) != 0))) {
-        return err(T_TYPEERR, "not all arguments converted during string formatting (required %d, got %d)", used, total);
+        return if (raw == 0) {
+            err(T_TYPEERR, "not all arguments converted during string formatting (required %d, got %d)", used, total)
+        } else {
+            err(T_TYPEERR, "not all arguments converted during bytes formatting (required %d, got %d)", used, total)
+        };
     }
     return built(o);
 }
@@ -2675,8 +2763,21 @@ pub func bytes_via(name: uint64, a: uint64, n: uint64, kw: uint64, num: bool, ju
         let x = bufGetU64(a, i);
         var y = x;
         if (just) {
-            if (kind(un(x)) == K_BYTES) {
+            if (i == 2) {
+                if (kind(un(x)) != K_BYTES or by_n(un(x)) != 1) {
+                    g_sp = from_sp;
+                    return if (kind(un(x)) != K_BYTES) {
+                        err(T_TYPEERR, "%s() argument 2 must be a byte string of length 1, not %t", name, x)
+                    } else {
+                        err(T_TYPEERR, "%s(): argument 2 must be a byte string of length 1, not a %t object of length %d", name, x, by_n(un(x)))
+                    };
+                }
                 y = bytes_up(un(x));
+            }
+        } else if (name == S_zfill or name == S_expandtabs) {
+            if (is_str(un(x))) {
+                g_sp = from_sp;
+                return err(T_TYPEERR, "'%t' object cannot be interpreted as an integer", x);
             }
         } else if (i == 1 or two or i >= n) {
             y = up_arg(x, num and i == 1);
@@ -2700,7 +2801,6 @@ pub func bytes_via(name: uint64, a: uint64, n: uint64, kw: uint64, num: bool, ju
 
 @overflowWrapping
 pub func bytes_percent(f: uint64, arg: uint64): uint64 {
-    let want = find(by_p(f), by_n(f), sp(lit("%s")), 2) != MISSING or find(by_p(f), by_n(f), sp(lit("%b")), 2) != MISSING;
     let n = if (kind(arg) == K_TUPLE) {
         seq_n(arg)
     } else {
@@ -2715,9 +2815,6 @@ pub func bytes_percent(f: uint64, arg: uint64): uint64 {
             arg
         };
         let u = un(x);
-        if (is_str(u) and want) {
-            return err(T_TYPEERR, "format argument: %%b requires a bytes-like object, or an object that implements __bytes__, not str");
-        }
         bufSetU64(seq_p(t), i, if (kind(u) == K_BYTES) {
             bytes_up(u)
         } else {
@@ -2756,9 +2853,13 @@ pub func bytes_like(v: uint64): uint64 {
     }
     let r = vbytes(seq_n(l), 0);
     for (var i: uint64 = 0; i < seq_n(l); i = i + 1) {
-        let x = index(seq_at(l, i));
+        var x = index(seq_at(l, i));
         if (g_exc != 0) {
-            return 0;
+            if (not exc_is(T_OVERFLOW)) {
+                return 0;
+            }
+            g_exc = 0;
+            x = 256;
         }
         if (x > 255) {
             return err(T_VALUEERR, "bytes must be in range(0, 256)");

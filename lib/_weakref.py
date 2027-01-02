@@ -11,7 +11,7 @@ class ReferenceType:
                 r = _rt.weak_get(h)
                 if type(r) is ReferenceType and r._c is None and r() is ob: return r
         self = object.__new__(cls); self._h = _rt.weak_new(ob); self._c = callback; self._hash = None
-        _all.setdefault(id(ob), []).append(_rt.weak_new(self))
+        _all.setdefault(id(ob), []).append(_rt.weak_new(self, 1))
         if callback is not None: _waiting.append(self)
         return self
     def __init__(self, ob, callback=None, /): pass
@@ -50,6 +50,9 @@ def _refs(ob):
     l = [r for h in _all.get(id(ob), ()) if (r := _rt.weak_get(h)) is not None]
     l = [r for r in l if _to(r) is ob]
     return sorted(l, key=lambda r: (type(r) not in (ReferenceType, ProxyType, CallableProxyType) or object.__getattribute__(r, "_c") is not None, type(r) is not ReferenceType))
+def _first(ob):
+    l = _refs(ob); return l[0] if l and type(l[0]) is ReferenceType and l[0]._c is None else None
+_keep = _first  # the runtime looks for `_first` when asked for `__weakref__`
 def getweakrefs(ob, /): return _refs(ob)
 def getweakrefcount(ob, /): return len(_refs(ob))
 def _remove_dead_weakref(d, key):
@@ -95,6 +98,6 @@ def proxy(ob, callback=None, /):
             r = _rt.weak_get(h)
             if type(r) in (ProxyType, CallableProxyType) and object.__getattribute__(r, "_c") is None and _to(r) is ob: return r
     p = object.__new__(CallableProxyType if callable(ob) else ProxyType); object.__setattr__(p, "_h", _rt.weak_new(ob))
-    object.__setattr__(p, "_c", callback); _all.setdefault(id(ob), []).append(_rt.weak_new(p))
+    object.__setattr__(p, "_c", callback); _all.setdefault(id(ob), []).append(_rt.weak_new(p, 1))
     if callback is not None: _waiting.append(p)
     return p

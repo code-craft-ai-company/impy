@@ -43,7 +43,7 @@ pub const K_ITER: uint64 = 17; # u32 which (an I_ number), four values
 pub const K_RANGE: uint64 = 18; # start, stop, step as 64-bit integers; as int objects if the flag is set, for those beyond 62 bits
 pub const K_SLICE: uint64 = 19; # three values
 pub const K_MODULE: uint64 = 20; # u32 address of the globals, table, slot numbers, name, file, u32 state, u32 code
-pub const K_PROPERTY: uint64 = 21; # four values
+pub const K_PROPERTY: uint64 = 21; # five values
 pub const K_STATICM: uint64 = 22; # function
 pub const K_CLASSM: uint64 = 23; # function
 pub const K_SUPER: uint64 = 24; # class, object, class of the object
@@ -504,6 +504,18 @@ pub func cell4(k: uint64, a: uint64, b: uint64, c: uint64, d: uint64): uint64 {
     bufSetU64(v, 2, b);
     bufSetU64(v, 3, c);
     bufSetU64(v, 4, d);
+    return v;
+}
+
+# A property: its functions, its documentation or None, and its name or 0.
+@overflowWrapping
+pub func vprop(a: uint64, b: uint64, c: uint64, d: uint64, name: uint64): uint64 {
+    let v = obj(K_PROPERTY, 48);
+    bufSetU64(v, 1, a);
+    bufSetU64(v, 2, b);
+    bufSetU64(v, 3, c);
+    bufSetU64(v, 4, d);
+    bufSetU64(v, 5, name);
     return v;
 }
 

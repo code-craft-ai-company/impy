@@ -1,6 +1,7 @@
 @mode(host.dual)
 # Code generation: the syntax tree of a module to Wasm functions that call the runtime.
 from tree import (ATTR, AWAIT, BINOP, BOOL, BOOLOP, BYTES, CALL, COMPARE, DICT, DICTCOMP, ELLIPSIS, FINTERP, FLIT, FSTRING, GENEXP, IFEXP, LAMBDA, LIST, LISTCOMP, NAME, NONE, NUM, P_AS, P_CLASS, P_KW, P_MAP, P_OR, P_SEQ, P_SINGLE, P_STAR, P_VALUE, SET, SETCOMP, SLICE, STARRED, STR, SUBSCRIPT, S_ANN, S_ASSERT, S_ASSIGN, S_AUG, S_BREAK, S_CLASS, S_CONTINUE, S_DEF, S_DELETE, S_EXPR, S_FOR, S_FROM, S_GLOBAL, S_IF, S_IMPORT, S_MATCH, S_NONLOCAL, S_PASS, S_RAISE, S_RETURN, S_TRY, S_TYPE, S_WHILE, S_WITH, T, TSTRING, TUPLE, TYPEVAR, TYPEVARTUPLE, UNARY, WALRUS, YIELD, YIELDFROM, Y_ANNOTATE, Y_CLASS, Y_CLASSDICT, Y_DEBUG, Y_DOT0, Y_DOTFORMAT, Y_DOTNS, Y_DOTTP, Y_STAR, Y_SUPER, end, f0, f1, f2, f3, f4, f5, f6, f7, kind, li, ll, plain_params, start, text);
+from unparse import (unparse);
 from scope import (CLASS, K_ANNOT, K_BOUND, K_CLASSANN, K_DEFAULT, K_TPARAMS, Scope, Scopes, V_CELL, V_CLASS, V_CLASSDICT, V_FAST, V_GLOBAL, before, collect_ann, fn_annotations, mangle);
 from program import (C_BIG, C_BUILTIN, C_BYTES, C_COMPLEX, C_NAME, C_TEXT, Code, Module, Program);
 from ir import (CALL as W_CALL, DROP, ELSE, END, EXTEND32_S, EXTEND_U, FP, FUNC, Frame, GET, I32, I32_ADD, I32_EQ, I32_EQZ, I32_GE, I32_GT, I32_LE, I32_LT, I32_NE, I32_STORE, I64, I64_ADD, I64_AND, I64_EQ, I64_EQZ, I64_GEU, I64_LOAD, I64_LTU, I64_MUL, I64_NE, I64_OR, I64_STORE, I64_SUB, I64_XOR, IF, LA, LB, LM, LN, LT, LX, PC, RETURN, SET as W_SET, TEE, T_EMPTY, T_I32, T_I64, WRAP);
@@ -1886,6 +1887,12 @@ pub class Gen {
     this.op(RETURN);
     this.place(l);
   }
+  safe modifier func await_of(which: int): void {
+    this.i32(which);
+    this.rt("rt_await_of");
+    this.chk();
+    this.yield_from();
+  }
   safe modifier func await_(): void {
     this.rt("rt_await");
     this.chk();
@@ -2086,7 +2093,7 @@ pub class Gen {
     this.handler(h);
     let t = this.temps(1);
     this.dunder_call(it, "__anext__");
-    this.await_();
+    this.await_of(1);
     this.put(t);
     this.handler(old);
     this.jump(ok);
@@ -2269,7 +2276,7 @@ pub class Gen {
     this.i32(4);
     this.op(I32_NE);
     this.ji(l);
-    this.cstr(T.sym(this.m.src.slice(start(e), end(e)).decode()), C_TEXT);
+    this.cstr(T.sym(unparse(this.m.src, e)), C_TEXT);
     this.ret_value();
     this.place(l);
   }
@@ -2286,7 +2293,7 @@ pub class Gen {
     for (i in 0..n) {
       let e = l[2 * i + 1];
       this.at(e);
-      let s = T.sym(this.m.src.slice(start(e), end(e)).decode());
+      let s = T.sym(unparse(this.m.src, e));
       let v = b + 2 * i + 1;
       if (this.m.future_ann) {
         this.cstr(s, C_TEXT);
@@ -3418,7 +3425,7 @@ pub class Gen {
     this.rt("rt_exit");
     this.chk();
     if (a) {
-      this.await_();
+      this.await_of(3);
     }
     this.op(DROP);
     this.reset(this.f.tsp - 4);
@@ -3457,7 +3464,7 @@ pub class Gen {
       "__enter__"
     });
     if (a) {
-      this.await_();
+      this.await_of(2);
     }
     this.put(val);
     this.safe_();
@@ -3494,7 +3501,7 @@ pub class Gen {
     this.rt("rt_exit");
     this.chk();
     if (a) {
-      this.await_();
+      this.await_of(3);
     }
     this.truth();
     this.ji(swallow);

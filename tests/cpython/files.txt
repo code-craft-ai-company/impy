@@ -16,6 +16,7 @@ test_bool
 test_builtin
 test_bytes
 test_calendar
+test_call
 test_class
 test_cmath
 test_cmd
@@ -29,6 +30,7 @@ test_configparser
 test_contains
 test_context
 test_contextlib
+test_contextlib_async
 test_copy
 test_copyreg
 test_coroutines
@@ -44,6 +46,7 @@ test_dict
 test_dictcomps
 test_dictviews
 test_difflib
+test_dynamicclassattribute
 test_email.test__encoded_words
 test_email.test__header_value_parser
 test_email.test_contentmanager
@@ -78,11 +81,13 @@ test_gc
 test_generator_stop
 test_generators
 test_genericalias
+test_genericclass
 test_genericpath
 test_getopt
 test_gettext
 test_glob
 test_global
+test_grammar
 test_graphlib
 test_hash
 test_hashlib
@@ -128,12 +133,15 @@ test_mimetypes
 test_module
 test_named_expressions
 test_netrc
+test_ntpath
+test_nturl2path
 test_numeric_tower
 test_operator
 test_optparse
 test_ordered_dict
 test_patma
 test_pickle
+test_picklebuffer
 test_platform
 test_positional_only_arg
 test_posixpath
@@ -145,6 +153,7 @@ test_quopri
 test_raise
 test_random
 test_range
+test_re
 test_reprlib
 test_richcmp
 test_sched
@@ -163,6 +172,7 @@ test_string.test_string
 test_string.test_templatelib
 test_string_literals
 test_strptime
+test_strtod
 test_struct
 test_structseq
 test_subclassinit
@@ -184,6 +194,7 @@ test_typechecks
 test_types
 test_typing
 test_ucn
+test_unary
 test_unittest.test_assertions
 test_unittest.test_case
 test_unittest.test_functiontestcase
@@ -200,6 +211,7 @@ test_userstring
 test_utf8source
 test_uuid
 test_warnings
+test_wave
 test_weakref
 test_weakset
 test_with

@@ -1,0 +1,375 @@
+@mode(host.dual)
+# An expression as text, the way CPython's `Python/ast_unparse.c` writes it: what annotations are as strings.
+from tree import (ATTR, AWAIT, BINOP, BOOL, BOOLOP, BYTES, CALL, COMPARE, DICT, DICTCOMP, ELLIPSIS, FINTERP, FLIT, FSTRING, GENEXP, IFEXP, LAMBDA, LIST, LISTCOMP, NAME, NONE, NUM, SET, SETCOMP, SLICE, STARRED, STR, SUBSCRIPT, TSTRING, TUPLE, UNARY, WALRUS, YIELD, YIELDFROM, f0, f1, f2, f3, f4, kind, li, ll, start, end, text);
+# How tightly an operator binds.
+const TOP: int = 0;
+const TEST: int = 3;
+const NOT: int = 6;
+const CMP: int = 7;
+const FACTOR: int = 14;
+const POWER: int = 15;
+const P_AWAIT: int = 16;
+const ATOM: int = 17;
+const HEX: string = "0123456789abcdef";
+## A string literal; `b`: of bytes, one character each; `quote` 0: as `repr` chooses, else that one, for a part of an f-string.
+func quoted(s: string, b: bool, quote: int): string {
+  let q = if (quote > 0) {
+    quote
+  } else if (s.contains("'") and not s.contains("\"")) {
+    34
+  } else {
+    39
+  };
+  var o: list[int] = [];
+  for (i in 0..s.byteLength()) {
+    let c = s.byteAt(i);
+    if (c == q or c == 92) {
+      o.push(92);
+      o.push(c);
+    } else if (c == 10 or c == 13 or c == 9) {
+      o.push(92);
+      o.push(if (c == 10) {
+        110
+      } else if (c == 13) {
+        114
+      } else {
+        116
+      });
+    } else if (c < 32 or c == 127) {
+      o.push(92);
+      o.push(120);
+      o.push(HEX.byteAt(c / 16));
+      o.push(HEX.byteAt(c % 16));
+    } else {
+      o.push(c);
+      if (quote > 0 and (c == 123 or c == 125)) {
+        o.push(c);
+      }
+    }
+  }
+  let t = bytesFromInts(o).decode();
+  return if (quote > 0) {
+    t
+  } else if (q == 34) {
+    "\"" + t + "\""
+  } else {
+    "'" + t + "'"
+  };
+}
+func wrap(s: string, yes: bool): string {
+  return if (yes) {
+    "(" + s + ")"
+  } else {
+    s
+  };
+}
+class Writer {
+  let src: bytes;
+  new(src: bytes) {
+    this.src = src;
+  }
+  func list_(l: int, prec: int): string {
+    var o: list[string] = [];
+    for (i in 0..ll(l)) {
+      o.push(this.w(li(l, i), prec));
+    }
+    return o.join(", ");
+  }
+  func param(p: int): string {
+    return if (f2(p) > 0) {
+      text(f0(p)) + "=" + this.w(f2(p), TEST)
+    } else {
+      text(f0(p))
+    };
+  }
+  func params(p: int): string {
+    var o: list[string] = [];
+    if (p == 0) {
+      return "";
+    }
+    for (i in 0..ll(f0(p))) {
+      o.push(this.param(li(f0(p), i)));
+    }
+    if (ll(f0(p)) > 0) {
+      o.push("/");
+    }
+    for (i in 0..ll(f1(p))) {
+      o.push(this.param(li(f1(p), i)));
+    }
+    if (f2(p) > 0) {
+      o.push("*" + this.param(f2(p)));
+    } else if (ll(f3(p)) > 0) {
+      o.push("*");
+    }
+    for (i in 0..ll(f3(p))) {
+      o.push(this.param(li(f3(p), i)));
+    }
+    if (f4(p) > 0) {
+      o.push("**" + this.param(f4(p)));
+    }
+    return o.join(", ");
+  }
+  func clauses(l: int): string {
+    var o = "";
+    for (i in 0..ll(l)) {
+      let g = li(l, i);
+      let t = this.w(f0(g), TOP);
+      o = o + if (f3(g) == 1) {
+        " async for "
+      } else {
+        " for "
+      } + if (kind(f0(g)) == TUPLE and ll(f0(f0(g))) > 0) {
+        t.slice(1, t.len() - 1)
+      } else {
+        t
+      } + " in " + this.w(f1(g), TEST + 1);
+      for (j in 0..ll(f2(g))) {
+        o = o + " if " + this.w(li(f2(g), j), TEST + 1);
+      }
+    }
+    return o;
+  }
+  func fparts(l: int, q: int): string {
+    var o = "";
+    for (i in 0..ll(l)) {
+      let x = li(l, i);
+      if (kind(x) == FLIT) {
+        o = o + quoted(text(f0(x)), false, q);
+        continue;
+      }
+      if (f2(x) >= 0) {
+        o = o + quoted(text(f2(x)), false, q);
+      }
+      let e = this.w(f0(x), TEST);
+      let c = if (f1(x) == 0 and f2(x) >= 0 and f3(x) < 0) {
+        2
+      } else {
+        f1(x)
+      };
+      o = o + if (e.startsWith("{")) {
+        "{ "
+      } else {
+        "{"
+      } + e + ["", "!s", "!r", "!a"][c] + if (f3(x) < 0) {
+        ""
+      } else {
+        ":" + this.fparts(f3(x), q)
+      } + "}";
+    }
+    return o;
+  }
+  func fstring(l: int): string {
+    let a = this.fparts(l, 39);
+    return if (a.contains("'") and not a.contains("\"")) {
+      "\"" + this.fparts(l, 34) + "\""
+    } else {
+      "'" + a + "'"
+    };
+  }
+  pub func w(n: int, prec: int): string {
+    let k = kind(n);
+    if (k == NAME) {
+      return text(f0(n));
+    }
+    if (k == NUM) {
+      return if (f0(n) == 0) {
+        f1(n).to_string()
+      } else if (f0(n) == 1) {
+        text(f1(n))
+      } else {
+        this.src.slice(start(n), end(n)).decode().replace("_", "")
+      };
+    }
+    if (k == STR) {
+      return quoted(text(f0(n)), false, 0);
+    }
+    if (k == BYTES) {
+      return "b" + quoted(text(f0(n)), true, 0);
+    }
+    if (k == FSTRING) {
+      return "f" + this.fstring(f0(n));
+    }
+    if (k == TSTRING) {
+      return "t" + this.fstring(f0(n));
+    }
+    if (k == NONE) {
+      return "None";
+    }
+    if (k == BOOL) {
+      return if (f0(n) == 1) {
+        "True"
+      } else {
+        "False"
+      };
+    }
+    if (k == ELLIPSIS) {
+      return "...";
+    }
+    if (k == TUPLE) {
+      return "(" + this.list_(f0(n), TEST) + if (ll(f0(n)) == 1) {
+        ",)"
+      } else {
+        ")"
+      };
+    }
+    if (k == LIST) {
+      return "[" + this.list_(f0(n), TEST) + "]";
+    }
+    if (k == SET) {
+      return "{" + this.list_(f0(n), TEST) + "}";
+    }
+    if (k == DICT) {
+      var o: list[string] = [];
+      let c = f0(n);
+      for (i in 0..ll(c) / 2) {
+        let a = li(c, 2 * i);
+        let b = li(c, 2 * i + 1);
+        o.push(if (a == 0) {
+          "**" + this.w(b, 8)
+        } else {
+          this.w(a, TEST) + ": " + this.w(b, TEST)
+        });
+      }
+      return "{" + o.join(", ") + "}";
+    }
+    if (k == BINOP) {
+      let op = f2(n);
+      let p = [12, 12, 13, 13, 13, 13, POWER, 11, 11, 8, 9, 10, 13][op];
+      let s = "+ - * @ / % ** << >> | ^ & //".split(" ")[op];
+      let right = op == 6; # `**` groups from the right
+      return wrap(this.w(f0(n), if (right) {
+        p + 1
+      } else {
+        p
+      }) + " " + s + " " + this.w(f1(n), if (right) {
+        p
+      } else {
+        p + 1
+      }), prec > p);
+    }
+    if (k == UNARY) {
+      let p = if (f1(n) == 3) {
+        NOT
+      } else {
+        FACTOR
+      };
+      return wrap(["-", "+", "~", "not "][f1(n)] + this.w(f0(n), p), prec > p);
+    }
+    if (k == BOOLOP) {
+      let p = if (f1(n) == 0) {
+        5
+      } else {
+        4
+      };
+      var o: list[string] = [];
+      for (i in 0..ll(f0(n))) {
+        o.push(this.w(li(f0(n), i), p + 1));
+      }
+      return wrap(o.join(if (f1(n) == 0) {
+        " and "
+      } else {
+        " or "
+      }), prec > p);
+    }
+    if (k == COMPARE) {
+      var o = this.w(li(f0(n), 0), CMP + 1);
+      for (i in 1..ll(f0(n))) {
+        o = o + " " + "==,!=,<,<=,>,>=,is,is not,in,not in".split(",")[li(f1(n), i - 1)] + " " + this.w(li(f0(n), i), CMP + 1);
+      }
+      return wrap(o, prec > CMP);
+    }
+    if (k == CALL) {
+      let f = this.w(f0(n), ATOM);
+      if (ll(f1(n)) == 1 and ll(f2(n)) == 0 and kind(li(f1(n), 0)) == GENEXP) {
+        return f + this.w(li(f1(n), 0), TOP);
+      }
+      var o: list[string] = [];
+      for (i in 0..ll(f1(n))) {
+        o.push(this.w(li(f1(n), i), TEST));
+      }
+      for (i in 0..ll(f2(n))) {
+        let a = li(f2(n), i);
+        o.push(if (f0(a) < 0) {
+          "**" + this.w(f1(a), TEST)
+        } else {
+          text(f0(a)) + "=" + this.w(f1(a), TEST)
+        });
+      }
+      return f + "(" + o.join(", ") + ")";
+    }
+    if (k == ATTR) {
+      let v = this.w(f0(n), ATOM);
+      return if (kind(f0(n)) == NUM and f0(f0(n)) < 2) {
+        v + " ." + text(f1(n))
+      } else {
+        v + "." + text(f1(n))
+      };
+    }
+    if (k == SUBSCRIPT) {
+      let i = f1(n);
+      return this.w(f0(n), ATOM) + "[" + if (kind(i) == TUPLE and ll(f0(i)) > 0) {
+        let t = this.w(i, TOP);
+        t.slice(1, t.len() - 1)
+      } else {
+        this.w(i, TOP)
+      } + "]";
+    }
+    if (k == SLICE) {
+      return this.opt(f0(n), "") + ":" + this.opt(f1(n), "") + this.opt(f2(n), ":");
+    }
+    if (k == STARRED) {
+      return "*" + this.w(f0(n), 8);
+    }
+    if (k == WALRUS) {
+      return "(" + this.w(f0(n), ATOM) + " := " + this.w(f1(n), ATOM) + ")";
+    }
+    if (k == IFEXP) {
+      return wrap(this.w(f1(n), TEST + 1) + " if " + this.w(f0(n), TEST + 1) + " else " + this.w(f2(n), TEST), prec > TEST);
+    }
+    if (k == LAMBDA) {
+      let p = this.params(f0(n));
+      return wrap(if (p == "" or p.startsWith("*")) {
+        "lambda" + p + ": "
+      } else {
+        "lambda " + p + ": "
+      } + this.w(f1(n), TEST), prec > TEST);
+    }
+    if (k == LISTCOMP) {
+      return "[" + this.w(f0(n), TEST) + this.clauses(f1(n)) + "]";
+    }
+    if (k == SETCOMP) {
+      return "{" + this.w(f0(n), TEST) + this.clauses(f1(n)) + "}";
+    }
+    if (k == GENEXP) {
+      return "(" + this.w(f0(n), TEST) + this.clauses(f1(n)) + ")";
+    }
+    if (k == DICTCOMP) {
+      return "{" + if (f0(n) == 0) {
+        "**" + this.w(f2(n), 8)
+      } else {
+        this.w(f0(n), TEST) + ": " + this.w(f2(n), TEST)
+      } + this.clauses(f1(n)) + "}";
+    }
+    if (k == AWAIT) {
+      return wrap("await " + this.w(f0(n), ATOM), prec > P_AWAIT);
+    }
+    if (k == YIELD) {
+      return "(yield" + this.opt(f0(n), " ") + ")";
+    }
+    if (k == YIELDFROM) {
+      return "(yield from " + this.w(f0(n), ATOM) + ")";
+    }
+    return this.src.slice(start(n), end(n)).decode();
+  }
+  func opt(n: int, before: string): string {
+    return if (n > 0) {
+      before + this.w(n, TEST)
+    } else {
+      ""
+    };
+  }
+}
+## The expression `n` of a source as text.
+pub func unparse(src: bytes, n: int): string {
+  return Writer(src).w(n, TOP);
+}

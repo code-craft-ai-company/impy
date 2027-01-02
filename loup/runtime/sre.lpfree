@@ -821,6 +821,9 @@ pub func sre_match(code: uint64, text: uint64, from_: uint64, to: uint64, how: u
     } else {
         by_p(text)
     };
+    if (g_base == 0) {
+        g_base = 8; # empty bytes have no address, and a place of 0 means no match
+    }
     g_wide = str and not is_ascii(text);
     g_end = g_base + to;
     g_nmarks = groups * 2;

@@ -228,6 +228,8 @@ def namedtuple(typename, field_names, *, rename=False, defaults=None, module=Non
         doc = _sys.intern(f'Alias for field number {index}')
         class_namespace[name] = _tuplegetter(index, doc)
 
+    if module is None:
+        module = _sys._getframemodulename(1) or '__main__'  # Impy: asked for before `type` is called, whose caller is this module
     result = type(typename, (tuple,), class_namespace)
 
     # For pickling to work, the __module__ variable needs to be set to the frame

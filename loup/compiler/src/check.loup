@@ -333,16 +333,16 @@ pub class Checker {
       }
     }
     if (k == S_ANN) {
-      this.plain(f1(s), "type annotation");
+      this.plain(f1(s), "annotation");
     }
     if (k == S_DEF) {
       if (f5(s) > 0) {
         this.plain(f5(s), "");
       }
       for (p in param_list(f1(s))) {
-        this.plain(f1(p), "type annotation");
+        this.plain(f1(p), "annotation");
       }
-      this.plain(f4(s), "type annotation");
+      this.plain(f4(s), "annotation");
     }
     if (k == S_CLASS and f5(s) > 0) {
       this.plain(f5(s), "");
@@ -458,7 +458,7 @@ pub class Checker {
       ""
     };
     if (w != "") {
-      this.errs.node(n, i"{$w$} expression cannot be used within a {$where_$}");
+      this.errs.node(n, i"{$w$} expression cannot be used within {$if (where_ == "annotation") { "an" } else { "a" }$} {$where_$}");
     }
     for (c in kids(n)) {
       this.plain(c, where_);

@@ -6,11 +6,11 @@
 # happen, that there is nothing; tests answer 1, 0 or, for an exception, -1.
 
 from mem import (set_ystate, NO_YIELD, call_code, zerow, copyb, copyw, g_box, nalloc, malloc, mem_init, mfree, mrealloc, si, sys, unbits);
-from hooks import (h_import_module, h_dict_update, h_set_bases, h_astep, h_bytes_like, h_bytes_percent, h_call, h_call_native, h_construct, h_eq, h_fneg, h_force_lazy, h_format_exc, h_hash, h_percent, h_repr, h_sort_list, h_to_int);
+from hooks import (h_super_new, h_import_module, h_dict_update, h_set_bases, h_astep, h_bytes_like, h_bytes_percent, h_call, h_call_native, h_construct, h_eq, h_fneg, h_force_lazy, h_format_exc, h_hash, h_percent, h_repr, h_sort_list, h_to_int);
 from names import (S__0slots, S___subclasshook__, S___prepare__, C_DOT, C_LT, C_UNDER, S_ForwardRef, S__0mapping, S__0sequence, S__0tb, S___all__, S___builtins__, S___cause__, S___contains__, S___context__, S___delitem__, S___dict__, S___doc__, S___file__, S___getitem__, S___hash__, S___init_subclass__, S___iter__, S___len__, S___main__, S___match_args__, S___module__, S___name__, S___notes__, S___package__, S___setitem__, S___spec__, S___suppress_context__, S__empty, S_builtins, S_code, S_exceptions, S_exit, S_from_bytes, S_fromhex, S_fromkeys, S_keys, S_maketrans);
 from value import (is_obj, K_GEN, I_RANGE, K_ITER, w2, w3, g_own, g_outer, puti, ELLIPSIS, FALSE, K_AGVAL, K_BOUND, K_CELL, K_CLASS, K_CLASSM, K_DICT, K_FUNC, K_INST, K_LAZY, K_LIST, K_MODULE, K_NATIVE, K_RANGE, K_SLICE, K_STATICM, K_SUPER, K_TUPLE, NONE, NOTIMPL, TAG, TRUE, T_ALIAS, T_ARITH, T_ASYNCGEN, T_BASEEXC, T_BASEEXCGROUP, T_BUILTINFN, T_BYTEARRAY, T_BYTES, T_CELL, T_CODET, T_COMPLEX, T_COROUTINE, T_COROWRAP, T_DICT, T_DITEMS, T_DKEYS, T_DVALUES, T_ELLIPSIST, T_EXC, T_EXCGROUP, T_FLOAT, T_FROZENDICT, T_FROZENSET, T_FUNCTION, T_GENERATOR, T_IMPORTERR, T_INT, T_ITERATOR, T_KBINT, T_KEYERR, T_LIST, T_LOOKUPERR, T_MAPT, T_METHOD, T_MODULE, T_NAMEERR, T_NONETYPE, T_NOTIMPLT, T_OBJECT, T_OSERR, T_RANGE, T_REVT, T_RUNTIMEERR, T_SET, T_STOPASYNC, T_STR, T_SYNTAXERR, T_SYSEXIT, T_TUPLE, T_TYPE, T_TYPEERR, T_UNBOUNDERR, T_UNICODEERR, T_UNION, T_VALUEERR, T_WARNING, a32, builder, built, by_free, by_n, by_p, bytes_of, cell1, cell2, cell3, cls, ends, flags, g_argv, g_exc, g_handled, g_nogc, g_sp, g_stack, g_stack_end, g_stopval, g_types, init_names, int_of, intern, intern_at, intern_lit, is_i, is_seq, is_str, kind, known, list_add, list_of, lit, names_grow, push, put, putb, putl, puts, putu, schars, seq_at, seq_n, seq_p, set_flags, sn, sp, starts, str_eq, str_of, str_room, tuple1, tuple2, tuple_of, vcomplex, vlist, vtuple, w1);
 from dict import (d_store, d_lacks, d_copy, d_del, d_get, d_key, d_keys, d_len, d_n, d_name, d_put, d_set, d_val, is_dict, vdict, vset);
-from types import (lookup_user, INFO_EXC, MCACHE, INFO_SIMPLE, f_code, vinst_room, code_flags, code_npos, code_plain, code_slots, context, code_nnames, g_caller, g_loaded, INFO_GETATTR, c_bases, c_kind, c_mro, c_name, c_qualname, code_at, err, err2, exc_is, f_closure, g_builtins, g_codes, g_mcache, g_modules, g_ncodes, g_reprs, g_ver, i_cls, i_d, is_a, is_class, is_exc, is_inst, is_sub, lookup, m_file, m_name, type_of, un, vclass, vfunc, vmodule);
+from types import (g_bslots, lookup_user, INFO_EXC, MCACHE, INFO_SIMPLE, f_code, vinst_room, code_flags, code_npos, code_plain, code_slots, context, code_nnames, g_caller, g_loaded, INFO_GETATTR, c_bases, c_kind, c_mro, c_name, c_qualname, code_at, err, err2, exc_is, f_closure, g_builtins, g_codes, g_mcache, g_modules, g_ncodes, g_reprs, g_ver, i_cls, i_d, is_a, is_class, is_exc, is_inst, is_sub, lookup, m_file, m_name, type_of, un, vclass, vfunc, vmodule);
 from big import (as_i64, g_i);
 from num import (fneg, g_from, g_len, trim);
 from host import (eprint, exit_with, g_out, import_names, lossy, read_file);
@@ -186,7 +186,7 @@ pub func wrap_native(t: uint64, name: uint64, k: uint64): void {
     if (k == K_CLASSM) {
         set_flags(f, flags(f) & 2);
     }
-    d_put(cls(t) + 8, name, cell1(k, f));
+    d_put(cls(t) + 8, name, cell2(k, f, 0));
 }
 
 # Give the types in `ids` (bits of type numbers) object's method `name`, which works on all of them.
@@ -268,7 +268,7 @@ pub func unmethod(t: uint64): void {
     let f = d_name(cls(t) + 8, S_maketrans);
     set_flags(f, 0);
     bufSetU32(f, 6, 0);
-    d_put(cls(t) + 8, S_maketrans, cell1(K_STATICM, f));
+    d_put(cls(t) + 8, S_maketrans, cell2(K_STATICM, f, 0));
 }
 
 @overflowWrapping
@@ -318,6 +318,7 @@ pub func rt_init(sbase32: uint32, nslots32: uint32): void {
     g_modules = vdict(0);
     g_loaded = vdict(0);
     g_builtins = vdict(0);
+    g_bslots = vlist(0);
     g_rtmod = vdict(0);
     g_sources = vdict(0);
     init_types();
@@ -483,7 +484,10 @@ pub func rt_load(p032: uint32): void {
             } else if (tag == 4) {
                 vcomplex(unbits(bufGetU64(q, 0)), unbits(bufGetU64(q, 1)))
             } else {
-                rt_builtin(intern_at(q, n))
+                let name = intern_at(q, n);
+                push(g_bslots, name);
+                push(g_bslots, TAG | ix);
+                rt_builtin(name)
             };
         }
         bufSetU64(g_statics, ix, r);
@@ -1748,6 +1752,24 @@ pub func rt_agval(v: uint64): uint64 {
     return cell1(K_AGVAL, v);
 }
 
+# The same for what a special method returned: 1 `__anext__`, 2 `__aenter__`, 3 `__aexit__`.
+@cexport
+@overflowWrapping
+pub func rt_await_of(v: uint64, which: uint32): uint64 {
+    if (kind(v) == K_GEN or kind(v) == K_ITER or lookup(type_of(v), intern_lit("__await__")) != 0) {
+        return awaitable(v);
+    }
+    return if (which == 1) {
+        err(T_TYPEERR, "'async for' received an invalid object from __anext__: %t", v)
+    } else {
+        err(T_TYPEERR, "'async with' received an object from %s that does not implement __await__: %t", lit(if (which == 2) {
+            "__aenter__"
+        } else {
+            "__aexit__"
+        }), v)
+    };
+}
+
 # A special method looked up on the type and bound, for `with` and `async for`.
 @overflowWrapping
 func dunder(v: uint64, name: uint64): uint64 {
@@ -1758,7 +1780,10 @@ func dunder(v: uint64, name: uint64): uint64 {
     if (is_inst(v) and lookup(type_of(v), S__0slots) != 0 and d_name(i_d(v), name) != 0) {
         return d_name(i_d(v), name);
     }
-    if (ends(name, "iter__") or ends(name, "next__")) {
+    if (ends(name, "next__")) {
+        return err(T_TYPEERR, "'async for' received an object from __aiter__ that does not implement __anext__: %t", v);
+    }
+    if (ends(name, "iter__")) {
         return err(T_TYPEERR, "'async for' requires an object with %s method, got %t", name, v);
     }
     return if (starts(name, "__a")) {
@@ -2321,6 +2346,7 @@ pub func rt_match_class(v: uint64, c: uint64, npos32: uint32, names: uint64, dst
 pub func init_hooks(): void {
     h_astep = astep;
     h_bytes_like = bytes_like;
+    h_super_new = super_new;
     h_bytes_percent = bytes_percent;
     h_call = call;
     h_call_native = call_native;
