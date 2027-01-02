@@ -731,22 +731,25 @@ pub func uni_fields(d: uint64, l: uint64): void {
 
 @overflowWrapping
 func uni_str(d: uint64, decodes: bool): uint64 {
-    let x = d_name(d, S_object);
-    if (x == 0) {
+    if (d_name(d, S_object) == 0) {
         return S__empty;
-    }
-    let v = un(x);
-    if (decodes and kind(v) != K_BYTES or not decodes and not is_str(v)) {
-        return err(T_TYPEERR, "object attribute must be %s", if (decodes) {
-            lit("bytes")
-        } else {
-            lit("str")
-        });
     }
     let name = to_str(or_else(d_name(d, S_encoding), NONE));
     let why = to_str(or_else(d_name(d, intern_lit("reason")), NONE));
     if (name == 0 or why == 0) {
         return 0;
+    }
+    let x = d_name(d, S_object); # which they can have changed
+    if (x == 0) {
+        return err(T_TYPEERR, "UnicodeError 'object' attribute is not set");
+    }
+    let v = un(x);
+    if (decodes and kind(v) != K_BYTES or not decodes and not is_str(v)) {
+        return err(T_TYPEERR, "UnicodeError 'object' attribute must be a %s", if (decodes) {
+            lit("bytes")
+        } else {
+            lit("string")
+        });
     }
     let n = if (decodes) {
         by_n(v)
@@ -760,8 +763,6 @@ func uni_str(d: uint64, decodes: bool): uint64 {
     }
     if (si(i) < 0 or n == 0) {
         i = 0;
-    } else if (i >= n) {
-        i = n - 1;
     }
     if (si(j) < 1) {
         j = 1;
@@ -835,6 +836,9 @@ pub func inst_getattr(o: uint64, name: uint64): uint64 {
     var a = lookup(c, name);
     if (name == S___doc__) {
         a = or_else(d_name(c + 8, name), NONE); # not that of a base
+        if (i_payload(o) != 0 and kind(i_payload(o)) == K_PROPERTY) {
+            return special_attr(i_payload(o), name);
+        }
     }
     if (a != 0 and is_data_desc(a) and not (is_inst(a) and lookup(i_cls(a), S___get__) == 0)) {
         let r = bind(a, o, c);
@@ -1327,6 +1331,22 @@ pub func no_method(v: uint64): uint64 {
         }
     }
     return v;
+}
+
+# The function of `_memoryview` that raises something if a view needs the bytes of an object where they are. 0 while there are no views.
+pub var g_views: uint64 = 0;
+
+# Whether the size of b (a bytearray or an array) must stay, with an exception. `also` is kept alive meanwhile.
+@overflowWrapping
+pub func held(b: uint64, also: uint64): bool {
+    if (g_views == 0 or g_nogc != 0) { # which views are left only a collection can tell
+        return false;
+    }
+    let p = args_room(1);
+    bufSetU64(p, 0, also);
+    let r = cv1(g_views, b);
+    g_sp = p;
+    return r == 0;
 }
 
 # A class needs a name that C could have, and text that can be written in UTF-8.
@@ -3248,6 +3268,13 @@ pub func ordnum(a: uint64, b: uint64): int {
     if (fa and fb) {
         return ordf(x, y);
     }
+    if (x == y and not finite(x)) { # no int is infinite
+        return if (fa == (x > 0.0)) {
+            1
+        } else {
+            0 - 1
+        };
+    }
     if (finite(x) and finite(y) and (fabs(x) > 9.0e15 or fabs(y) > 9.0e15)) {
         let p = if (fa) {
             if (is_whole(x)) {
@@ -4837,9 +4864,25 @@ func knows(op: uint64, a: uint64, b: uint64, near: bool): bool {
     return k == kind(b) and (k == K_DICT and op == 9 or k == K_SET and (op == 1 or op >= 9 and op <= 11));
 }
 
+func dict_ior(a: uint64, b: uint64): uint64 {
+    let p = args_room(1);
+    bufSetU64(p, 0, b);
+    let t = h_dict_update(a + 8, p, 1, 0);
+    g_sp = p;
+    mod_sync(a);
+    return if (t > 1) {
+        (0 as uint64)
+    } else {
+        a
+    };
+}
+
 @overflowWrapping
 pub func binop_any(op: uint64, a: uint64, b: uint64, inplace: bool): uint64 {
     let ib = has_dunders(b);
+    if (op == 9 and ib and inplace and kind(a) == K_DICT and (flags(a) & 1) == 0) {
+        return dict_ior(a, b);
+    }
     if (has_dunders(a) or ib) {
         if (inplace) {
             let r = op_try(a, op_iname(op), b);
@@ -4980,6 +5023,9 @@ pub func binop_any(op: uint64, a: uint64, b: uint64, inplace: bool): uint64 {
                 return err(T_TYPEERR, "can't concat %t to %t", b, a);
             }
             if (inplace and flags(a) != 0) {
+                if (by_n(b) != 0 and held(a, b)) {
+                    return 0;
+                }
                 by_room(a, by_n(a) + by_n(b));
                 put(a, by_p(b), by_n(b));
                 return a;
@@ -5055,16 +5101,7 @@ pub func binop_any(op: uint64, a: uint64, b: uint64, inplace: bool): uint64 {
         return set_op(op, a, b, inplace);
     }
     if (op == 9 and inplace and ka == K_DICT and kb != K_DICT and (flags(a) & 1) == 0) {
-        let p = args_room(1);
-        bufSetU64(p, 0, b);
-        let t = h_dict_update(a + 8, p, 1, 0);
-        g_sp = p;
-        mod_sync(a);
-        return if (t > 1) {
-            (0 as uint64)
-        } else {
-            a
-        };
+        return dict_ior(a, b);
     }
     if (op == 9 and ka == K_DICT and kb == K_DICT) {
         if ((flags(a) & 1) != 0 and d_len(b + 8) == 0) {
@@ -5116,6 +5153,9 @@ pub func repeat(s: uint64, n: uint64, inplace: bool): uint64 {
         return s;
     }
     if (k == K_BYTES) {
+        if (inplace and flags(s) != 0 and n != 1 and w != 0 and held(s, 0)) {
+            return 0;
+        }
         let r = if (inplace and flags(s) != 0) {
             s
         } else {
@@ -6449,6 +6489,11 @@ pub func setitem(o: uint64, i: uint64, v: uint64): uint64 {
             if (not slice_ix(i, by_n(u))) {
                 return 2;
             }
+            if (g_views != 0 and (g_step == 1 or by_n(t) == 0) and slice_n() != by_n(t)) {
+                if (held(u, t) or not slice_ix(i, by_n(u))) {
+                    return 2;
+                }
+            }
             if (g_step == 1) {
                 let e = if (si(g_to_ix) < si(g_from_ix)) {
                     g_from_ix
@@ -6534,6 +6579,9 @@ pub func delitem(o: uint64, i: uint64): uint64 {
         if (m == 0) {
             return 1;
         }
+        if (bytes_too and g_views != 0 and (held(u, 0) or not slice_ix(i, by_n(u)))) {
+            return 2;
+        }
         let up = si(g_step) > 0;
         let lo = if (up) {
             g_from_ix
@@ -6580,6 +6628,9 @@ pub func delitem(o: uint64, i: uint64): uint64 {
         };
     }
     if (bytes_too) {
+        if (held(u, 0)) {
+            return 2;
+        }
         by_remove(u, j);
     } else {
         list_remove(u, j);
@@ -8218,6 +8269,7 @@ pub func exc_str(v: uint64): uint64 {
         let n = d_name(d, S_errno);
         let m = d_name(d, S_strerror);
         let f = d_name(d, S_filename);
+        let g = d_name(d, S_filename2);
         if (n != 0 and n != NONE and m != 0) {
             let o = builder();
             putl(o, "[Errno ");
@@ -8239,7 +8291,6 @@ pub func exc_str(v: uint64): uint64 {
                     return 0;
                 }
                 puts(o, z);
-                let g = d_name(d, S_filename2);
                 if (g != 0 and g != NONE) {
                     putl(o, " -> ");
                     if (put_repr(o, g) == 0) {

@@ -116,7 +116,9 @@ class Struct:
         return o
     def pack(self, *vals): return bytes(self._put(vals))
     def pack_into(self, buffer, offset, /, *vals):
-        b = memoryview(buffer); self._items
+        with memoryview(buffer) as b: self._into(b, offset, vals)
+    def _into(self, b, offset, vals):
+        self._items
         if not hasattr(type(offset), "__index__"): raise TypeError(f"'{type(offset).__name__}' object cannot be interpreted as an integer")
         if b.readonly: raise TypeError("read-write bytes-like object expected")
         if b.format != "B" or b.ndim != 1: b = b.cast("B")

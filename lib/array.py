@@ -1,7 +1,7 @@
 """Arrays of numbers. The items are a list; the bytes are made when asked for."""
 import sys, _rt, _struct
 from _buffer import as_bytes
-_index = _rt.index
+_index = _rt.index; _held = _rt.held  # raises if a view needs the size to stay
 typecodes = ("b", "B", "u", "w", "h", "H", "i", "I", "l", "L", "q", "Q", "e", "f", "d", "Zf", "Zd")
 _SIZE = {"b": 1, "B": 1, "u": 4, "w": 4, "h": 2, "H": 2, "i": 4, "I": 4, "l": 8, "L": 8, "q": 8, "Q": 8, "e": 2, "f": 4, "d": 8, "Zf": 8, "Zd": 16}
 _CODE = {"l": "q", "L": "Q", "Zf": "F", "Zd": "D"}
@@ -44,30 +44,38 @@ class array:
         if o._t != self._t: raise TypeError("bad argument type for built-in operation")
         return o._l
     def _new(self, l): a = array(self._t); a._l = l; return a
-    def append(self, x, /): self._l.append(self._one(x))
+    def append(self, x, /): x = self._one(x); _held(self); self._l.append(x)
     def extend(self, it, /):
         if isinstance(it, array):
             if it._t != self._t: raise TypeError("can only extend with array of same kind")
-            self._l.extend(list(it._l))
+            l = list(it._l)
+            if l: _held(self)
+            self._l.extend(l)
         else:
-            for x in it: self._l.append(self._one(x))
-    def insert(self, i, x, /): self._l.insert(i, self._one(x))
+            for x in it: self.append(x)
+    def insert(self, i, x, /): x = self._one(x); _held(self); self._l.insert(i, x)
     def pop(self, i=-1, /):
         if not self._l: raise IndexError("pop from empty array")
+        _held(self)
         return self._l.pop(i)
     def remove(self, x, /):
-        try: self._l.remove(x)
+        try: i = self._l.index(x)
         except ValueError: raise ValueError("array.remove(x): x not in array") from None
+        _held(self); del self._l[i]
     def index(self, x, start=0, stop=9223372036854775807, /):
         try: return self._l.index(x, start, stop)
         except ValueError: raise ValueError("array.index(x): x not in array") from None
     def count(self, x, /): return self._l.count(x)
-    def clear(self): self._l.clear()
+    def clear(self):
+        if self._l: _held(self)
+        self._l.clear()
     def reverse(self): self._l.reverse()
     def tolist(self): return list(self._l)
     def fromlist(self, l, /):
         if not isinstance(l, list): raise TypeError("arg must be list")
-        n = [self._one(x) for x in l]; self._l.extend(n)
+        n = [self._one(x) for x in l]
+        if n: _held(self)
+        self._l.extend(n)
     def tobytes(self):
         if self._t in "uw": return b"".join([ord(c).to_bytes(4, "little") for c in self._l])
         return bytes(self._l) if self._t == "B" else _struct.pack(f"={len(self._l)}{_CODE.get(self._t, self._t)}", *self._l)
@@ -75,6 +83,7 @@ class array:
         if isinstance(b, str): raise TypeError("a bytes-like object is required, not 'str'")
         b = as_bytes(b); z = _SIZE[self._t]
         if len(b) % z: raise ValueError("bytes length not a multiple of item size")
+        if b: _held(self)
         if self._t in "uw":
             l = [int.from_bytes(b[i:i + 4], "little") for i in range(0, len(b), 4)]
             for x in l:
@@ -92,6 +101,7 @@ class array:
     def fromunicode(self, s, /):
         if self._t not in "uw": raise ValueError("fromunicode() may only be called on unicode type arrays ('u' or 'w')")
         if not isinstance(s, str): raise TypeError(f"fromunicode() argument must be str, not {type(s).__name__}")
+        if s: _held(self)
         self._l.extend(s)
     def tounicode(self):
         if self._t not in "uw": raise ValueError("tounicode() may only be called on unicode type arrays ('u' or 'w')")
@@ -100,7 +110,7 @@ class array:
         z = _SIZE[self._t] >> (self._t[0] == "Z"); b = self.tobytes(); self._l = []; self.frombytes(b"".join([b[i:i + z][::-1] for i in range(0, len(b), z)]))
     def buffer_info(self): return id(self._l), len(self._l)
     def __buffer__(self, flags):
-        t = self._t; return memoryview(b"")._over(self, "I" if t in "uw" else _CODE[t] if t[0] == "Z" else t, _SIZE[t])
+        t = self._t; return memoryview(b"")._over(self, "I" if t in "uw" else t, _SIZE[t])
     def _get(self, a, b):
         """The bytes from `a` to `b`, for a view."""
         z = _SIZE[self._t]; i = a // z; n = self._new(self._l[i:-(-b // z)]).tobytes(); return n[a - i * z:b - i * z]
@@ -116,13 +126,17 @@ class array:
         try: return self._l[i]
         except IndexError: raise IndexError("array index out of range") from None
     def __setitem__(self, i, x):
-        if isinstance(i, slice): self._l[i] = list(self._same(x, "can only assign array (not \"%s\") to array slice")); return
+        if isinstance(i, slice):
+            l = list(self._same(x, "can only assign array (not \"%s\") to array slice"))
+            if len(l) != len(range(*i.indices(len(self._l)))): _held(self)
+            self._l[i] = l; return
         if not hasattr(i, "__index__"): raise TypeError("array indices must be integers")
         x = self._one(x)
         try: self._l[i] = x
         except IndexError: raise IndexError("array assignment index out of range") from None
     def __delitem__(self, i):
         if not isinstance(i, slice) and not hasattr(i, "__index__"): raise TypeError("array indices must be integers")
+        if not isinstance(i, slice) or len(range(*i.indices(len(self._l)))): _held(self)
         try: del self._l[i]
         except IndexError: raise IndexError("array assignment index out of range") from None
     def __contains__(self, x): return x in self._l
@@ -133,7 +147,9 @@ class array:
     def __mul__(self, n): return self._new(self._l * self._times(n))
     __rmul__ = __mul__
     def __imul__(self, n):
-        self._l *= self._times(n); return self
+        n = self._times(n)
+        if self._l and n != 1: _held(self)
+        self._l *= n; return self
     def _times(self, n):
         if not hasattr(n, "__index__"): raise TypeError(f"can't multiply sequence by non-int of type '{type(n).__name__}'")
         return n

@@ -77,7 +77,9 @@ def _takewhile(p, it):
         if not p(x): return
         yield x
 class filterfalse(_It):
-    def __new__(cls, function, iterable, /): return object.__new__(cls)._on(_filterfalse(function, iter(iterable)))
+    def __new__(cls, function, iterable, /, **k):
+        if k and (cls is filterfalse or cls.__init__ is object.__init__): raise TypeError("filterfalse() takes no keyword arguments")
+        return object.__new__(cls)._on(_filterfalse(function, iter(iterable)))
 def _filterfalse(p, it):
     if p is None or p is bool:
         for x in it:

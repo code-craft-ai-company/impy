@@ -128,7 +128,7 @@ func put_json(o: uint64, v: uint64, level: uint64): bool {
         putb(o, 93);
         return true;
     }
-    if (k == K_DICT and flags(v) == 0) {
+    if (k == K_DICT and flags(v) < 2) {
         if (level > DEEPEST) {
             return false;
         }

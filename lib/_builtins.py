@@ -36,7 +36,8 @@ class _Binary:
     read1 = read
     def readall(self): return self.read()
     def peek(self, size=0, /): self._reads(); return bytes(self._b[self._p:self._p + 8192])
-    def readinto(self, b, /): v = memoryview(b).cast("B"); d = self.read(len(v)); v[:len(d)] = d; return len(d)
+    def readinto(self, b, /):
+        with memoryview(b) as m, m.cast("B") as v: d = self.read(len(v)); v[:len(d)] = d; return len(d)
     readinto1 = readinto
     def readline(self, size=-1, /):
         self._reads(); p = self._p; i = self._b.find(b"\n", p); e = len(self._b) if i < 0 else i + 1
@@ -308,7 +309,10 @@ def breakpoint(*args, **kwargs):
     except AttributeError: raise RuntimeError("lost sys.breakpointhook") from None
     return f(*args, **kwargs)
 def help(*a): print(a[0].__doc__ if a and getattr(a[0], "__doc__", None) else "No documentation.")
-class BlockingIOError(OSError): pass
+class BlockingIOError(OSError):
+    def __init__(self, *a):
+        super().__init__(*a)
+        if len(a) == 3 and hasattr(a[2], "__index__"): self.characters_written = a[2].__index__(); self.filename = None; self.args = a
 class ChildProcessError(OSError): pass
 class BrokenPipeError(ConnectionError): pass
 class ConnectionAbortedError(ConnectionError): pass
@@ -328,7 +332,7 @@ class UnicodeTranslateError(UnicodeError):
         self.encoding = None; self.object = object; self.start = start.__index__(); self.end = end.__index__(); self.reason = reason
     def __str__(self):
         if not hasattr(self, "object"): return ""
-        s = self.object; n = len(s); i = min(max(self.start, 0), max(n - 1, 0)); j = min(max(self.end, 1), n)
+        s = self.object; n = len(s); i = max(self.start, 0); j = max(self.end, 1)
         if i < n and j == i + 1: c = ord(s[i]); return "can't translate character '" + (f"\\x{c:02x}" if c < 256 else f"\\u{c:04x}" if c < 65536 else f"\\U{c:08x}") + f"' in position {i}: {self.reason}"
         return f"can't translate characters in position {i}-{j - 1}: {self.reason}"
 class BytesWarning(Warning): pass

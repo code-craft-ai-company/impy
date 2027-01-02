@@ -11,7 +11,9 @@ TextIOBase.register(_Text); BufferedIOBase.register(_Binary)
 def open_code(path): return open(path, "rb")
 class BytesIO(BufferedIOBase):
     __module__ = "_io"
-    def __init__(self, initial_bytes=b""): self._b = bytearray(as_bytes(initial_bytes)) if initial_bytes is not None else bytearray(); self._p = 0
+    def __init__(self, initial_bytes=b""):
+        if hasattr(self, "_b"): _rt.held(self._b)
+        self._b = bytearray(as_bytes(initial_bytes)) if initial_bytes is not None else bytearray(); self._p = 0
     def _open(self):
         if self.closed: raise ValueError("I/O operation on closed file.")
     def __getstate__(self): self._open(); d = dict(self.__dict__); d.pop("_b"); d.pop("_p"); return bytes(self._b), self._p, d or None
@@ -36,13 +38,17 @@ class BytesIO(BufferedIOBase):
         if not b: raise StopIteration
         return b
     def readinto(self, b, /):
-        v = memoryview(b).cast("B"); d = self.read(len(v)); v[:len(d)] = d; return len(d)
+        with memoryview(b) as m, m.cast("B") as v: d = self.read(len(v)); v[:len(d)] = d; return len(d)
+    def close(self):
+        if not self.closed: _rt.held(self._b)
+        super().close()
     def write(self, b, /):
         self._open()
         if isinstance(b, str): raise TypeError("a bytes-like object is required, not 'str'")
         if type(b) is not bytes: b = as_bytes(b); self._open()
         n = len(b); p = self._p
         if n == 0: return 0
+        _rt.held(self._b)
         if p + n > 0x7fffffffffffffff: raise OverflowError("new buffer size too large")
         if p > len(self._b): self._b.extend(bytes(p - len(self._b)))
         if p == len(self._b): self._b += b

@@ -11,7 +11,7 @@ from value import (set_flags, T_WRAPDESC, is_ascii, T_BUILTINFN, T_CELL, T_CODET
 from dict import (d_store, vset, MISSING, d_del, d_key, d_len, d_n, d_name, d_put, d_set, d_val, is_dict, vdict);
 from types import (g_unordered, c_qualname, native_type, user_dunder, m_file, INFO_EXC, exc_new, classes_changed, err2, c_bases, g_loaded, GEN_DONE, INFO_SIMPLE, c_builtin, c_kind, c_meta, c_mro, c_name, cache_clear, code_at, code_flags, code_npos, code_param, code_slots, err, err_str, exc_is, f_code, f_defaults, f_kwdefaults, f_qualname, g_modules, gen_func, i_cls, i_d, i_payload, is_a, is_class, is_inst, is_native, is_sub, lookup, lookup_user, m_name, m_state, make_exc, plural, seq_has, tname, type_of, un, vclass, vfunc, vinst, vinst_room);
 from gc import (subclasses);
-from ops import (or_else, own_slots, iter, set_waiting, waits_for, gen_new, gen_send, g_deep, deeper, note, f_attr, object_setattr, alias_class, set_add, truth, mod_raw, no_method, setitem, call_here, g_depth, g_reclimit, NATIVE_FIELDS_SET, args_room, bind, callk, cv0, cv1, dcall0, dcall2, find, g_returned, getattr, getattr_opt, has, info, info_init, len, next, rfind, setattr, stop_value, to_list, to_seq);
+from ops import (is_lit_text, mod_get, or_else, own_slots, iter, set_waiting, waits_for, gen_new, gen_send, g_deep, deeper, note, f_attr, object_setattr, alias_class, set_add, truth, mod_raw, no_method, setitem, call_here, g_depth, g_reclimit, NATIVE_FIELDS_SET, args_room, bind, callk, cv0, cv1, dcall0, dcall2, find, g_returned, getattr, getattr_opt, has, info, info_init, len, next, rfind, setattr, stop_value, to_list, to_seq);
 
 pub var g_budget: int = 0; # calls of `rt_poll` left before a program counts as running away
 pub var g_yfdone: uint64 = 0; # the inner iterator of `yield from` returned
@@ -577,12 +577,58 @@ pub func os_error_class(v: uint64): uint64 {
     };
 }
 
+# The class for an error number that is in lib/_builtins.py, if the program has it; else 0.
+@overflowWrapping
+pub func rare_os_error(v: uint64): uint64 {
+    let n = if (is_i(v)) {
+        int_of(v)
+    } else {
+        (0 as uint64)
+    };
+    let name = if (n == 11 or n == 114 or n == 115) {
+        "BlockingIOError"
+    } else if (n == 32 or n == 108) {
+        "BrokenPipeError"
+    } else if (n == 10) {
+        "ChildProcessError"
+    } else if (n == 103) {
+        "ConnectionAbortedError"
+    } else if (n == 111) {
+        "ConnectionRefusedError"
+    } else if (n == 104) {
+        "ConnectionResetError"
+    } else if (n == 4) {
+        "InterruptedError"
+    } else if (n == 3) {
+        "ProcessLookupError"
+    } else {
+        "OSError"
+    };
+    if (is_lit_text(name, "OSError")) {
+        return 0;
+    }
+    let m = d_name(g_loaded + 8, intern_lit("_builtins"));
+    if (m == 0 or kind(m) != K_MODULE) {
+        return 0;
+    }
+    let c = mod_get(m, intern_lit(name));
+    return if (c > NONE and is_class(c)) {
+        c
+    } else {
+        (0 as uint64)
+    };
+}
+
 @overflowWrapping
 pub func instantiate(c: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
     if (c == cls(T_OSERR) and n >= 2) {
         let id = os_error_class(bufGetU64(a, 0));
         if (id != T_OSERR) {
             return call(cls(id), a, n, kw);
+        }
+        let r = rare_os_error(bufGetU64(a, 0));
+        if (r != 0) {
+            return call(r, a, n, kw);
         }
     }
     if (c_builtin(c) and c_kind(c) != T_BASEEXC and c_kind(c) != T_OBJECT) {

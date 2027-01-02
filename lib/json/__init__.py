@@ -33,9 +33,9 @@ def dumps(o, *, skipkeys=False, ensure_ascii=True, check_circular=True, allow_na
         if isinstance(o, str): return _str(o, ensure_ascii)
         if isinstance(o, int): return int.__repr__(o)
         if isinstance(o, float): return num(o)
-        if isinstance(o, (list, tuple, dict)):
+        if isinstance(o, (list, tuple, dict, frozendict)):
             if id(o) in act: raise ValueError("Circular reference detected")
-            act.add(id(o)); d = isinstance(o, dict)
+            act.add(id(o)); d = isinstance(o, (dict, frozendict))
             if d:
                 l = []
                 for k, v in (sorted(o.items()) if sort_keys else o.items()):
