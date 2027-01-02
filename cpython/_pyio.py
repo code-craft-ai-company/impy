@@ -17,8 +17,8 @@ DEFAULT_BUFFER_SIZE = 128 * 1024  # bytes
 _CHECK_ERRORS = False
 
 
-class UnsupportedOperation(OSError, ValueError):
-    __module__ = "io"
+import _builtins
+from _builtins import UnsupportedOperation  # Impy: open() needs it without this module
 
 
 def text_encoding(encoding, stacklevel=2):
@@ -602,6 +602,10 @@ class BufferedReader(_BufferedIOMixin):
     is used.
     """
 
+    @classmethod
+    def __subclasshook__(cls, C):  # Impy: what open() gives is one too
+        return True if cls is BufferedReader and issubclass(C, _builtins.BufferedReader) else NotImplemented
+
     def __init__(self, raw, buffer_size=DEFAULT_BUFFER_SIZE):
         """Create a new buffered reader using the given readable raw IO object.
         """
@@ -801,6 +805,10 @@ class BufferedWriter(_BufferedIOMixin):
     DEFAULT_BUFFER_SIZE.
     """
 
+    @classmethod
+    def __subclasshook__(cls, C):  # Impy: what open() gives is one too
+        return True if cls is BufferedWriter and issubclass(C, _builtins.BufferedWriter) else NotImplemented
+
     def __init__(self, raw, buffer_size=DEFAULT_BUFFER_SIZE):
         if not raw.writable():
             raise OSError('"raw" argument must be writable.')
@@ -982,6 +990,10 @@ class BufferedRandom(BufferedWriter, BufferedReader):
     raw, given in the first argument. If the buffer_size is omitted it
     defaults to DEFAULT_BUFFER_SIZE.
     """
+
+    @classmethod
+    def __subclasshook__(cls, C):  # Impy: what open() gives is one too
+        return True if cls is BufferedRandom and issubclass(C, _builtins.BufferedRandom) else NotImplemented
 
     def __init__(self, raw, buffer_size=DEFAULT_BUFFER_SIZE):
         raw._checkSeekable()
@@ -1225,6 +1237,10 @@ class TextIOWrapper(TextIOBase):
     If line_buffering is True, a call to flush is implied when a call to
     write contains a newline character.
     """
+
+    @classmethod
+    def __subclasshook__(cls, C):  # Impy: what open() gives is one too
+        return True if cls is TextIOWrapper and issubclass(C, _builtins._Text) else NotImplemented
 
     _CHUNK_SIZE = 2048
 

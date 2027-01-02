@@ -7,7 +7,7 @@
 from mem import (bits, clz, copyb, malloc, mfree, obj, si, stop, ui, unbits);
 from hooks import (h_fneg);
 from names import (C_0, C_MINUS, C_UNDER);
-from value import (K_BIG, TAG, by_n, by_p, hexdigit, int_of, is_bool, kind, putb, puti, putu, vi32);
+from value import (builder, drop_builder, K_BIG, TAG, by_n, by_p, hexdigit, int_of, is_bool, kind, putb, puti, putu, vi32);
 from types import (un);
 
 pub var g_lp: buffer[uint64, 4]; # address of the limbs
@@ -917,6 +917,24 @@ pub func put_mag(o: uint64, a: uint64, base: uint64): void {
         i = i + 1;
         j = j - 1;
     }
+}
+
+pub var g_max_digits: uint64 = 4300; # the most digits that go to a string or come from one; 0: no limit
+
+# Whether the decimal form of this integer is longer than that.
+@overflowWrapping
+pub func over_digits(a: uint64): bool {
+    if (a >= TAG or g_max_digits == 0 or int_bits(a) < g_max_digits * 3) {
+        return false;
+    }
+    if (int_bits(a) > g_max_digits * 4) {
+        return true;
+    }
+    let o = builder();
+    put_mag(o, a, 10);
+    let n = by_n(o);
+    drop_builder(o);
+    return n > g_max_digits;
 }
 
 @overflowWrapping

@@ -73,7 +73,11 @@ class array:
         if isinstance(b, str): raise TypeError("a bytes-like object is required, not 'str'")
         b = as_bytes(b); z = _SIZE[self._t]
         if len(b) % z: raise ValueError("bytes length not a multiple of item size")
-        if self._t in "uw": self._l.extend([chr(int.from_bytes(b[i:i + 4], "little")) for i in range(0, len(b), 4)])
+        if self._t in "uw":
+            l = [int.from_bytes(b[i:i + 4], "little") for i in range(0, len(b), 4)]
+            for x in l:
+                if x > 0x10ffff: raise ValueError(f"character U+{x:x} is not in range [U+0000; U+10ffff]")
+            self._l.extend(map(chr, l))
         elif self._t == "B": self._l.extend(b)
         else: self._l.extend(_struct.unpack(f"={len(b) // z}{_CODE.get(self._t, self._t)}", b))
     def fromfile(self, f, n, /):
@@ -94,7 +98,14 @@ class array:
         z = _SIZE[self._t] >> (self._t[0] == "Z"); b = self.tobytes(); self._l = []; self.frombytes(b"".join([b[i:i + z][::-1] for i in range(0, len(b), z)]))
     def buffer_info(self): return id(self._l), len(self._l)
     def __buffer__(self, flags):
-        t = self._t; m = memoryview(bytearray(self.tobytes())); return m if t == "B" else m.cast("I" if t in "uw" else t)
+        t = self._t; return memoryview(b"")._over(self, "I" if t in "uw" else _CODE[t] if t[0] == "Z" else t, _SIZE[t])
+    def _get(self, a, b):
+        """The bytes from `a` to `b`, for a view."""
+        z = _SIZE[self._t]; i = a // z; n = self._new(self._l[i:-(-b // z)]).tobytes(); return n[a - i * z:b - i * z]
+    def _put(self, a, v):
+        if not v: return
+        z = _SIZE[self._t]; i = a // z; e = -(-(a + len(v)) // z); o = bytearray(self._get(i * z, e * z)); o[a - i * z:a - i * z + len(v)] = v
+        n = self._new([]); n.frombytes(o); self._l[i:e] = n._l
     def __len__(self): return len(self._l)
     def __iter__(self): return iter(self._l)
     def __getitem__(self, i):

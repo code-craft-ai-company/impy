@@ -3354,10 +3354,8 @@ pub class Gen {
       this.get(dst + 1);
       this.put(rest);
       this.get(dst);
-      this.rt("rt_reraise");
       this.ptr(sv2);
-      this.rt("rt_catch");
-      this.op(DROP);
+      this.rt("rt_eg_enter");
       this.safe_();
       let hn = this.label();
       let done = this.label();
@@ -3398,6 +3396,7 @@ pub class Gen {
       this.place(next);
     }
     this.uncatch(sv);
+    this.get(ex);
     this.get(rest);
     this.get(raised);
     this.rt("rt_eg_finish");

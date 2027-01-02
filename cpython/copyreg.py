@@ -233,7 +233,7 @@ def _getstate(obj):
         except AttributeError: pass
     return (state, slots) if slots else state
 
-from _rt import iter_rest as _iter_rest
+import _rt
 def _reduce(obj, proto=0):
     if type(obj) is type(len) and obj.__self__ is _sys.modules["builtins"] and (c := getattr(obj, "__objclass__", None)) is not None: return getattr, (c, obj.__name__)
     if type(obj) is type(len): return obj.__name__ if obj.__self__ is _sys.modules["builtins"] else (getattr, (obj.__self__, obj.__name__))
@@ -254,7 +254,7 @@ def _reduce(obj, proto=0):
         elif isinstance(obj, OSError) and len(args) == 2 and obj.filename is not None:
             args = (*args, obj.filename) if obj.filename2 is None else (*args, obj.filename, None, obj.filename2)
         return (cls, args, s) if s else (cls, args)
-    if cls.__name__ in ("iterator", "reversed", "enumerate", "map", "filter", "zip") and (rest := _iter_rest(obj)) is not None: return rest if type(rest) is tuple else (iter, (rest,))
+    if cls.__name__ in ("iterator", "reversed", "enumerate", "map", "filter", "zip") and (rest := _rt.iter_rest(obj)) is not None: return rest
     if proto < 2:
         if builtin in _PLAIN or builtin is cls and cls is not object: raise TypeError(f"cannot pickle {cls.__name__!r} object")
         state = None if builtin is object else builtin(obj)

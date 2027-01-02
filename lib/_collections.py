@@ -19,6 +19,7 @@ def _once(fill="..."):
 _alias = type(list[int])
 class deque:
     """A list-like sequence optimized for data accesses near its endpoints."""
+    __c__ = True  # Impy: its `__dict__` and weak references are its own affair
     __module__ = "collections"
     # A list with unused places in front, how many there are, and how often the length changed.
     def __new__(cls, *a, **k): self = object.__new__(cls); self._l = []; self._h = self._s = 0; self._m = None; return self

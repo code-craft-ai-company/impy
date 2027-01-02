@@ -305,6 +305,7 @@ pub class Reach {
   let lazy: list[list[int]]; # lazy imports: the source and the number
   let inside: dict[string, bool]; # the names that run with the body of a class: its number, a blank and the name
   let demand: dict[int, list[string]]; # what a module's `__getattr__` is for, if the module says so in `_on_demand`
+  let peeks: dict[string, list[int]]; # modules asked of `sys.modules` by name that are not in yet: the sources that ask
   let any: dict[string, bool]; # the names of both kinds: a builtin may be either
   pub let left: dict[int, bool]; # the functions left out
   pub let wanted: list[list[int]]; # imports that count, each a source and a number, for the caller to take
@@ -325,6 +326,7 @@ pub class Reach {
     this.def_class = [];
     this.def_imports = [];
     this.lazy = [];
+    this.peeks = {};
     this.any = {};
     this.demand = {};
     this.inside = {};
@@ -361,6 +363,11 @@ pub class Reach {
       this.names.push(Names());
     } else {
       this.node_of.push(0);
+    }
+    if (this.peeks.containsKey(s.name)) {
+      for (k in this.peeks[s.name]) {
+        this.link(k, s.name);
+      }
     }
     if (not this.whole and not lib and makes_names(s.src)) {
       this.whole = true;
@@ -569,6 +576,18 @@ pub class Reach {
         split_code(t, edits: o);
       } else {
         split(t, edits: o);
+      }
+      # `sys.modules.get("m")` is as good as an import once `m` is there
+      if (o.containsKey("modules") and o.containsKey("get")) {
+        for (n in o.keys()) {
+          if (this.index.containsKey(n)) {
+            this.link(i, n);
+          } else if (this.peeks.containsKey(n)) {
+            this.peeks[n].push(i);
+          } else {
+            this.peeks[n] = [i];
+          }
+        }
       }
       for (n in o.keys()) {
         this.name(0 - 1, n);

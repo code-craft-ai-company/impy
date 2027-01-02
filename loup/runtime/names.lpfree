@@ -58,6 +58,7 @@ pub var S__0mapping: uint64 = 0;
 pub var S__0sequence: uint64 = 0;
 pub var S__0slots: uint64 = 0;
 pub var S__0tb: uint64 = 0;
+pub var S__0to: uint64 = 0;
 pub var S__0dict: uint64 = 0;
 pub var S__0typelike: uint64 = 0;
 pub var S___abs__: uint64 = 0;

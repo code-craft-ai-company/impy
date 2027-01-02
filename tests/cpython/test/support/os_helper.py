@@ -13,15 +13,45 @@ skip_unless_symlink = skip_unless_hardlink = skip_unless_xattr = skip_unless_wor
 def unlink(filename):
     try: os.unlink(filename)
     except (FileNotFoundError, NotADirectoryError): pass
-def rmdir(dirname): raise unittest.SkipTest("directories")
-rmtree = rmdir
+def rmdir(dirname):
+    try: os.rmdir(dirname)
+    except FileNotFoundError: pass
+def rmtree(path):
+    import shutil
+    try: shutil.rmtree(path)
+    except FileNotFoundError: pass
 def create_empty_file(filename):
     with open(filename, "w"): pass
 @contextlib.contextmanager
-def temp_dir(path=None, quiet=False): raise unittest.SkipTest("directories"); yield
-temp_cwd = change_cwd = open_dir_fd = temp_dir
+def temp_dir(path=None, quiet=False):
+    import tempfile
+    made = True
+    if path is None: path = os.path.realpath(tempfile.mkdtemp())
+    else:
+        try: os.mkdir(path)
+        except OSError:
+            if not quiet: raise
+            made = False
+    try: yield path
+    finally:
+        if made: rmtree(path)
+@contextlib.contextmanager
+def change_cwd(path, quiet=False):
+    old = os.getcwd()
+    try: os.chdir(os.path.realpath(path))
+    except OSError:
+        if not quiet: raise
+    try: yield os.getcwd()
+    finally: os.chdir(old)
+@contextlib.contextmanager
+def temp_cwd(name="tempcwd", quiet=False):
+    with temp_dir(path=name, quiet=quiet) as path, change_cwd(path, quiet=quiet) as cwd: yield cwd
+@contextlib.contextmanager
+def open_dir_fd(path): raise unittest.SkipTest("descriptors of directories"); yield
 def fs_is_case_insensitive(directory): return False
-def make_bad_fd(): raise unittest.SkipTest("file descriptors")
+def make_bad_fd():
+    with open(TESTFN, "wb") as f: fd = f.fileno()
+    unlink(TESTFN); return fd
 def fd_count(): return 3
 
 class FakePath:

@@ -260,6 +260,12 @@ class Found {
         want.push("_builtins");
         this.users.push(this.i);
       }
+      if (not s.file.startsWith("<impy>") and not this.seen.containsKey("copyreg") and mentions_copying(s.src)) {
+        want.push("copyreg");
+      }
+      if (not s.file.startsWith("<impy>") and not this.seen.containsKey("_codecs") and names_codec(s.src)) {
+        want.push("_codecs");
+      }
       this.i = this.i + 1;
     }
     return want;
@@ -581,6 +587,53 @@ func target(s: Source, m: list[int]): string {
   };
 }
 ## Whether there is a `builtins.open` or the like.
+## The name of an encoding as the runtime compares it.
+func plain_codec(n: string): bool {
+  let t = n.toLowerCase().replace("-", "").replace("_", "").replace(" ", "");
+  return ["utf8", "u8", "utf8sig", "ascii", "usascii", "latin1", "iso88591", "l1", "latin", "utf16", "utf16le", "utf16be", "utf32", "utf32le", "utf32be"].contains(t);
+}
+## Whether a program may use an encoding that `str.encode` does not know by itself: where one can be given, the text has another
+## name, or something that is not a literal.
+func names_codec(b: bytes): bool {
+  let t = b.decode();
+  for (w in [".decode(", ".encode(", "encoding=", "encoding ="]) {
+    let parts = t.split(w);
+    for (k in 1..parts.len()) {
+      let a = parts[k].trim();
+      if (a == "" or a.startsWith(")") or a.startsWith(",") or a.startsWith("None") or a.startsWith("errors") or a.startsWith("encoding") or a.startsWith("=")) {
+        continue;
+      }
+      let q = a.slice(0, 1);
+      if (q != "\"" and q != "'") {
+        return true;
+      }
+      if (not plain_codec(a.slice(1).split(q)[0])) {
+        return true;
+      }
+    }
+  }
+  if (t.contains("namereplace")) {
+    return true;
+  }
+  # str(b, "cp1252")
+  for (w in ["cp", "iso-8859-", "iso8859-", "iso8859_", "windows-", "latin", "koi8"]) {
+    for (c in [", \"", ", '", ",\"", ",'"]) {
+      let q = c.slice(c.len() - 1);
+      let parts = t.split(c + w);
+      for (k in 1..parts.len()) {
+        if (not plain_codec(w + parts[k].split(q)[0])) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+## Whether a program's text has one of the methods of `object` that lib/copyreg.py is for.
+func mentions_copying(b: bytes): bool {
+  let t = b.decode();
+  return t.contains("__reduce") or t.contains("__getstate__");
+}
 func names_library(b: bytes, libnames: dict[int, bool]): bool {
   let w = b"builtins.";
   for (i in 0..b.len() - w.len()) {

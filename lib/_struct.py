@@ -41,11 +41,15 @@ class Struct:
                 c = f[i]; i += 1
             if c not in table: raise error("bad char in struct format")
             size, align = table[c]; at = (at + align - 1) // align * align
-            if c in "sp": items.append((c, at, n)); at += n
-            elif c == "x": at += n
+            if c in "spx":
+                if at + n > 0x7fffffffffffffff: raise error("total struct size too long")
+                if c != "x": items.append((c, at, n))
+                at += n
             else:
                 if at + n * size > 0x7fffffffffffffff: raise error("total struct size too long")
-                for _ in range(n): items.append((c, at, size)); at += size
+                if n * size >= 1 << 32: at += n * size  # past what there is memory for: only its size can be asked for
+                else:
+                    for _ in range(n): items.append((c, at, size)); at += size
         self.size = at; self._items = items
     def __repr__(self): return f"{type(self).__name__}({self.format!r})"
     def __sizeof__(self): return 48 + 24 * len(self._items)

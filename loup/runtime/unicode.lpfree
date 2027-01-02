@@ -339,11 +339,11 @@ pub func final_sigma(p: uint64, n: uint64, i: uint64): bool {
             j = j - 1;
         }
         let c = char_at(p + j);
-        if (ucased(c)) {
+        if (ucased(c) and c != 0x345) {
             before = true;
             break;
         }
-        if (c != C_QUOTE and c != 0x2019 and c != 0xAD) {
+        if (c != C_QUOTE and c != 0x2019 and c != 0xAD and c != 0x345) {
             break;
         }
     }
@@ -356,7 +356,7 @@ pub func final_sigma(p: uint64, n: uint64, i: uint64): bool {
         if (ucased(c)) {
             return false;
         }
-        if (c != C_QUOTE and c != 0x2019 and c != 0xAD) {
+        if (c != C_QUOTE and c != 0x2019 and c != 0xAD and c != 0x345) {
             break;
         }
         j = j + char_len(p + j);

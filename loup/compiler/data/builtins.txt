@@ -58,7 +58,6 @@ __import__
 abs
 aiter
 all
-anext
 any
 ascii
 bin

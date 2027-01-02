@@ -17,10 +17,9 @@ __all__ = ['commonprefix', 'exists', 'getatime', 'getctime', 'getmtime',
 def exists(path):
     """Test whether a path exists.  Returns False for broken symbolic links"""
     try:
-        os.stat(path)
+        return os._kind(path) != 0  # Impy: os.stat reads the file for its size
     except (OSError, ValueError):
         return False
-    return True
 
 
 # Being true for dangling symbolic links is also useful.
@@ -37,10 +36,9 @@ def lexists(path):
 def isfile(path):
     """Test whether a path is a regular file"""
     try:
-        st = os.stat(path)
+        return os._kind(path) == 1  # Impy: see exists()
     except (OSError, ValueError):
         return False
-    return stat.S_ISREG(st.st_mode)
 
 
 # Is a path a directory?
@@ -49,10 +47,9 @@ def isfile(path):
 def isdir(s):
     """Return true if the pathname refers to an existing directory."""
     try:
-        st = os.stat(s)
+        return os._kind(s) == 2  # Impy: see exists()
     except (OSError, ValueError):
         return False
-    return stat.S_ISDIR(st.st_mode)
 
 
 # Is a path a symbolic link?

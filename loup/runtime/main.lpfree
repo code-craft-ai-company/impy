@@ -6,20 +6,20 @@
 # happen, that there is nothing; tests answer 1, 0 or, for an exception, -1.
 
 from mem import (set_ystate, NO_YIELD, call_code, zerow, copyb, copyw, g_box, nalloc, malloc, mem_init, mfree, mrealloc, si, sys, unbits);
-from hooks import (h_set_bases, h_astep, h_bytes_like, h_bytes_percent, h_call, h_call_native, h_construct, h_eq, h_fneg, h_force_lazy, h_format_exc, h_hash, h_percent, h_repr, h_sort_list, h_to_int);
+from hooks import (h_import_module, h_dict_update, h_set_bases, h_astep, h_bytes_like, h_bytes_percent, h_call, h_call_native, h_construct, h_eq, h_fneg, h_force_lazy, h_format_exc, h_hash, h_percent, h_repr, h_sort_list, h_to_int);
 from names import (S__0slots, S___subclasshook__, S___prepare__, C_DOT, C_LT, C_UNDER, S_ForwardRef, S__0mapping, S__0sequence, S__0tb, S___all__, S___builtins__, S___cause__, S___contains__, S___context__, S___delitem__, S___dict__, S___doc__, S___file__, S___getitem__, S___hash__, S___init_subclass__, S___iter__, S___len__, S___main__, S___match_args__, S___module__, S___name__, S___notes__, S___package__, S___setitem__, S___spec__, S___suppress_context__, S__empty, S_builtins, S_code, S_exceptions, S_exit, S_from_bytes, S_fromhex, S_fromkeys, S_keys, S_maketrans);
 from value import (is_obj, K_GEN, I_RANGE, K_ITER, w2, w3, g_own, g_outer, puti, ELLIPSIS, FALSE, K_AGVAL, K_BOUND, K_CELL, K_CLASS, K_CLASSM, K_DICT, K_FUNC, K_INST, K_LAZY, K_LIST, K_MODULE, K_NATIVE, K_RANGE, K_SLICE, K_STATICM, K_SUPER, K_TUPLE, NONE, NOTIMPL, TAG, TRUE, T_ALIAS, T_ARITH, T_ASYNCGEN, T_BASEEXC, T_BASEEXCGROUP, T_BUILTINFN, T_BYTEARRAY, T_BYTES, T_CELL, T_CODET, T_COMPLEX, T_COROUTINE, T_COROWRAP, T_DICT, T_DITEMS, T_DKEYS, T_DVALUES, T_ELLIPSIST, T_EXC, T_EXCGROUP, T_FLOAT, T_FROZENDICT, T_FROZENSET, T_FUNCTION, T_GENERATOR, T_IMPORTERR, T_INT, T_ITERATOR, T_KBINT, T_KEYERR, T_LIST, T_LOOKUPERR, T_MAPT, T_METHOD, T_MODULE, T_NAMEERR, T_NONETYPE, T_NOTIMPLT, T_OBJECT, T_OSERR, T_RANGE, T_REVT, T_RUNTIMEERR, T_SET, T_STOPASYNC, T_STR, T_SYNTAXERR, T_SYSEXIT, T_TUPLE, T_TYPE, T_TYPEERR, T_UNBOUNDERR, T_UNICODEERR, T_UNION, T_VALUEERR, T_WARNING, a32, builder, built, by_free, by_n, by_p, bytes_of, cell1, cell2, cell3, cls, ends, flags, g_argv, g_exc, g_handled, g_nogc, g_sp, g_stack, g_stack_end, g_stopval, g_types, init_names, int_of, intern, intern_at, intern_lit, is_i, is_seq, is_str, kind, known, list_add, list_of, lit, names_grow, push, put, putb, putl, puts, putu, schars, seq_at, seq_n, seq_p, set_flags, sn, sp, starts, str_eq, str_of, str_room, tuple1, tuple2, tuple_of, vcomplex, vlist, vtuple, w1);
 from dict import (d_store, d_lacks, d_copy, d_del, d_get, d_key, d_keys, d_len, d_n, d_name, d_put, d_set, d_val, is_dict, vdict, vset);
-from types import (INFO_EXC, MCACHE, INFO_SIMPLE, f_code, vinst_room, code_flags, code_npos, code_plain, code_slots, context, code_nnames, g_caller, g_loaded, INFO_GETATTR, INFO_SETATTR, c_bases, c_kind, c_mro, c_name, c_qualname, code_at, err, err2, exc_is, f_closure, g_builtins, g_codes, g_mcache, g_modules, g_ncodes, g_reprs, g_ver, i_cls, i_d, is_a, is_class, is_exc, is_inst, is_sub, lookup, m_file, m_name, seq_has, type_of, un, vclass, vfunc, vmodule);
-from big import (vint, as_i64, g_i);
+from types import (lookup_user, INFO_EXC, MCACHE, INFO_SIMPLE, f_code, vinst_room, code_flags, code_npos, code_plain, code_slots, context, code_nnames, g_caller, g_loaded, INFO_GETATTR, c_bases, c_kind, c_mro, c_name, c_qualname, code_at, err, err2, exc_is, f_closure, g_builtins, g_codes, g_mcache, g_modules, g_ncodes, g_reprs, g_ver, i_cls, i_d, is_a, is_class, is_exc, is_inst, is_sub, lookup, m_file, m_name, type_of, un, vclass, vfunc, vmodule);
+from big import (as_i64, g_i);
 from num import (fneg, g_from, g_len, trim);
 from host import (eprint, exit_with, g_out, import_names, lossy, read_file);
 from native import (call_back, native_free);
 from gc import (g_counting, set_threshold, g_atexit, g_weak_gone, g_weak_hook, collect, g_nstatics, g_sources, g_statics, g_threshold);
-from ops import (traceback, g_returned, gen_send, g_depth, info_init, mod_get, delitem, g_reclimit, call_here, attr, attr_set, args_room, bind, binop, cmp, cv0, cv1, cv2, dict_set, eq, getattr, getattr_opt, getitem, hash, info, info_slots, iter, len, mod_dict, next, or_else, repr, set_add, setattr, setitem, to_list, to_seq, to_str, truth, unary);
+from ops import (call_method, traceback, g_returned, gen_send, g_depth, info_init, mod_get, delitem, g_reclimit, call_here, attr, attr_set, args_room, bind, binop, cmp, cv0, cv1, cv2, dict_set, eq, getattr, getattr_opt, getitem, hash, info, iter, len, mod_dict, next, or_else, repr, set_add, setattr, setitem, to_list, to_seq, to_str, truth, unary);
 from text import (bytes_like, bytes_percent, convert, format, percent);
-from call import (make_exception, bad_init, set_bases, class_ns, astep, awaitable, build_class, call, call_func, force_lazy, g_budget, g_yfdone, import_from, import_module, named, super_new, yf_step);
-from construct import (construct, dict_update, eg_split, isinstance, parse_int, sort_list, to_int);
+from call import (make_exception, bad_init, set_bases, class_ns, astep, awaitable, build_class, call, force_lazy, g_budget, g_yfdone, import_from, import_module, named, super_new, yf_step);
+from construct import (eg_join, construct, dict_update, eg_split, isinstance, parse_int, sort_list, to_int);
 from natives import (call_native, def_natives, g_rtmod, set_fill);
 
 @overflowWrapping
@@ -311,7 +311,7 @@ pub func rt_init(sbase32: uint32, nslots32: uint32): void {
     set_ystate(NO_YIELD);
     g_reclimit = 1000;
     g_ver = 1;
-    set_threshold(100000);
+    set_threshold(50000);
     g_budget = 0x7FFF_FFFF_FFFF_FFFF;
     g_out = builder();
     g_reprs = vlist(0);
@@ -631,7 +631,7 @@ pub func format_exc(e: uint64, src: bool): uint64 {
             putl(x, "\", line ");
             putu(x, line);
             putl(x, ", in ");
-            puts(x, bufGetU64(c, 5));
+            puts(x, bufGetU64(c, 4));
             putb(x, 10);
             if (src) {
                 let q = source_line(file, line);
@@ -966,8 +966,11 @@ func call_bound(m: uint64, a: uint64, n: uint64): uint64 {
     }
     g_sp = p + n * 8 + 8;
     let f = w1(m);
-    let r = if (kind(f) == K_FUNC) {
+    let t = kind(f);
+    let r = if (t == K_FUNC) {
         call_here(f, p, n + 1, 0)
+    } else if (t == K_NATIVE and bufGetU32(f, 6) != 0 and type_of(w2(m)) == cls(bufGetU32(f, 6))) {
+        native_here(f, p, n + 1, 0)
     } else {
         call(f, p, n + 1, 0)
     };
@@ -1445,6 +1448,9 @@ pub func rt_raise(e: uint64, cause: uint64): void {
             exc_from(cause)
         };
         if (c == 0) {
+            if (cause <= 1 or not is_class(cause) or not catchable(cause)) {
+                let y = err(T_TYPEERR, "exception causes must derive from BaseException");
+            }
             return;
         }
         d_put(i_d(x), S___cause__, c);
@@ -1565,16 +1571,56 @@ pub func new_group(l: uint64): uint64 {
     return cv2(cls(T_EXCGROUP), S__empty, l);
 }
 
+# Whether except* may have this after it; if not, that is raised.
+@overflowWrapping
+func star_type(c: uint64): bool {
+    let one = tuple1(c);
+    let l = if (kind(c) == K_TUPLE) {
+        c
+    } else {
+        one
+    };
+    for (var i: uint64 = 0; i < seq_n(l); i = i + 1) {
+        if (not catchable(seq_at(l, i))) {
+            let x = err(T_TYPEERR, "catching classes that do not inherit from BaseException is not allowed");
+            return false;
+        }
+    }
+    for (var i: uint64 = 0; i < seq_n(l); i = i + 1) {
+        if (is_sub(seq_at(l, i), cls(T_BASEEXCGROUP))) {
+            let x = err(T_TYPEERR, "catching ExceptionGroup with except* is not allowed. Use except instead.");
+            return false;
+        }
+    }
+    return true;
+}
+
 # except*: dst[0] = the matching group or None, dst[1] = the rest or None
 @cexport
 @overflowWrapping
 pub func rt_eg_match(e: uint64, c: uint64, dst32: uint32): uint32 {
     let dst = dst32 as uint64;
+    if (not star_type(c)) {
+        return 0xFFFF_FFFF as uint32;
+    }
     if (e == NONE) {
         return 0;
     }
-    let t = eg_split(e, c);
+    let own = is_a(e, T_BASEEXCGROUP) and lookup_user(i_cls(e), intern_lit("split")) != 0;
+    let t = if (own) {
+        call_method(e, intern_lit("split"), c)
+    } else {
+        eg_split(e, c)
+    };
     if (t == 0) {
+        return 0xFFFF_FFFF as uint32;
+    }
+    if (kind(t) != K_TUPLE) {
+        let x = err(T_TYPEERR, "%n.split must return a tuple, not %t", i_cls(e), t);
+        return 0xFFFF_FFFF as uint32;
+    }
+    if (seq_n(t) < 2) {
+        let x = err(T_TYPEERR, "%n.split must return a 2-tuple, got tuple of size %d", i_cls(e), seq_n(t));
         return 0xFFFF_FFFF as uint32;
     }
     var m = seq_at(t, 0);
@@ -1586,34 +1632,40 @@ pub func rt_eg_match(e: uint64, c: uint64, dst32: uint32): uint32 {
         if (m == 0) {
             return 0xFFFF_FFFF as uint32;
         }
+        d_put(i_d(m), S__0tb, or_else(d_name(i_d(e), S__0tb), vlist(0)));
     }
     bufSetU64(dst, 0, m);
     bufSetU64(dst, 1, seq_at(t, 1));
     return 1;
 }
 
+# Begin to handle one part of a group: what was raised is the whole, so that the part has no context of its own.
+@cexport
+@overflowWrapping
+pub func rt_eg_enter(e: uint64, save32: uint32): void {
+    bufSetU64(save32 as uint64, 0, if (g_own == 0) {
+        NONE
+    } else {
+        g_own
+    });
+    g_own = e;
+    g_handled = e;
+}
+
 # After except*: raise what the handlers raised together with what none of them took.
 @cexport
 @overflowWrapping
-pub func rt_eg_finish(rest: uint64, raised: uint64): uint32 {
-    let l = list_of(seq_p(raised), seq_n(raised));
-    if (seq_n(l) == 0) {
+pub func rt_eg_finish(e: uint64, rest: uint64, raised: uint64): uint32 {
+    if (seq_n(raised) == 0) {
         if (rest == NONE) {
             return 0;
         }
         g_exc = rest;
         return 1;
     }
-    if (rest != NONE) {
-        push(l, rest);
-    }
-    if (seq_n(l) == 1) {
-        g_exc = seq_at(l, 0);
-    } else {
-        let g = new_group(l);
-        if (g != 0) {
-            g_exc = g;
-        }
+    let g = eg_join(e, rest, raised);
+    if (g != 0) {
+        g_exc = g;
     }
     return 1;
 }
@@ -2280,6 +2332,8 @@ pub func init_hooks(): void {
     h_format_exc = format_exc;
     h_hash = hash;
     h_percent = percent;
+    h_import_module = import_module;
+    h_dict_update = dict_update;
     h_repr = repr;
     h_sort_list = sort_list;
     h_to_int = to_int;

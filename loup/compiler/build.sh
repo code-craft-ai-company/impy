@@ -14,7 +14,7 @@ add builtins.txt "$here/data/builtins.txt"
 # Which names reach which builtin of the runtime: "name function", and "! name" for those the runtime itself looks up.
 natives=$(mktemp); trap 'rm -f "$natives"' EXIT
 awk '
-  /^    def_all\(/ {
+  /^    def_(all|own)\(/ {
     split($0, q, "\""); n = split(q[2], e, ";")
     for (i = 1; i < n; i++) { split(e[i], w, " "); want[++count] = w[4]; name[count] = w[1] }
     next

@@ -33,7 +33,7 @@ _sounds = ("see_sound", "attack_sound", "pain_sound", "death_sound", "active_sou
 _dir = None; _out = []; _turn = 1; _depth = 0; _now = 0; _first = 137; _seq = 0; _heap = []; _things = {}; _failures = {}
 def _write():
     global _out
-    s = "\n".join(_out); _out = []; _rt.write_text(_dir + "/e", s)
+    s = "\n".join(_out); _out = []; _rt.write_file(_dir + "/e", s)
 def _read(): return _rt.read_packed(_dir + "/s")
 def _need():
     if _dir is None or not _turn: raise RuntimeError("the game is not running yet: do this in an event handler, such as @on.level_start")

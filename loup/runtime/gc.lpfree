@@ -7,7 +7,7 @@ from value import (g_own, g_outer, I_BIGRANGE, K_RANGE, vbytes, flags, INST_NATI
 from dict import (d_free);
 from types import (code_nnames, g_loaded, g_code_objects, c_bases, cache_clear, code_at, g_builtins, g_modules, g_ncodes, g_reprs, seq_has);
 from num import (g_pio2);
-from host import (g_fault, g_input, g_out);
+from host import (g_cwd, g_fault, g_input, g_out);
 
 pub var g_todo: uint64 = 0; # u32 addresses of marked objects whose parts are not marked yet
 pub var g_todo_n: uint64 = 0;
@@ -248,6 +248,7 @@ pub func collect(): void {
     mark(g_out);
     mark(g_input);
     mark(g_fault);
+    mark(g_cwd);
     mark(g_pio2);
     mark(g_sources);
     mark(g_atexit);
@@ -262,10 +263,13 @@ pub func collect(): void {
     cache_clear();
     sweep();
     set_nalloc(0);
+    # the fewer new objects between two rounds, the more of them stay in the processor's cache; the more old ones, the longer a round
     set_threshold(if (g_live > 100000) {
         g_live
-    } else {
+    } else if (g_live > 25000) {
         (100000 as uint64)
+    } else {
+        (50000 as uint64)
     });
 }
 

@@ -7,7 +7,7 @@ def import_module(name, deprecated=False, *, required_on=()):
     raise unittest.SkipTest(f"no module {name}")
 def import_fresh_module(name, fresh=(), blocked=(), *, deprecated=False, usefrozen=False, eager_imports=True):
     """The one module there is. Where CPython has an implementation in C and one in Python, the tests of both run with ours."""
-    return sys.modules.get(name)
+    return sys.modules.get("warnings" if name == "_py_warnings" else name)  # the two share one state here
 def ensure_lazy_imports(imported_module, modules_to_block, *, additional_code=None): raise unittest.SkipTest("needs a new process")
 def unload(name): sys.modules.pop(name, None)
 forget = unload

@@ -94,17 +94,16 @@ Python variables are not stored in saved games: after a load, scripted actors co
   `abc annotationlib argparse array asyncio atexit base64 binascii bisect calendar cmath cmd codecs collections colorsys configparser
   contextlib contextvars copy copyreg csv dataclasses datetime decimal difflib email enum errno filecmp fileinput fnmatch fractions
   functools gc getopt gettext glob graphlib hashlib heapq hmac html http.cookies importlib inspect io ipaddress itertools json keyword
-  linecache locale logging math mimetypes netrc ntpath numbers operator optparse os pathlib pickle platform posixpath pprint queue
+  linecache locale logging logging.config logging.handlers math mimetypes netrc ntpath numbers operator optparse os pathlib pickle platform posixpath pprint queue
   quopri random re reprlib sched secrets shlex shutil signal stat statistics string struct sys tempfile textwrap threading time token
-  tomllib traceback types typing unittest urllib.parse uuid warnings weakref`. Parts of `asyncio`, `importlib`, `inspect`, `io`, `os`, `shutil`,
-  `sys` and `tempfile` are missing, and `threading` cannot start a thread.
+  tomllib traceback types typing unittest urllib.parse uuid warnings weakref`. Parts of `asyncio`, `importlib`, `inspect`, `io`, `os`,
+  `signal` and `sys` are missing, and `threading` cannot start a thread.
 - Not there: sockets and what needs them (`http.client`, `socketserver`, `ssl`, `urllib.request`), processes, compression (`zlib`, `gzip`,
-  `zipfile`), `sqlite3`, `ctypes`, `unicodedata`, `xml`, `zoneinfo`, `ast`, `dis`, `tokenize`, and encodings other than UTF, ASCII and Latin-1.
+  `zipfile`), `sqlite3`, `ctypes`, `unicodedata`, `xml`, `zoneinfo`, `ast`, `dis`, `tokenize`, and the encodings of East Asia, `idna` and `mbcs`.
 - Objects go when the collector runs, not at once: `__del__`, weak references and unclosed files behave accordingly. There are no frames
   (`sys._getframe`), and `x.f(g())` looks up `f` after calling `g`.
 - **`secrets`, `os.urandom` and `random.SystemRandom` are not secure**: their bytes come from the clock. Do not make keys, tokens or passwords with them.
-- An `int` of more than 4300 digits converts to and from text, where CPython refuses.
-- Files are UTF-8 text only (`"rb"` works on UTF-8 content); there is no directory listing. Standard input is read whole before the first line is returned.
+- Files have no descriptors (`os.open`, `fileno`), links, owners or permissions. Standard input is read whole before the first line is returned.
 - `range` stops at 64 bits, `globals()` and a module's `__dict__` are copies, and the text of some error messages differs.
 
 ## Speed

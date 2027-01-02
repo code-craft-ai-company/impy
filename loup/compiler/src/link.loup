@@ -7,7 +7,7 @@ from ir import (BLOCK, BR, BR_IF, CALL, DROP, END, Frame, GET, GLOBAL_GET, GLOBA
 # Loup host functions used by the shims: module, name, parameters, results; e externref, i i32, l i64.
 ## The runtime's function that a compiled Loup module calls Python's functions with.
 const CALL_BACK: string = "rt_native_call_back";
-const HOST: string = "loup_value string_from_data ii e;loup_value method_dispatch eee e;loup_value option_none - e;loup_value tuple_new_1 e e;loup_value box_int l e;loup_value unbox_int e l;loup_value render_str e e;loup_value enum_discriminant e i;loup_value enum_destructure ei e;loup_capability io.print e -;loup_capability io.eprintln e -;loup_capability fs.read_text e e;loup_capability fs.write_text ee e;loup_capability fs.exists e i;loup_value list_get el e;loup_value int_parse e e;loup_capability fs.delete e e;loup_capability proc.env e e;loup_capability time.clock_ns l l;loup_capability time.sleep_ns l l;loup_capability proc.exit e -;loup_native open ii i;loup_native sym iii i;loup_native call iii i;loup_native size - i;loup_native take i -;loup_native give ii -";
+const HOST: string = "loup_value string_from_data ii e;loup_value method_dispatch eee e;loup_value option_none - e;loup_value tuple_new_1 e e;loup_value box_int l e;loup_value unbox_int e l;loup_value render_str e e;loup_value enum_discriminant e i;loup_value enum_destructure ei e;loup_capability io.print e -;loup_capability io.eprintln e -;loup_capability fs.read_text e e;loup_capability fs.read e e;loup_capability fs.write ee e;loup_capability fs.is_dir e i;loup_capability fs.mkdir e e;loup_capability fs.delete_dir e e;loup_capability fs.list_dir e e;loup_capability proc.cwd - e;loup_value bytes_from_data ii e;loup_value value_iter e e;loup_value iter_next e e;loup_value unbox_uint8 e i;loup_capability fs.exists e i;loup_value list_get el e;loup_value int_parse e e;loup_capability fs.delete e e;loup_capability proc.env e e;loup_capability time.clock_ns l l;loup_capability time.sleep_ns l l;loup_capability proc.exit e -;loup_native open ii i;loup_native sym iii i;loup_native call iii i;loup_native size - i;loup_native take i -;loup_native give ii -";
 const SOME: int = 0;
 func str(edits o: list[int], s: string): void {
   uleb(edits: o, s.byteLength());
@@ -573,7 +573,66 @@ pub class ObjectRuntime {
       f.clear();
     } else if (name == "h_read") {
       f.str(0, 1);
-      f.host("fs.read_text");
+      f.host("fs.read");
+      f.stash();
+      f.guard();
+      f.length_as("len");
+    } else if (name == "h_take") {
+      # an iterator gives a byte for two calls of the host; by index it takes four
+      f.stashed();
+      f.host("value_iter");
+      f.set(le);
+      f.loop_until(l0, 1);
+      f.get(0);
+      f.get(l0);
+      f.op(I32_ADD);
+      f.get(le);
+      f.host("iter_next");
+      f.host("unbox_uint8");
+      f.op(STORE8);
+      f.op(0);
+      f.op(0);
+      f.get(l0);
+      f.i32(1);
+      f.op(I32_ADD);
+      f.set(l0);
+      f.op(BR);
+      f.op(0);
+      f.op(END);
+      f.op(END);
+    } else if (name == "h_dir") {
+      # op (host.lpfree), path, length
+      f.when(0, 0);
+      f.str(1, 2);
+      f.host("fs.is_dir");
+      f.op(RETURN);
+      f.op(END);
+      for (i in 1..3) {
+        f.when(0, i);
+        f.str(1, 2);
+        f.host(["", "fs.mkdir", "fs.delete_dir"][i]);
+        f.op(DROP);
+        f.guard();
+        f.i32(0);
+        f.op(RETURN);
+        f.op(END);
+      }
+      f.when(0, 3);
+      f.str(1, 2);
+      f.host("fs.list_dir");
+      f.stash();
+      f.guard();
+      f.stashed();
+      f.lit("join");
+      f.lit("/");
+      f.host("tuple_new_1");
+      f.host("method_dispatch");
+      f.stash();
+      f.guard();
+      f.length();
+      f.op(RETURN);
+      f.op(END);
+      f.host("proc.cwd");
       f.stash();
       f.guard();
       f.length();
@@ -610,8 +669,10 @@ pub class ObjectRuntime {
       f.op(END);
     } else if (name == "h_write") {
       f.str(0, 1);
-      f.str(2, 3);
-      f.host("fs.write_text");
+      f.get(2);
+      f.get(3);
+      f.host("bytes_from_data");
+      f.host("fs.write");
       f.op(DROP);
       f.guard();
       f.i32(0);
@@ -765,8 +826,18 @@ class Shim {
     this.host("string_from_data");
   }
   pub func length(): void {
+    this.length_as("byteLength");
+  }
+  pub func when(l: int, v: int): void {
+    this.get(l);
+    this.i32(v);
+    this.op(I32_EQ);
+    this.op(IF);
+    this.op(T_EMPTY);
+  }
+  pub func length_as(method: string): void {
     this.stashed();
-    this.lit("byteLength");
+    this.lit(method);
     this.host("option_none");
     this.host("method_dispatch");
     this.host("unbox_int");

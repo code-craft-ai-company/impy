@@ -4,14 +4,14 @@
 # Compiled code has the signature (frame, function, state) -> value. A frame is a run of slots on the shadow
 # stack, where the collector finds what is in them; that of a generator lives in the heap.
 
-from mem import (sent, call_code, copyw, malloc, obj, ui, zerow);
+from mem import (sent, call_code, copyw, obj, zerow);
 from hooks import (h_repr, h_call_native, h_construct, h_sort_list);
-from names import (S___next__, S__empty, S___orig_class__, S_register, C_UNDER, S___prepare__, S___getitem__, C_DOT, C_QUOTE, C_s, S__0slots, S___abstractmethods__, S___await__, S___call__, S___cause__, S___class_getitem__, S___classcell__, S___context__, S___dict__, S___eq__, S___hash__, S___init__, S___init_subclass__, S___isabstractmethod__, S___mro_entries__, S___new__, S___orig_bases__, S___origin__, S___qualname__, S___set_name__, S___slots__, S_args, S_close, S_metaclass, S_name, S_replace, S_send, S_sorted, S_throw);
-from value import (g_own, g_outer, K_TUPLE, T_ATTRERR, intern_lit, is_lit, put, starts, g_stack, FALSE, I_ASTEP, I_CORO, K_AGVAL, K_BOUND, K_CELL, K_CLASS, K_CLASSM, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_MODULE, K_NATIVE, K_PROPERTY, K_STATICM, K_SUPER, NONE, TRUE, T_ALIAS, T_BASEEXC, T_BOOL, T_BYTEARRAY, T_DICT, T_ELLIPSIST, T_FEXISTS, T_FNFERR, T_FUNCTION, T_GENERATOR, T_GENEXIT, T_IMPORTERR, T_ISDIRERR, T_LIST, T_MODNOTFOUND, T_NONETYPE, T_NOTDIRERR, T_OBJECT, T_OSERR, T_PERMERR, T_RANGE, T_RECERR, T_RUNTIMEERR, T_SET, T_SLICE, T_STOPASYNC, T_STOPITER, T_TIMEOUTERR, T_TYPE, T_TYPEERR, T_VALUEERR, a32, ascii_str, builder, built, by_n, cell1, cell3, cls, flags, g_exc, g_handled, g_nogc, g_sp, g_stack_end, g_stopval, int_of, intern, intern_at, is_i, is_str, kind, list_add, list_of, list_remove, lit, push, putb, putl, puts, putu, seq_at, seq_n, seq_p, set_flags, sn, sp, str_eq, tuple_of, vlist, vtuple, w1, w2, w3, w4);
-from dict import (vset, MISSING, d_del, d_key, d_len, d_n, d_name, d_put, d_set, d_val, is_dict, vdict);
-from types import (INFO_EXC, exc_new, context, classes_changed, err2, c_bases, g_loaded, GEN_DONE, INFO_SIMPLE, c_builtin, c_kind, c_meta, c_mro, c_name, cache_clear, code_at, code_flags, code_npos, code_param, code_slots, err, err_str, exc_is, f_code, f_defaults, f_kwdefaults, f_qualname, g_modules, gen_func, i_cls, i_d, i_payload, is_a, is_class, is_inst, is_native, is_sub, lookup, lookup_user, m_name, m_state, make_exc, plural, seq_has, tname, type_of, un, vclass, vfunc, vinst, vinst_room);
+from names import (S___c__, S___next__, S___orig_class__, S_register, C_UNDER, S___prepare__, S___getitem__, C_DOT, C_QUOTE, C_s, S__0slots, S___abstractmethods__, S___await__, S___call__, S___class_getitem__, S___classcell__, S___dict__, S___eq__, S___hash__, S___init__, S___init_subclass__, S___isabstractmethod__, S___mro_entries__, S___new__, S___orig_bases__, S___origin__, S___qualname__, S___set_name__, S___slots__, S_args, S_close, S_metaclass, S_name, S_replace, S_send, S_sorted, S_throw);
+from value import (T_INT, T_BYTES, K_TUPLE, T_ATTRERR, intern_lit, is_lit, put, starts, FALSE, I_ASTEP, I_CORO, K_AGVAL, K_BOUND, K_CELL, K_CLASS, K_CLASSM, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_MODULE, K_NATIVE, K_PROPERTY, K_STATICM, K_SUPER, NONE, TRUE, T_ALIAS, T_BASEEXC, T_BOOL, T_BYTEARRAY, T_DICT, T_ELLIPSIST, T_FEXISTS, T_FNFERR, T_FUNCTION, T_GENERATOR, T_GENEXIT, T_IMPORTERR, T_ISDIRERR, T_LIST, T_MODNOTFOUND, T_NONETYPE, T_NOTDIRERR, T_OBJECT, T_OSERR, T_PERMERR, T_RANGE, T_RECERR, T_RUNTIMEERR, T_SET, T_SLICE, T_STOPASYNC, T_STOPITER, T_TIMEOUTERR, T_TYPE, T_TYPEERR, T_VALUEERR, a32, ascii_str, builder, built, by_n, cell1, cell3, cls, flags, g_exc, g_nogc, g_sp, g_stack_end, g_stopval, int_of, intern, intern_at, is_i, is_str, kind, list_add, list_of, list_remove, lit, push, putb, putl, puts, putu, seq_at, seq_n, seq_p, sn, sp, str_eq, tuple_of, vlist, vtuple, w1, w2, w3, w4);
+from dict import (d_store, vset, MISSING, d_del, d_key, d_len, d_n, d_name, d_put, d_set, d_val, is_dict, vdict);
+from types import (m_file, INFO_EXC, exc_new, classes_changed, err2, c_bases, g_loaded, GEN_DONE, INFO_SIMPLE, c_builtin, c_kind, c_meta, c_mro, c_name, cache_clear, code_at, code_flags, code_npos, code_param, code_slots, err, err_str, exc_is, f_code, f_defaults, f_kwdefaults, f_qualname, g_modules, gen_func, i_cls, i_d, i_payload, is_a, is_class, is_inst, is_native, is_sub, lookup, lookup_user, m_name, m_state, make_exc, plural, seq_has, tname, type_of, un, vclass, vfunc, vinst, vinst_room);
 from gc import (subclasses);
-from ops import (gen_new, gen_send, g_deep, deeper, or_else, note, f_attr, object_setattr, alias_class, set_add, truth, mod_raw, mod_get, no_method, setitem, call_here, g_depth, g_reclimit, NATIVE_FIELDS_SET, args_room, bind, callk, cv0, cv1, dcall0, dcall2, find, g_returned, getattr, getattr_opt, has, info, info_init, iter, len, next, rfind, setattr, stop_value, to_list, to_seq);
+from ops import (gen_new, gen_send, g_deep, deeper, note, f_attr, object_setattr, alias_class, set_add, truth, mod_raw, no_method, setitem, call_here, g_depth, g_reclimit, NATIVE_FIELDS_SET, args_room, bind, callk, cv0, cv1, dcall0, dcall2, find, g_returned, getattr, getattr_opt, has, info, info_init, len, next, rfind, setattr, stop_value, to_list, to_seq);
 
 pub var g_budget: int = 0; # calls of `rt_poll` left before a program counts as running away
 pub var g_yfdone: uint64 = 0; # the inner iterator of `yield from` returned
@@ -835,19 +835,59 @@ pub func gen_close(it: uint64): uint64 {
     return 0;
 }
 
-# A step of an async generator: the generator, a value, mode (0 send, 1 throw, 2 close), started.
+# A step of an async generator: the generator, a value, mode (0 send, 1 throw, 2 close), state (0 new, 1 started, 2 over).
 @overflowWrapping
 pub func astep(st: uint64, sent: uint64): uint64 {
     let g = w1(st);
+    let mode = w3(st);
+    let state = w4(st);
+    g_returned = false;
+    if (state == 2) {
+        return err(T_RUNTIMEERR, if (mode == 0) {
+            "cannot reuse already awaited __anext__()/asend()"
+        } else {
+            "cannot reuse already awaited aclose()/athrow()"
+        });
+    }
+    if (state == 0) {
+        if (bufGetU64(g, 3) != 0) {
+            bufSetU64(st, 4, 2);
+            return err(T_RUNTIMEERR, if (mode == 0) {
+                "anext(): asynchronous generator is already running"
+            } else if (mode == 1) {
+                "athrow(): asynchronous generator is already running"
+            } else {
+                "aclose(): asynchronous generator is already running"
+            });
+        }
+        if (mode != 0 and sent != 0 and sent != NONE) {
+            return err(T_RUNTIMEERR, "can't send non-None value to a just-started coroutine");
+        }
+    }
+    bufSetU64(st, 4, 1);
+    bufSetU64(g, 3, 1);
+    let r = astep_on(st, state, sent);
+    if (r == 0 or g_returned) {
+        bufSetU64(st, 4, 2);
+        bufSetU64(g, 3, 0);
+    }
+    return r;
+}
+
+@overflowWrapping
+func astep_on(st: uint64, state: uint64, sent: uint64): uint64 {
+    let g = w1(st);
     let v = w2(st);
     let mode = w3(st);
-    let started = w4(st);
     var r: uint64 = 0;
-    bufSetU64(st, 4, 1);
-    if (started != 0 or sent == 0) {
+    if (state != 0 or sent == 0) {
         r = gen_send(g, sent);
     } else if (mode == 0) {
-        r = gen_send(g, v);
+        r = gen_send(g, if (sent == NONE) {
+            v
+        } else {
+            sent
+        });
     } else {
         if (mode == 2 and (bufGetU32(g, 3) == 0 or bufGetU32(g, 3) == GEN_DONE)) {
             bufSetU32(g, 3, GEN_DONE);
@@ -877,6 +917,28 @@ pub func astep(st: uint64, sent: uint64): uint64 {
     if (mode == 2 and (exc_is(T_GENEXIT) or exc_is(T_STOPASYNC))) {
         g_exc = 0;
         g_returned = true;
+        return NONE;
+    }
+    return 0;
+}
+
+# `close()` of such a step.
+@overflowWrapping
+pub func astep_close(st: uint64): uint64 {
+    if (w4(st) == 2) {
+        return NONE;
+    }
+    g_exc = make_exc(T_GENEXIT, vtuple(0));
+    let r = astep(st, 0);
+    if (r != 0) {
+        return if (g_returned) {
+            NONE
+        } else {
+            err(T_RUNTIMEERR, "coroutine ignored GeneratorExit")
+        };
+    }
+    if (exc_is(T_GENEXIT) or exc_is(T_STOPASYNC) or exc_is(T_STOPITER)) {
+        g_exc = 0;
         return NONE;
     }
     return 0;
@@ -1164,9 +1226,60 @@ func private(c: uint64, s: uint64): uint64 {
     return intern(built(o));
 }
 
+# Whether this can name a slot. (Of a letter that is not in ASCII, nothing more is asked.)
+@overflowWrapping
+func slot_name(s: uint64): bool {
+    let n = sn(s);
+    for (var i: uint64 = 0; i < n; i = i + 1) {
+        let b = bufGetU8(sp(s), i);
+        let low = b | 32;
+        if (not ((low >= 97 and low <= 122) or b == C_UNDER or b >= 128 or (i > 0 and b >= 48 and b <= 57))) {
+            return false;
+        }
+    }
+    return n > 0;
+}
+
+# Add a slot's name to the list, or raise what is wrong with it. `bs` are the bases, d the class's own names.
+@overflowWrapping
+func add_slot(c: uint64, l: uint64, bs: uint64, y: uint64): bool {
+    if (not is_str(y)) {
+        err(T_TYPEERR, "__slots__ items must be strings, not '%t'", y);
+        return false;
+    }
+    if (not slot_name(y)) {
+        err(T_TYPEERR, "__slots__ must be identifiers");
+        return false;
+    }
+    let k = private(c, intern(y));
+    if (k == S___dict__ or k == intern_lit("__weakref__")) {
+        var has = seq_has(l, k);
+        for (var i: uint64 = 0; i < seq_n(bs) and not has; i = i + 1) {
+            let b = seq_at(bs, i);
+            let s = lookup(b, S__0slots);
+            has = not c_builtin(b) and (s == 0 or s == NONE or seq_has(s, k));
+            has = has and lookup(b, S___c__) == 0; # a class that C has in CPython has neither there
+        }
+        if (has) {
+            err(T_TYPEERR, "%s slot disallowed: we already got one", k);
+            return false;
+        }
+    } else if (k != intern_lit("__module__") and d_name(c + 8, k) != 0) {
+        err(T_VALUEERR, "%r in __slots__ conflicts with class variable", k);
+        return false;
+    }
+    push(l, k);
+    return true;
+}
+
 # type(name, bases, ns, **keywords): the values of the keywords named in kw are at kv.
 @overflowWrapping
 pub func new_type(meta: uint64, name: uint64, bases: uint64, ns: uint64, kv: uint64, kw: uint64): uint64 {
+    for (var i: uint64 = 0; i < sn(name); i = i + 1) {
+        if (bufGetU8(sp(name), i) == 0) {
+            return err(T_VALUEERR, "type name must not contain null characters");
+        }
+    }
     let orig = not all_classes(bases);
     let bs = resolve_bases(bases);
     if (bs == 0) {
@@ -1184,6 +1297,8 @@ pub func new_type(meta: uint64, name: uint64, bases: uint64, ns: uint64, kv: uin
         }
         if (k == T_OBJECT) {
             k = q;
+        } else if (q != T_OBJECT and q != k) {
+            return err(T_TYPEERR, "multiple bases have instance lay-out conflict");
         }
         for (var j: uint64 = 0; j < i; j = j + 1) {
             if (seq_at(bs, j) == c) {
@@ -1246,22 +1361,25 @@ pub func new_type(meta: uint64, name: uint64, bases: uint64, ns: uint64, kv: uin
             all = false;
         }
     }
-    if (sl != 0 and all) {
+    if (sl != 0) {
         let l = vlist(4);
         if (is_str(sl)) {
-            push(l, private(c, intern(sl)));
+            if (not add_slot(c, l, bs, sl)) {
+                return 0;
+            }
         } else {
             let x = to_seq(sl);
             if (x == 0) {
                 return 0;
             }
             for (var i: uint64 = 0; i < seq_n(x); i = i + 1) {
-                let y = seq_at(x, i);
-                if (not is_str(y)) {
-                    return err(T_TYPEERR, "__slots__ items must be strings, not '%t'", y);
+                if (not add_slot(c, l, bs, seq_at(x, i))) {
+                    return 0;
                 }
-                push(l, private(c, intern(y)));
             }
+        }
+        if (seq_n(l) > 0 and (k == T_INT or k == T_BYTES)) {
+            return err(T_TYPEERR, "arbitrary __slots__ not supported for subtype of '%n'", cls(k));
         }
         for (var i: uint64 = 0; i < seq_n(bs); i = i + 1) {
             let s = lookup(seq_at(bs, i), S__0slots);
@@ -1269,7 +1387,11 @@ pub func new_type(meta: uint64, name: uint64, bases: uint64, ns: uint64, kv: uin
                 list_add(l, seq_p(s), seq_n(s));
             }
         }
-        if (not seq_has(l, S___dict__)) {
+        if (not all) {
+            if (some) {
+                d_put(d, S__0slots, NONE);
+            }
+        } else if (not seq_has(l, S___dict__)) {
             d_put(d, S__0slots, l);
         }
     } else if (some) {
@@ -1503,7 +1625,11 @@ pub func super_new(c: uint64, v: uint64): uint64 {
         type_of(v)
     };
     if (not is_sub(oc, c)) {
-        return err(T_TYPEERR, "super(type, obj): obj must be an instance or subtype of type");
+        return if (is_class(v)) {
+            err(T_TYPEERR, "super(type, obj): obj (type %s) is not an instance or subtype of type (%s).", c_name(v), c_name(c))
+        } else {
+            err(T_TYPEERR, "super(type, obj): obj (instance of %t) is not an instance or subtype of type (%s).", v, c_name(c))
+        };
     }
     return cell3(K_SUPER, c, v, oc);
 }
@@ -1627,7 +1753,16 @@ pub func import_from(m: uint64, name: uint64): uint64 {
         if (d_name(g_modules + 8, full) != 0) {
             return import_module(full);
         }
-        return err(T_IMPORTERR, "cannot import name '%s' from '%s'", name, m_name(m));
+        let x = err(T_IMPORTERR, "cannot import name '%s' from '%s' (%s)", name, m_name(m), if (is_str(m_file(m)) and sn(m_file(m)) > 0) {
+            m_file(m)
+        } else {
+            lit("unknown location")
+        });
+        if (is_inst(g_exc)) {
+            d_store(i_d(g_exc), S_name, m_name(m));
+            d_store(i_d(g_exc), intern_lit("name_from"), name);
+        }
+        return 0;
     }
     return err(T_IMPORTERR, "cannot import name '%s'", name);
 }

@@ -45,14 +45,23 @@ def dumps(o, *, skipkeys=False, ensure_ascii=True, check_circular=True, allow_na
                     elif not isinstance(k, str):
                         if skipkeys: continue
                         raise TypeError(f"keys must be str, int, float, bool or None, not {type(k).__name__}")
-                    l.append(_str(k, ensure_ascii) + ksep + go(v, lv + 1))
-            else: l = [go(v, lv + 1) for v in o]
+                    try: l.append(_str(k, ensure_ascii) + ksep + go(v, lv + 1))
+                    except Exception as e: e.add_note(f"when serializing {type(o).__name__} item {k!r}"); raise
+            else:
+                l = []
+                try:
+                    for v in o: l.append(go(v, lv + 1))
+                except Exception as e: e.add_note(f"when serializing {type(o).__name__} item {len(l)}"); raise
             act.discard(id(o)); a, b = "{}" if d else "[]"
             if not l: return a + b
             if ind is None: return a + isep.join(l) + b
             n = "\n" + ind * (lv + 1); return a + n + (isep + n).join(l) + "\n" + ind * lv + b
         if default is None: raise TypeError(f"Object of type {type(o).__name__} is not JSON serializable")
-        return go(default(o), lv)
+        if id(o) in act: raise ValueError("Circular reference detected")
+        act.add(id(o)); r = default(o)
+        try: r = go(r, lv)
+        except Exception as e: e.add_note(f"when serializing {type(o).__name__} object"); raise
+        act.discard(id(o)); return r
     return go(o, 0)
 def dump(o, f, **k): f.write(dumps(o, **k))
 def loads(s, *, cls=None, object_hook=None, parse_float=None, parse_int=None, parse_constant=None, object_pairs_hook=None, array_hook=None, **kw):

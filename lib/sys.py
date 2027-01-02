@@ -3,7 +3,7 @@ argv = list(_rt.argv()); modules = _rt.modules(); path = [""]; platform = "wasm"
 class _Ver(tuple):
     major = property(lambda s: s[0]); minor = property(lambda s: s[1]); micro = property(lambda s: s[2]); releaselevel = property(lambda s: s[3]); serial = property(lambda s: s[4])
     def __repr__(self): return "sys.version_info(major=%d, minor=%d, micro=%d, releaselevel=%r, serial=%d)" % tuple(self)
-version_info = _Ver((3, 15, 0, "final", 0)); version = "3.15.0 (Impy on Loup)"; hexversion = 0x030F00F0
+version_info = _Ver((3, 15, 3, "final", 0)); version = "3.15.3 (main) [Impy on Loup]"; hexversion = 0x030F03F0
 class _Impl: name = "impy"; version = version_info; cache_tag = None
 implementation = _Impl()
 class _Std:
@@ -80,8 +80,8 @@ _digits = 4300
 def get_int_max_str_digits(): return _digits
 def set_int_max_str_digits(maxdigits):
     global _digits
-    if maxdigits and maxdigits < 640: raise ValueError("maxdigits must be 0 or larger than 640")
-    _digits = maxdigits
+    if maxdigits and maxdigits < 640: raise ValueError("maxdigits must be >= 640 or 0 for unlimited")
+    _digits = maxdigits; _rt.max_digits(maxdigits)
 def displayhook(value):
     if value is not None: import builtins; builtins._ = None; stdout.write(repr(value) + "\n"); builtins._ = value
 def excepthook(t, value, tb): stderr.write(_rt.tb_lines(value) if value is not None else "NoneType: None\n")
@@ -94,3 +94,15 @@ def _is_interned(s): return _rt.intern(s) is s
 def _getframemodulename(depth=0): return _rt.caller()
 def is_stack_trampoline_active(): return False
 def get_lazy_imports(): return "normal"
+_git = ("Impy", "", "")
+def breakpointhook(*args, **kwargs):
+    """PYTHONBREAKPOINT names the function; the one it stands for without that, pdb.set_trace, is not here."""
+    import os, builtins
+    n = os.environ.get("PYTHONBREAKPOINT")
+    if n == "0": return None
+    if not n: raise NotImplementedError("breakpoint() is not supported by Impy without PYTHONBREAKPOINT")
+    m, _, f = n.rpartition(".")
+    try: f = getattr(modules[m or "builtins"] if m in modules or not m else __import__(m, fromlist=["x"]), f)
+    except (ImportError, AttributeError, KeyError, ValueError): import warnings; warnings.warn(f'Ignoring unimportable $PYTHONBREAKPOINT: "{n}"', RuntimeWarning); return None
+    return f(*args, **kwargs)
+__breakpointhook__ = breakpointhook

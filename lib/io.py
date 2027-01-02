@@ -1,11 +1,13 @@
 """Streams. Those over bytes and text in memory are written for speed here; the classes that go on top of others are CPython's."""
 import abc
 from _collections_abc import _check_methods
-from _builtins import open
-from _pyio import DEFAULT_BUFFER_SIZE, SEEK_SET, SEEK_CUR, SEEK_END, UnsupportedOperation, text_encoding, IOBase, RawIOBase, BufferedIOBase, TextIOBase
+from _builtins import open, UnsupportedOperation, FileIO, _Text, _Binary
+from _pyio import DEFAULT_BUFFER_SIZE, SEEK_SET, SEEK_CUR, SEEK_END, text_encoding, IOBase, RawIOBase, BufferedIOBase, TextIOBase
 lazy from _pyio import BufferedReader, BufferedWriter, BufferedRWPair, BufferedRandom, IncrementalNewlineDecoder, TextIOWrapper
 from _buffer import as_bytes
+import _rt; _rt.modules()["_io"] = _rt.modules()["io"]
 BlockingIOError = BlockingIOError
+TextIOBase.register(_Text); BufferedIOBase.register(_Binary)
 def open_code(path): return open(path, "rb")
 class BytesIO(BufferedIOBase):
     __module__ = "_io"

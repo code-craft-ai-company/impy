@@ -4,16 +4,16 @@
 # of those that follow (or 0).
 
 from mem import (copyb, eqb, si, stop, ui, unbits, zerow);
-from hooks import (h_call, h_to_int);
-from names import (C_0, C_1, C_9, C_BANG, C_CARET, C_COLON, C_COMMA, C_DOT, C_EQUALS, C_GT, C_HASH, C_LBRACE, C_LBRACKET, C_LPAREN, C_LT, C_MINUS, C_PERCENT, C_PLUS, C_QUERY, C_QUOTE, C_RBRACE, C_RBRACKET, C_RPAREN, C_SEMI, C_STAR, C_UE, C_UF, C_UG, C_UL, C_UNDER, C_UX, C_a, C_b, C_c, C_d, C_e, C_f, C_g, C_h, C_i, C_j, C_l, C_n, C_o, C_r, C_s, C_u, C_x, C_z, S___float__, S___format__, S___getitem__, S___index__, S___int__, S___missing__, S__empty, S_backslashreplace, S_count, S_encoding, S_errors, S_ignore, S_keepends, S_maxsplit, S_replace, S_sep, S_strict, S_tabsize, S_xmlcharrefreplace);
-from value import (tuple_of, g_nogc, T_MEMERR, MOST, tuple2, FALSE, K_BYTES, K_COMPLEX, K_LIST, K_STR, K_TUPLE, NOLIMIT, NONE, TAG, TRUE, T_INDEXERR, T_LOOKUPERR, T_OVERFLOW, T_STR, T_TYPEERR, T_UNIDECERR, T_UNIENCERR, T_VALUEERR, ascii_str, builder, built, by_n, by_p, char_at, char_len, cls, count_chars, drop_builder, ends, flags, flt, g_exc, g_sp, intern, intern_at, is_ascii, is_f, is_lit, is_seq, is_str, kind, known, lit, push, put, putb, putc, putl, putn, puts, putu, putx, reverse, schars, seq_at, seq_n, seq_p, sn, sp, str_char, str_of, str_room, tuple3, vb, vbytes, vi32, vlist, vtuple, w1, w2);
-from dict import (MISSING, d_get, d_key, d_n, d_set, d_val, is_dict, vdict);
-from types import (is_inst, i_d, make_exc, err, err_str, exc_is, key_err, lookup, tname, un, user_dunder);
-from big import (vint, as_i64, as_int, g_i, int_float, int_neg, put_mag);
+from hooks import (h_import_module, h_call, h_to_int);
+from names import (S_object, C_0, C_1, C_9, C_BANG, C_CARET, C_COLON, C_COMMA, C_DOT, C_EQUALS, C_GT, C_HASH, C_LBRACE, C_LBRACKET, C_LPAREN, C_LT, C_MINUS, C_PERCENT, C_PLUS, C_QUERY, C_QUOTE, C_RBRACE, C_RBRACKET, C_RPAREN, C_SEMI, C_STAR, C_UE, C_UF, C_UG, C_UL, C_UNDER, C_UX, C_a, C_b, C_c, C_d, C_e, C_f, C_g, C_h, C_i, C_j, C_l, C_n, C_o, C_r, C_s, C_u, C_x, C_z, S___float__, S___format__, S___getitem__, S___index__, S___int__, S___missing__, S__empty, S_backslashreplace, S_count, S_encoding, S_errors, S_ignore, S_keepends, S_maxsplit, S_replace, S_sep, S_strict, S_tabsize, S_xmlcharrefreplace);
+from value import (intern_lit, K_MODULE, K_RANGE, tuple_of, g_nogc, T_MEMERR, MOST, tuple2, FALSE, K_BYTES, K_COMPLEX, K_LIST, K_STR, K_TUPLE, NOLIMIT, NONE, TAG, TRUE, T_INDEXERR, T_LOOKUPERR, T_OVERFLOW, T_STR, T_TYPEERR, T_UNIDECERR, T_UNIENCERR, T_VALUEERR, ascii_str, builder, built, by_n, by_p, char_at, char_len, cls, count_chars, drop_builder, ends, flags, flt, g_exc, g_sp, intern, intern_at, is_ascii, is_f, is_lit, is_seq, is_str, kind, known, lit, push, put, putb, putc, putl, putn, puts, putu, putx, reverse, schars, seq_at, seq_n, seq_p, sn, sp, str_char, str_of, str_room, tuple3, vb, vbytes, vi32, vlist, vtuple, w1, w2);
+from dict import (d_name, MISSING, d_get, d_key, d_n, d_set, d_val, is_dict, vdict);
+from types import (m_state, g_modules, is_inst, i_d, make_exc, err, err_str, exc_is, key_err, lookup, tname, un, user_dunder);
+from big import (g_max_digits, over_digits, vint, as_i64, as_int, g_i, int_float, int_neg, put_mag);
 from unicode import (TO_LOWER, TO_TITLE, TO_UPPER, U_HIDDEN, U_IDMORE, U_IDSTART, U_LOWER, U_SPACE, U_TITLE, U_UPPER, put_case, put_lower, str_case, ualnum, uis);
 from num import (digits, fabs, finite, fsign, g_dexp, g_f, is_digit, is_inf, is_nan, put_digits, put_exp, put_expo, put_fixed, put_float, put_general);
 from host import (g_bad, utf8_valid);
-from ops import (slice_part, gather, buffer_of, uni_fields, cv3, own_native, args_room, as_float, char_off, dcall0, dcall1, find, getattr, getitem, has, has_dunders, index, iter, len, put_escape, repr, rfind, to_list, to_seq, to_str, truth);
+from ops import (slice_part, gather, buffer_of, uni_fields, cv3, args_room, as_float, char_off, dcall0, dcall1, find, getattr, getitem, has, has_dunders, index, iter, len, put_escape, repr, rfind, to_list, to_seq, to_str, truth);
 
 # A keyword argument, or 0.
 @overflowWrapping
@@ -58,7 +58,11 @@ pub func sarg(v: uint64, what: string): uint64 {
     let o = builder();
     putl(o, what);
     putl(o, " must be str, not ");
-    puts(o, tname(v));
+    if (v == NONE) {
+        putl(o, "None");
+    } else {
+        puts(o, tname(v));
+    }
     return err_str(T_TYPEERR, built(o));
 }
 
@@ -831,7 +835,8 @@ pub func str_isprintable(s: uint64): uint64 {
     let p = sp(s);
     var i: uint64 = 0;
     while (i < sn(s)) {
-        if (uis(U_HIDDEN, char_at(p + i))) {
+        let c = char_at(p + i);
+        if (uis(U_HIDDEN, c) or c >= 0xD800 and c < 0xE000) {
             return FALSE;
         }
         i = i + char_len(p + i);
@@ -1492,6 +1497,9 @@ pub func fmt_int(v: uint64, w: uint64): uint64 {
     if (szero(w)) {
         return err(T_VALUEERR, "Negative zero coercion (z) not allowed in integer format specifier");
     }
+    if ((t == 0 or t == C_d or t == C_n) and over_digits(v)) {
+        return err(T_VALUEERR, "Exceeds the limit (%d digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit", g_max_digits);
+    }
     if (t == C_c) {
         if (ssign(w) != 0) {
             return err(T_VALUEERR, "Sign not allowed with integer format specifier 'c'");
@@ -2145,11 +2153,22 @@ pub func percent(fs: uint64, arg: uint64): uint64 {
             if (tup or is_str(un(arg)) or not (is_dict(un(arg)) or user_dunder(arg, S___getitem__) != 0)) {
                 return err(T_TYPEERR, "format requires a mapping, not %t", arg);
             }
-            let x = getitem(arg, key);
+            let x = getitem(arg, if (raw == 0) {
+                key
+            } else {
+                bytes_down(key, 0)
+            });
             if (x == 0) {
                 return 0;
             }
-            m = x;
+            m = if (raw != 0 and kind(un(x)) == K_BYTES) {
+                bytes_up(un(x))
+            } else {
+                x
+            };
+            if (raw != 0 and is_str(un(x)) and bufGetU8(f, i) != C_r and bufGetU8(f, i) != C_a) {
+                return err(T_TYPEERR, "%%b requires a bytes-like object, or an object that implements __bytes__, not 'str'");
+            }
             mapped = true;
         }
         while (i < len) {
@@ -2369,7 +2388,10 @@ pub func percent(fs: uint64, arg: uint64): uint64 {
             }
         } else if (flo) {
             if (not as_float(v)) {
-                let g = has(v, S___float__);
+                var g = has(v, S___float__);
+                if (g == 0) {
+                    g = has(v, S___index__);
+                }
                 if (g == 1) {
                     return 0;
                 }
@@ -2383,6 +2405,9 @@ pub func percent(fs: uint64, arg: uint64): uint64 {
                 if (not as_float(y)) {
                     return percent_bad(key, tup, used, t, "a real number", v);
                 }
+            }
+            if (is_inf(g_f) and as_int(un(v)) != 0) {
+                return err(T_OVERFLOW, "int too large to convert to float");
             }
             let r = fmt_float(g_f, w);
             if (r == 0) {
@@ -2404,8 +2429,15 @@ pub func percent(fs: uint64, arg: uint64): uint64 {
                 if (as_int(u) == 0) {
                     return percent_bad(key, tup, used, t, "an integer or a unicode character", v);
                 }
+                if (raw != 0 and (not as_i64(u) or g_i > 255)) {
+                    return err(T_OVERFLOW, "format argument: %%c argument not in range(256)");
+                }
                 if (not as_i64(u) or g_i > 0x10FFFF) {
-                    return err(T_OVERFLOW, "format argument %d: %%c argument not in range(0x110000)", used);
+                    return err(T_OVERFLOW, if (tup) {
+                        "format argument %d: %%c argument not in range(0x110000)"
+                    } else {
+                        "format argument: %%c argument not in range(0x110000)"
+                    }, used);
                 }
                 x = str_char(g_i);
             }
@@ -2416,7 +2448,7 @@ pub func percent(fs: uint64, arg: uint64): uint64 {
             });
         }
     }
-    if (not mapped and used < total and (tup or not is_dict(un(arg)))) {
+    if (not mapped and used < total and (tup or not (is_dict(un(arg)) or kind(un(arg)) == K_LIST or kind(un(arg)) == K_RANGE or raw == 0 and kind(un(arg)) == K_BYTES or user_dunder(arg, S___getitem__) != 0))) {
         return err(T_TYPEERR, "not all arguments converted during string formatting (required %d, got %d)", used, total);
     }
     return built(o);
@@ -2430,7 +2462,8 @@ pub func bytes_up(b: uint64): uint64 {
     let o = builder();
     for (var i: uint64 = 0; i < by_n(b); i = i + 1) {
         let c = bufGetU8(by_p(b), i);
-        putc(o, if (c < 128) {
+        # the four separators are no white space in bytes
+        putc(o, if (c < 128 and (c < 28 or c > 31)) {
             c
         } else {
             0xE000 + c
@@ -2489,7 +2522,7 @@ pub func up_arg(x: uint64, num: bool): uint64 {
         if (g_i > 255) {
             return err(T_VALUEERR, "byte must be in range(0, 256)");
         }
-        return str_char(if (g_i < 128) {
+        return str_char(if (g_i < 128 and (g_i < 28 or g_i > 31)) {
             g_i
         } else {
             0xE000 + g_i
@@ -2755,6 +2788,19 @@ pub func byte_of(v: uint64): uint64 {
 pub var g_codec_hook: uint64 = 0; # what lib/_codecs.py does for the other ones
 pub const OTHER_CODEC: uint64 = 99;
 
+# Whether lib/_codecs.py is there. The compiler puts it into programs that may need it, and it loads at the first need.
+@overflowWrapping
+func more_codecs(): bool {
+    if (g_codec_hook == 0) {
+        let n = intern_lit("_codecs");
+        let m = d_name(g_modules + 8, n);
+        if (m != 0 and kind(m) == K_MODULE and m_state(m) == 0 and h_import_module(n) == 0) {
+            g_exc = 0;
+        }
+    }
+    return g_codec_hook != 0;
+}
+
 @overflowWrapping
 func other_codec(o: uint64, e: uint64, er: uint64, way: uint64): uint64 {
     return cv3(g_codec_hook, o, tuple2(e, way), if (er == 0) {
@@ -2810,7 +2856,7 @@ pub func codec(e: uint64): uint64 {
     if (is_lit(t, "utf32be")) {
         return 34;
     }
-    return if (g_codec_hook != 0) {
+    return if (more_codecs()) {
         OTHER_CODEC
     } else {
         err(T_LOOKUPERR, "unknown encoding: %s", s)
@@ -2985,7 +3031,7 @@ pub func encode(a: uint64, n: uint64, kw: uint64): uint64 {
             var q: uint64 = 0;
             while (q < sn(y)) {
                 let x = char_at(sp(y) + q);
-                if (not encodable(x, c)) {
+                if (not encodable(x, c) or x >= 128 and c != 4) { # as CPython has it: only ASCII in the Unicode encodings
                     g_exc = e;
                     g_sp = had;
                     return 0;
@@ -2994,6 +3040,11 @@ pub func encode(a: uint64, n: uint64, kw: uint64): uint64 {
                 q = q + char_len(sp(y) + q);
             }
         } else {
+            if (w > 1 and (by_n(y) & (w - 1)) != 0) {
+                g_exc = e;
+                g_sp = had;
+                return 0;
+            }
             put(o, by_p(y), by_n(y));
         }
         at = index(seq_at(r, 1));
@@ -3056,7 +3107,7 @@ func handled(e: uint64, how: uint64): uint64 {
         g_exc = e;
         return 0;
     }
-    if (g_codec_hook == 0) {
+    if (not more_codecs()) {
         return err(T_LOOKUPERR, "unknown error handler name '%s'", how);
     }
     return cv3(g_codec_hook, e, NONE, how);
@@ -3080,6 +3131,8 @@ pub func fix_bad(o: uint64, p: uint64, n: uint64, how: uint64): bool {
     }
     return false;
 }
+
+pub var g_object: uint64 = 0; # the bytes that an error handler put in the place of those being decoded, or 0
 
 # Bad bytes from i on, k of them: do what `how` says and tell where to go on, or MISSING with an exception.
 @overflowWrapping
@@ -3114,12 +3167,30 @@ func bad_bytes(o: uint64, b: uint64, skip: uint64, i: uint64, k: uint64, c: uint
             }
         }
     }
-    let r = handled(uni_exc(T_UNIDECERR, c, b, i + skip, i + skip + k, why), how);
+    let e = uni_exc(T_UNIDECERR, c, b, i + skip, i + skip + k, why);
+    let r = handled(e, how);
     if (r == 0) {
         return MISSING;
     }
     puts(o, seq_at(r, 0));
-    return index(seq_at(r, 1)) - skip;
+    let now = d_name(i_d(e), S_object);
+    if (now == 0 or kind(now) != K_BYTES) {
+        err(T_TYPEERR, "exception attribute 'object' must be bytes");
+        return MISSING;
+    }
+    var at = index(seq_at(r, 1));
+    if (si(at) < 0) {
+        at = at + by_n(now);
+    }
+    if (at > by_n(now)) {
+        err(T_INDEXERR, "position %d from error handler out of bounds", index(seq_at(r, 1)));
+        return MISSING;
+    }
+    if (now != b) {
+        g_object = now;
+        return at;
+    }
+    return at - skip;
 }
 
 @overflowWrapping
@@ -3190,10 +3261,12 @@ pub func decode(a: uint64, n: uint64, kw: uint64): uint64 {
 }
 
 @overflowWrapping
-func decode_to(o: uint64, b: uint64, skip: uint64, sort: uint64, how: uint64): bool {
+func decode_to(o: uint64, b0: uint64, skip0: uint64, sort: uint64, how: uint64): bool {
     var c = sort;
-    let p = by_p(b) + skip;
-    let m = by_n(b) - skip;
+    var b = b0;
+    var skip = skip0;
+    var p = by_p(b) + skip;
+    var m = by_n(b) - skip;
     var i: uint64 = 0;
     if (c == 4) {
         while (i < m) {
@@ -3213,6 +3286,14 @@ func decode_to(o: uint64, b: uint64, skip: uint64, sort: uint64, how: uint64): b
             i = bad_bytes(o, b, skip, i, 1, c, how, "ordinal not in range(128)");
             if (i == MISSING) {
                 return false;
+            }
+            if (g_object != 0) {
+                b = g_object;
+                g_object = 0;
+                bufSetU64(g_sp - 16, 0, b);
+                skip = 0;
+                p = by_p(b);
+                m = by_n(b);
             }
         }
         return true;
@@ -3241,6 +3322,14 @@ func decode_to(o: uint64, b: uint64, skip: uint64, sort: uint64, how: uint64): b
             if (i == MISSING) {
                 return false;
             }
+            if (g_object != 0) {
+                b = g_object;
+                g_object = 0;
+                bufSetU64(g_sp - 16, 0, b);
+                skip = 0;
+                p = by_p(b);
+                m = by_n(b);
+            }
         }
         return true;
     }
@@ -3264,6 +3353,14 @@ func decode_to(o: uint64, b: uint64, skip: uint64, sort: uint64, how: uint64): b
             i = bad_bytes(o, b, skip, i, m - i, c, how, "truncated data");
             if (i == MISSING) {
                 return false;
+            }
+            if (g_object != 0) {
+                b = g_object;
+                g_object = 0;
+                bufSetU64(g_sp - 16, 0, b);
+                skip = 0;
+                p = by_p(b);
+                m = by_n(b);
             }
             continue;
         }
@@ -3298,6 +3395,14 @@ func decode_to(o: uint64, b: uint64, skip: uint64, sort: uint64, how: uint64): b
         i = bad_bytes(o, b, skip, i, k, c, how, why);
         if (i == MISSING) {
             return false;
+        }
+        if (g_object != 0) {
+            b = g_object;
+            g_object = 0;
+            bufSetU64(g_sp - 16, 0, b);
+            skip = 0;
+            p = by_p(b);
+            m = by_n(b);
         }
     }
     return true;

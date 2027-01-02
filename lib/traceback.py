@@ -1,6 +1,8 @@
 """Tracebacks. The runtime writes the usual ones by itself (`_rt.tb_lines`); the classes here are for those who look into them."""
 import _rt, sys
-_none = object()
+lazy import warnings as _warnings
+_none = object(); _HINTED = (AttributeError, NameError, ImportError)
+__all__ = ["extract_stack", "extract_tb", "format_exception", "format_exception_only", "format_list", "format_stack", "format_tb", "print_exc", "format_exc", "print_exception", "print_last", "print_stack", "print_tb", "clear_frames", "FrameSummary", "StackSummary", "TracebackException", "walk_stack", "walk_tb", "print_list"]
 class FrameSummary:
     __slots__ = ("filename", "lineno", "end_lineno", "colno", "end_colno", "name", "_line", "locals")
     def __init__(self, filename, lineno, name, *, lookup_line=True, locals=None, line=None, end_lineno=None, colno=None, end_colno=None, **k):
@@ -78,6 +80,9 @@ class TracebackException:
         self.exc_type_qualname = exc_type.__qualname__ if exc_type is not None else None; self.exc_type_module = exc_type.__module__ if exc_type is not None else None; self._is_syntax_error = False; n = getattr(exc_value, "__notes__", None); self.__notes__ = list(n) if isinstance(n, (list, tuple)) else n
         if exc_type is not None and issubclass(exc_type, SyntaxError):
             self._is_syntax_error = True; self.filename = exc_value.filename; self.lineno = None if exc_value.lineno is None else str(exc_value.lineno); self.end_lineno = None if (l := getattr(exc_value, "end_lineno", None)) is None else str(l); self.text = exc_value.text; self.offset = exc_value.offset; self.end_offset = getattr(exc_value, "end_offset", None); self.msg = exc_value.msg
+        elif isinstance(exc_value, _HINTED) and (getattr(exc_value, "name_from", None) if isinstance(exc_value, ImportError) else getattr(exc_value, "name", None)) is not None:
+            import _suggest
+            self._str += _suggest.added(exc_value, exc_traceback)
         self.__suppress_context__ = exc_value.__suppress_context__ if exc_value is not None else False; k = dict(limit=limit, lookup_lines=lookup_lines, capture_locals=capture_locals, max_group_width=max_group_width, max_group_depth=max_group_depth, _seen=seen)
         def sub(e): return None if e is None or id(e) in seen else TracebackException(type(e), e, e.__traceback__, **k)
         self.__cause__ = sub(exc_value.__cause__) if exc_value is not None else None
@@ -86,7 +91,7 @@ class TracebackException:
     @classmethod
     def from_exception(cls, exc, *a, **k): return cls(type(exc), exc, exc.__traceback__, *a, **k)
     @property
-    def exc_type(self): return self._exc_type
+    def exc_type(self): _warnings.warn("Deprecated in 3.13. Use exc_type_str instead.", DeprecationWarning, stacklevel=2); return self._exc_type
     @property
     def exc_type_str(self):
         if self.exc_type_qualname is None: return None
@@ -147,15 +152,18 @@ def _parse(e, value, tb):
         return type(e), e, e.__traceback__
     if value is _none or tb is _none: raise ValueError("Both or neither of value and tb must be given")
     return None if value is None else type(value), value, tb
+def _text(exc, value=_none, tb=_none, limit=None, chain=True):
+    t, v, tb = _parse(exc, value, tb)
+    if limit is None and chain and v is not None and tb is v.__traceback__ and not isinstance(v, (SyntaxError, BaseExceptionGroup) + _HINTED): return _rt.tb_lines(v)
+    return "".join(format_exception(t, v, tb, limit, chain))
 def format_exception(exc, /, value=_none, tb=_none, limit=None, chain=True, **k):
     t, v, tb = _parse(exc, value, tb)
-    if limit is None and chain and v is not None and tb is v.__traceback__ and not isinstance(v, (SyntaxError, BaseExceptionGroup)): return [l + "\n" for l in _rt.tb_lines(v).split("\n")[:-1]]
     return list(TracebackException(t, v, tb, limit=limit, compact=True).format(chain=chain))
 def format_exception_only(exc, /, value=_none, *, show_group=False, **k):
     if value is _none: value = exc
     return list(TracebackException(type(value) if value is not None else None, value, None, compact=True).format_exception_only(show_group=show_group))
-def print_exception(exc, /, value=_none, tb=_none, limit=None, file=None, chain=True, **k): (file or sys.stderr).write("".join(format_exception(exc, value, tb, limit, chain)))
-def format_exc(limit=None, chain=True): return "".join(format_exception(_rt.exc_info(), limit=limit, chain=chain)) if _rt.exc_info() is not None else "NoneType: None\n"
+def print_exception(exc, /, value=_none, tb=_none, limit=None, file=None, chain=True, **k): (file or sys.stderr).write(_text(exc, value, tb, limit, chain))
+def format_exc(limit=None, chain=True): return _text(_rt.exc_info(), limit=limit, chain=chain) if _rt.exc_info() is not None else "NoneType: None\n"
 def print_exc(limit=None, file=None, chain=True): (file or sys.stderr).write(format_exc(limit, chain))
 def print_last(limit=None, file=None, chain=True):
     if not hasattr(sys, "last_exc"): raise ValueError("no last exception")
