@@ -19,8 +19,15 @@ socketserver sqlite3 ssl stat statistics string stringprep struct subprocess sym
 tabnanny tarfile tempfile termios textwrap this threading time timeit tkinter token tokenize tomllib trace
 traceback tracemalloc tty turtle turtledemo types typing unicodedata unittest urllib uuid venv warnings wave
 weakref webbrowser winreg winsound wsgiref xml xmlrpc zipapp zipfile zipimport zlib zoneinfo
-""".split())  # Impy: sys.stdlib_module_names, without the private ones
+_abc _ast _asyncio _bisect _blake2 _bz2 _codecs _collections _collections_abc _contextvars _csv _ctypes _curses
+_datetime _decimal _elementtree _functools _hashlib _heapq _hmac _imp _interpreters _io _json _locale _lsprof
+_lzma _markupbase _md5 _multiprocessing _opcode _operator _osx_support _pickle _posixshmem _posixsubprocess
+_py_abc _pydatetime _pydecimal _pyio _pylong _pyrepl _queue _random _sha1 _sha2 _sha3 _signal _sitebuiltins
+_socket _sqlite3 _sre _ssl _stat _string _strptime _struct _suggestions _symtable _sysconfig _thread
+_threading_local _tkinter _tokenize _tracemalloc _typing _uuid _warnings _weakref _weakrefset _winapi _zoneinfo
+""".split())  # Impy: sys.stdlib_module_names
 
+_WINDOWS_ONLY = frozenset(("_overlapped", "_winapi", "_wmi", "msvcrt", "nt", "winreg", "winsound"))
 _MAX_CANDIDATE_ITEMS = 750
 _MAX_STRING_SIZE = 40
 _MOVE_COST = 2
@@ -250,7 +257,7 @@ def _compute_suggestion_error(exc_value, tb, wrong_name):
     wrong_name_len = len(wrong_name)
     if wrong_name_len > _MAX_STRING_SIZE:
         return None
-    best_distance = wrong_name_len
+    best_distance = sys.maxsize  # Impy: as Python/suggestions.c has it, which CPython uses
     suggestion = None
     for possible_name in d:
         if possible_name == wrong_name:
@@ -346,6 +353,10 @@ def added(exc_value, tb):
         wrong_name = getattr(exc_value, "name", None)
     if wrong_name is None:
         return ""
+    if isinstance(exc_value, ModuleNotFoundError):  # Impy: here, where there is no extension module to find
+        if wrong_name in _WINDOWS_ONLY:
+            return f"\0Unsupported platform for Windows-only standard library module '{wrong_name}'"
+        return f"\0Standard library module '{wrong_name}' was not found" if wrong_name in _STDLIB else ""
     attribute = isinstance(exc_value, AttributeError)
     if attribute and hasattr(exc_value, "obj"):
         hint = _get_cross_language_hint(exc_value.obj, wrong_name)

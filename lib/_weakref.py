@@ -10,9 +10,9 @@ class ReferenceType:
             for h in _all.get(id(ob), ()):
                 r = _rt.weak_get(h)
                 if type(r) is ReferenceType and r._c is None and r() is ob: return r
-        self = object.__new__(cls); self._h = _rt.weak_new(ob); self._c = callback; self._hash = None
+        self = object.__new__(cls); self._h = _rt.weak_new(ob, 0 if callback is None else 2); self._c = callback; self._hash = None
         _all.setdefault(id(ob), []).append(_rt.weak_new(self, 1))
-        if callback is not None: _waiting.append(self)
+        if callback is not None: _waiting.append(_rt.weak_new(self, 1))
         return self
     def __init__(self, ob, callback=None, /): pass
     @property
@@ -21,13 +21,13 @@ class ReferenceType:
     def __call__(self): return _rt.weak_get(self._h)
     def __hash__(self):
         if self._hash is None:
-            o = self()
+            o = _to(self)
             if o is None: raise TypeError("weak object has gone away")
             self._hash = hash(o)
         return self._hash
     def __eq__(self, o):
         if not isinstance(o, ReferenceType): return NotImplemented
-        a = self(); b = o(); return self is o if a is None or b is None else a is b or a == b
+        a = _to(self); b = _to(o); return self is o if a is None or b is None else a is b or a == b
     def __ne__(self, o): r = self.__eq__(o); return r if r is NotImplemented else not r
     def __class_getitem__(cls, i): import types; return types.GenericAlias(cls, i)
     def __repr__(self): o = self(); return f"<weakref at {id(self):#x}; dead>" if o is None else f"<weakref at {id(self):#x}; to '{type(o).__name__}' at {id(o):#x}{' (%s)' % o.__name__ if isinstance(getattr(o, '__name__', None), str) else ''}>"
@@ -38,13 +38,13 @@ def _to(r): return _rt.weak_get(object.__getattribute__(r, "_h"))
 def _collected():
     """After a collection: drop what is gone and call the callbacks."""
     for k in [k for k, l in _all.items() if all(_rt.weak_get(h) is None for h in l)]: del _all[k]
-    dead = [r for r in _waiting if _to(r) is None]
-    if dead:
-        _waiting[:] = [r for r in _waiting if _to(r) is not None]
+    l = [(h, r) for h in _waiting if (r := _rt.weak_get(h)) is not None]; dead = [r for _, r in l if _to(r) is None]
+    if dead or len(l) < len(_waiting):
+        _waiting[:] = [h for h, r in l if _to(r) is not None]
         for r in reversed(dead):
             c = object.__getattribute__(r, "_c"); object.__setattr__(r, "_c", None)
             try: c(r)
-            except Exception as e: import sys; sys.unraisablehook(e) if hasattr(sys, "_") else sys.stderr.write(f"Exception ignored in: {c!r}\n{type(e).__name__}: {e}\n")
+            except BaseException as e: _rt.unraisable(e, "Exception ignored while calling weakref callback", c)
 _rt.weak_hook(_collected)
 def _refs(ob):
     l = [r for h in _all.get(id(ob), ()) if (r := _rt.weak_get(h)) is not None]
@@ -97,7 +97,7 @@ def proxy(ob, callback=None, /):
         for h in _all.get(id(ob), ()):
             r = _rt.weak_get(h)
             if type(r) in (ProxyType, CallableProxyType) and object.__getattribute__(r, "_c") is None and _to(r) is ob: return r
-    p = object.__new__(CallableProxyType if callable(ob) else ProxyType); object.__setattr__(p, "_h", _rt.weak_new(ob))
+    p = object.__new__(CallableProxyType if callable(ob) else ProxyType); object.__setattr__(p, "_h", _rt.weak_new(ob, 0 if callback is None else 2))
     object.__setattr__(p, "_c", callback); _all.setdefault(id(ob), []).append(_rt.weak_new(p, 1))
-    if callback is not None: _waiting.append(p)
+    if callback is not None: _waiting.append(_rt.weak_new(p, 1))
     return p

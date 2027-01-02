@@ -1,5 +1,6 @@
 @mode(host.dual)
 # The command line of Impy: run, build or check Python programs.
+from system.env import (cwd);
 from system.text import (toBytes);
 from dump import (dump);
 from source import (Failure, Source, decode, load, parse);
@@ -119,6 +120,9 @@ func run_script(args_: list[string], edits opt: Options): int {
     src = readBytes("/dev/stdin");
   } else {
     src = read(file);
+    if (not file.startsWith("/")) {
+      file = cwd() + "/" + file; # as CPython shows it
+    }
   }
   var command = [file, src.decode()];
   for (d in opt.path) {

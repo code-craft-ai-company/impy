@@ -89,6 +89,7 @@ pub var S___complex__: uint64 = 0;
 pub var S___contains__: uint64 = 0;
 pub var S___context__: uint64 = 0;
 pub var S___defaults__: uint64 = 0;
+pub var S___del__: uint64 = 0;
 pub var S___delattr__: uint64 = 0;
 pub var S___delete__: uint64 = 0;
 pub var S___delitem__: uint64 = 0;

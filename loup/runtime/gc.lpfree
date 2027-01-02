@@ -3,9 +3,10 @@
 # (`g_nogc` is 0): then everything alive can be reached from the shadow stack, the globals and the tables here.
 
 from mem import (sent, set_alarm, PAGE, g_cbump, g_cells, g_cend, g_large, g_large_n, set_nalloc, g_pages, mfree, mrealloc, si, stop);
-from value import (I_SEQ, g_own, g_outer, I_BIGRANGE, K_RANGE, vbytes, flags, INST_NATIVE, I_RANGE, K_AGVAL, K_BIG, K_BOUND, K_BYTES, K_CELL, K_CLASS, K_CLASSM, K_COMPLEX, K_DICT, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_LIST, K_MODULE, K_NATIVE, K_PROPERTY, K_SET, K_SLICE, K_STATICM, K_STR, K_SUPER, K_TUPLE, K_VIEW, a32, g_argv, g_exc, g_handled, g_names, g_names_cap, g_sp, g_stack, g_stopval, g_types, is_obj, push, vlist);
-from dict import (d_free);
-from types import (g_bslots, code_nnames, g_loaded, g_code_objects, c_bases, cache_clear, code_at, g_builtins, g_modules, g_ncodes, g_reprs, seq_has);
+from value import (set_flags, I_SEQ, g_own, g_outer, I_BIGRANGE, K_RANGE, vbytes, flags, INST_NATIVE, I_RANGE, K_AGVAL, K_BIG, K_BOUND, K_BYTES, K_CELL, K_CLASS, K_CLASSM, K_COMPLEX, K_DICT, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_LIST, K_MODULE, K_NATIVE, K_PROPERTY, K_SET, K_SLICE, K_STATICM, K_STR, K_SUPER, K_TUPLE, K_VIEW, a32, g_argv, g_exc, g_handled, g_names, g_names_cap, g_sp, g_stack, g_stopval, g_types, is_obj, push, vlist);
+from dict import (d_n, d_val, d_key, d_free);
+from types import (lookup, code_flags, f_code, GEN_DONE, g_bslots, code_nnames, g_loaded, g_code_objects, c_bases, cache_clear, code_at, g_builtins, g_modules, g_ncodes, g_reprs, seq_has);
+from names import (S___del__);
 from num import (g_pio2);
 from host import (g_cwd, g_fault, g_input, g_out);
 
@@ -184,7 +185,9 @@ pub func sweep(): void {
         }
         let end = page_end(page);
         var v = page + 16;
-        var link = g_cells[k];
+        # so that the free cells of a page are used from its start to its end
+        var first: uint64 = 0;
+        var last: uint64 = 0;
         while (v < end) {
             let h = bufGetU32(v, 0);
             if ((h & 0xFF00) != 0) {
@@ -195,12 +198,19 @@ pub func sweep(): void {
                     finish(v);
                     bufSetU32(v, 0, 0);
                 }
-                bufSetU64(v, 1, link);
-                link = v;
+                if (last == 0) {
+                    first = v;
+                } else {
+                    bufSetU64(last, 1, v);
+                }
+                last = v;
             }
             v = v + n;
         }
-        g_cells[k] = link;
+        if (last != 0) {
+            bufSetU64(last, 1, g_cells[k]);
+            g_cells[k] = first;
+        }
         page = bufGetU64(page, 0);
     }
     var j: uint64 = 0;
@@ -217,6 +227,14 @@ pub func sweep(): void {
     }
     g_large_n = j;
     g_live = live + j;
+}
+
+@overflowWrapping
+func mark_rest(): void {
+    while (g_todo_n > 0) {
+        g_todo_n = g_todo_n - 1;
+        mark_parts(bufGetU32(g_todo, g_todo_n));
+    }
 }
 
 @overflowWrapping
@@ -256,11 +274,15 @@ pub func collect(): void {
     mark(g_weak_hook);
     mark(g_given);
     mark(g_raised);
-    while (g_todo_n > 0) {
-        g_todo_n = g_todo_n - 1;
-        mark_parts(bufGetU32(g_todo, g_todo_n));
+    for (var i: uint64 = 0; i < g_dying_n; i = i + 1) {
+        mark(bufGetU32(g_dying, i));
     }
-    weak_clear();
+    mark_rest();
+    weak_clear(true);
+    if (g_finalizers) {
+        find_dying(false);
+    }
+    weak_clear(false);
     cache_clear();
     sweep();
     set_nalloc(0);
@@ -286,6 +308,109 @@ pub func set_threshold(n: uint64): void {
     });
 }
 
+# ---------------------------------------------------------------- finalizers
+pub var g_finalizers: bool = false; # whether any object may need something done before it goes
+pub var g_dying: uint64 = 0; # u32 addresses of those that were found, until finalize.lpfree is done with them
+pub var g_dying_n: uint64 = 0;
+var g_dying_cap: uint64 = 0;
+pub const INST_FINAL: uint64 = 16; # flag of an instance whose `__del__` was called
+
+@overflowWrapping
+pub func need_finalizers(): void {
+    g_finalizers = true;
+}
+
+@overflowWrapping
+pub func set_dying(n: uint64): void {
+    g_dying_n = n;
+}
+
+# Whether this object has something left to do.
+@overflowWrapping
+func unfinished(v: uint64, h: uint64): bool {
+    if ((h & 0xFF) == K_INST) {
+        return ((h >> 16) & INST_FINAL) == 0 and lookup(bufGetU32(v, 1), S___del__) != 0;
+    }
+    if ((h & 0xFF) != K_GEN or (h >> 16) != 0 or bufGetU32(v, 3) == GEN_DONE) {
+        return false;
+    }
+    let f = code_flags(f_code(bufGetU64(v, 2)));
+    return if (bufGetU32(v, 3) == 0) {
+        (f & 12) == 8 # a coroutine that nobody waited for
+    } else {
+        (f & 16) != 0 and (f & 12) != 12 # a generator that stopped within a `try` or `with`
+    };
+}
+
+@overflowWrapping
+func add_dying(v: uint64, h: uint64): void {
+    if (g_dying_n == g_dying_cap) {
+        let cap = if (g_dying_cap == 0) {
+            (64 as uint64)
+        } else {
+            g_dying_cap * 2
+        };
+        g_dying = mrealloc(g_dying, g_dying_cap * 4, cap * 4);
+        g_dying_cap = cap;
+    }
+    bufSetU32(g_dying, g_dying_n, v);
+    g_dying_n = g_dying_n + 1;
+    if ((h & 0xFF) == K_INST) {
+        bufSetU32(v, 0, h | (INST_FINAL << 16));
+    }
+}
+
+# What the variables of the program hold goes first at the end, in their order: `d` is a dict of them.
+@overflowWrapping
+pub func drop_all(d: uint64): void {
+    for (var i: uint64 = 0; i < d_n(d + 8); i = i + 1) {
+        let v = d_val(d + 8, i);
+        if (d_key(d + 8, i) != 0 and is_obj(v) and unfinished(v, bufGetU32(v, 0))) {
+            add_dying(v, bufGetU32(v, 0));
+        }
+    }
+}
+
+# Find the objects to finalize among those that are not marked, or all there are, and mark them.
+@overflowWrapping
+pub func find_dying(all: bool): void {
+    let first = g_dying_n;
+    var page = g_pages;
+    while (page != 0) {
+        let n = bufGetU64(page, 1) << 4;
+        let end = page_end(page);
+        var v = page + 16;
+        while (v < end) {
+            let h = bufGetU32(v, 0);
+            if ((h & 0xFF00) == 0 and unfinished(v, h)) {
+                add_dying(v, h);
+            }
+            v = v + n;
+        }
+        page = bufGetU64(page, 0);
+    }
+    # in the order of their addresses, which mostly is that in which they were made
+    var gap = (g_dying_n - first) / 2;
+    while (gap > 0) {
+        for (var i = first + gap; i < g_dying_n; i = i + 1) {
+            let x = bufGetU32(g_dying, i);
+            var j = i;
+            while (j >= first + gap and bufGetU32(g_dying, j - gap) > x) {
+                bufSetU32(g_dying, j, bufGetU32(g_dying, j - gap));
+                j = j - gap;
+            }
+            bufSetU32(g_dying, j, x);
+        }
+        gap = gap / 2;
+    }
+    if (not all) {
+        for (var i = first; i < g_dying_n; i = i + 1) {
+            mark(bufGetU32(g_dying, i));
+        }
+        mark_rest();
+    }
+}
+
 # ---------------------------------------------------------------- weak references
 # Each is a bytes object that holds an address, 0 once what was there is gone. `g_weak` lists them without keeping them alive.
 pub var g_atexit: uint64 = 0; # what to call when the program ends
@@ -295,9 +420,14 @@ var g_weak: uint64 = 0;
 var g_weak_n: uint64 = 0;
 var g_weak_cap: uint64 = 0;
 
+const WEAK_CALLS: uint64 = 64; # flag of one with a callback, which goes dead before finalizers run, the others after that
+
 @overflowWrapping
-pub func weak_new(o: uint64): uint64 {
+pub func weak_new(o: uint64, calls: bool): uint64 {
     let h = vbytes(8, 0);
+    if (calls) {
+        set_flags(h, WEAK_CALLS);
+    }
     bufSetU32(h, 1, 8);
     bufSetU64(bufGetU32(h, 2), 0, o);
     if (g_weak_n == g_weak_cap) {
@@ -315,16 +445,25 @@ pub func weak_new(o: uint64): uint64 {
 }
 
 @overflowWrapping
-func weak_clear(): void {
+func weak_clear(early: bool): void {
     var j: uint64 = 0;
     for (var i: uint64 = 0; i < g_weak_n; i = i + 1) {
         let h = bufGetU32(g_weak, i);
-        if ((bufGetU32(h, 0) & 0xFF00) != 0) {
+        if ((bufGetU32(h, 0) & 0xFF00) != 0 and (not early or (bufGetU32(h, 0) >> 16) == WEAK_CALLS)) {
             let p = bufGetU32(h, 2);
             let o = bufGetU64(p, 0);
             if (o != 0 and (bufGetU32(o, 0) & 0xFF00) == 0) {
                 bufSetU64(p, 0, 0);
                 g_weak_gone = true;
+            }
+            bufSetU32(g_weak, j, h);
+            j = j + 1;
+        } else if (early) {
+            if ((bufGetU32(h, 0) >> 16) == WEAK_CALLS) {
+                let o = bufGetU64(bufGetU32(h, 2), 0);
+                if (o != 0 and (bufGetU32(o, 0) & 0xFF00) == 0) {
+                    bufSetU64(bufGetU32(h, 2), 0, 0);
+                }
             }
             bufSetU32(g_weak, j, h);
             j = j + 1;
@@ -353,14 +492,15 @@ pub func page_end(page: uint64): uint64 {
 
 @overflowWrapping
 pub func count_objects(): uint64 {
-    var m = g_large_n;
+    var m: uint64 = 0;
     var page = g_pages;
     while (page != 0) {
         let n = bufGetU64(page, 1) << 4;
         let end = page_end(page);
         var v = page + 16;
         while (v < end) {
-            if (bufGetU8(v, 0) != 0) {
+            let k = bufGetU8(v, 0);
+            if (k != 0 and k != K_STR and k != K_BIG and k != K_COMPLEX and k != K_BYTES and k != K_ITER) {
                 m = m + 1;
             }
             v = v + n;
@@ -368,6 +508,27 @@ pub func count_objects(): uint64 {
         page = bufGetU64(page, 0);
     }
     return m;
+}
+
+# The objects that hold others, as a list.
+@overflowWrapping
+pub func all_objects(): uint64 {
+    let l = vlist(0);
+    var page = g_pages;
+    while (page != 0) {
+        let n = bufGetU64(page, 1) << 4;
+        let end = page_end(page);
+        var v = page + 16;
+        while (v < end) {
+            let k = bufGetU8(v, 0);
+            if (v != l and (k == K_LIST or k == K_TUPLE or k == K_DICT or k == K_SET or k == K_INST or k == K_FUNC or k == K_CLASS or k == K_MODULE or k == K_GEN or k == K_BOUND)) {
+                push(l, v);
+            }
+            v = v + n;
+        }
+        page = bufGetU64(page, 0);
+    }
+    return l;
 }
 
 # The classes made directly from this one.

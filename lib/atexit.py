@@ -16,4 +16,4 @@ def _run_exitfuncs():
     while _l:
         f, a, k = _l.pop()
         try: f(*a, **k)
-        except BaseException as e: import sys; sys.stderr.write(f"Exception ignored in atexit callback {f!r}:\n{_rt.tb_lines(e)}")
+        except BaseException as e: _rt.unraisable(e, "Exception ignored in atexit callback", f)

@@ -3,6 +3,7 @@ def _f(): yield
 async def _c(): pass
 async def _a(): yield
 FunctionType = LambdaType = type(_f); GeneratorType = type(_f()); _co = _c(); CoroutineType = type(_co); _co.close(); AsyncGeneratorType = type(_a()); BuiltinFunctionType = BuiltinMethodType = type(len); ModuleType = type(_rt); NoneType = type(None); EllipsisType = type(...); NotImplementedType = type(NotImplemented); GenericAlias = type(list[int]); UnionType = type(int | str)
+class _Slotted: __slots__ = ("x",)
 def _cell(): x = 1; return type((lambda: x).__closure__[0])
 class _M:
     def m(self): pass
@@ -167,7 +168,7 @@ CodeType = type(_f.__code__); BuiltinMethodType = type(len); MethodWrapperType =
 def _tb():
     try: raise ValueError
     except ValueError as e: return e.__traceback__
-TracebackType = type(_tb()); FrameType = type(_tb().tb_frame); GetSetDescriptorType = MemberDescriptorType = type("getset_descriptor", (), {}); CellType = _cell(); CapsuleType = type("PyCapsule", (), {}); AsyncGeneratorType = type(_a())
+TracebackType = type(_tb()); FrameType = type(_tb().tb_frame); GetSetDescriptorType = type("getset_descriptor", (), {}); MemberDescriptorType = type(_Slotted.x); CellType = _cell(); CapsuleType = type("PyCapsule", (), {}); AsyncGeneratorType = type(_a())
 def prepare_class(name, bases=(), kwds=None):
     k = dict(kwds or {}); m = k.pop("metaclass") if "metaclass" in k else type(bases[0]) if bases else type
     if isinstance(m, type):

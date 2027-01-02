@@ -1,0 +1,316 @@
+@mode(freestanding)
+# Where in a line something failed. The compiler gives each function of the program itself (not the library's) a table of the
+# places that a traceback can name (`places` in compiler/src/places.loup); its tracebacks then hold numbers of these, and not
+# of lines. `mark_place` writes the source lines and what goes under them, as CPython's traceback.py does.
+
+from types import (code_at);
+from value import (TAG, intern_lit, builder, built, drop_builder, int_of, putb, putl, putu, put, sn, sp);
+
+pub const RAW: uint64 = 0x4000_0000; # a line after all, where a place could be
+pub var g_missed: bool = false; # a method call that did not find the method: the place after the call's is the one
+pub var g_line: uint64 = 0;
+pub var g_kind: uint64 = 0; # 0 only a line, 1 no operator, 2 and 3 an operator of that many characters less one, 4 brackets; 8 more if it is all of a statement
+pub var g_end: uint64 = 0; # last line, less the first
+pub var g_from: uint64 = 0; # byte in the first line
+pub var g_to: uint64 = 0; # byte in the last one
+pub var g_at: uint64 = 0; # line of the operator or bracket, less the first
+pub var g_col: uint64 = 0;
+var g_p: uint64 = 0;
+var g_s: uint64 = 0; # a line, and its length
+var g_n: uint64 = 0;
+
+@overflowWrapping
+func num(): uint64 {
+    var r: uint64 = 0;
+    var s: uint64 = 0;
+    while (true) {
+        let b = bufGetU8(g_p, 0) as uint64;
+        g_p = g_p + 1;
+        r = r | ((b & 127) << s);
+        if (b < 128) {
+            return r;
+        }
+        s = s + 7;
+    }
+    return r;
+}
+
+# Find a place, as a traceback has it: sets `g_line` and the rest.
+@overflowWrapping
+pub func find_place(code: uint64, x: uint64): void {
+    let c = code_at(int_of(code));
+    let n = int_of(x);
+    let t = bufGetU32(c - 8, 1);
+    g_kind = 0;
+    g_line = n & (RAW - 1);
+    if (t == 0 or n >= RAW) {
+        return;
+    }
+    g_p = t;
+    g_line = 0;
+    for (var i: uint64 = 0; i < n; i = i + 1) {
+        let d = num();
+        g_line = g_line + ((d >> 1) ^ (0 - (d & 1)));
+        g_kind = num();
+        if (g_kind == 0) {
+            continue;
+        }
+        g_end = num();
+        g_from = num();
+        g_to = num();
+        if ((g_kind & 7) > 1) {
+            g_at = num();
+            g_col = num();
+        }
+    }
+}
+
+@overflowWrapping
+pub func set_place(kind: uint64, end: uint64, from_: uint64, to: uint64, at: uint64, col: uint64): void {
+    g_kind = kind;
+    g_end = end;
+    g_from = from_;
+    g_to = to;
+    g_at = at;
+    g_col = col;
+}
+
+@overflowWrapping
+pub func place_line(code: uint64, x: uint64): uint64 {
+    find_place(code, x);
+    return TAG | g_line;
+}
+
+@overflowWrapping
+func space(c: uint64): bool {
+    return c == 32 or (c >= 9 and c <= 13);
+}
+
+# Line `i` of the text, without the space at its end.
+@overflowWrapping
+func line_of(text: uint64, i: uint64): void {
+    let end = sp(text) + sn(text);
+    var p = sp(text);
+    var n = i;
+    while (n > 0 and p < end) {
+        if (bufGetU8(p, 0) == 10) {
+            n = n - 1;
+        }
+        p = p + 1;
+    }
+    var q = p;
+    while (q < end and bufGetU8(q, 0) != 10) {
+        q = q + 1;
+    }
+    while (q > p and space(bufGetU8(q - 1, 0) as uint64)) {
+        q = q - 1;
+    }
+    g_s = p;
+    g_n = q - p;
+}
+
+@overflowWrapping
+func lead(): uint64 {
+    var i: uint64 = 0;
+    while (i < g_n and space(bufGetU8(g_s, i) as uint64)) {
+        i = i + 1;
+    }
+    return i;
+}
+
+# The space that all of `n` lines begin with.
+@overflowWrapping
+func margin(text: uint64, n: uint64): uint64 {
+    var r: uint64 = 0xFFFF_FFFF;
+    var first: uint64 = 0;
+    for (var i: uint64 = 0; i < n; i = i + 1) {
+        line_of(text, i);
+        if (g_n == 0) {
+            continue;
+        }
+        if (first == 0) {
+            first = g_s;
+            r = lead();
+            continue;
+        }
+        var j: uint64 = 0;
+        while (j < r and j < g_n and bufGetU8(g_s, j) == bufGetU8(first, j)) {
+            j = j + 1;
+        }
+        r = j;
+    }
+    return if (first == 0) {
+        (0 as uint64)
+    } else {
+        r
+    };
+}
+
+@overflowWrapping
+func among(c: uint64, l: string): bool {
+    let b = intern_lit(l);
+    for (var i: uint64 = 0; i < sn(b); i = i + 6) {
+        var x: uint64 = 0;
+        for (var j: uint64 = 0; j < 5; j = j + 1) {
+            let d = bufGetU8(sp(b), i + j) as uint64;
+            if (j == 4) {
+                if (c >= x and c <= x + (d & 15) + (d >> 6) * 9) {
+                    return true;
+                }
+            }
+            x = x * 16 + (d & 15) + (d >> 6) * 9;
+        }
+    }
+    return false;
+}
+
+# How many columns a character takes.
+@overflowWrapping
+pub func columns(c: uint64): uint64 {
+    if (c < 0x300) {
+        return 1;
+    }
+    if (c < 0x370 or (c >= 0x200B and c <= 0x200F) or (c >= 0xFE00 and c <= 0xFE0F)) {
+        return 0;
+    }
+    if (c < 0x1100) {
+        return 1;
+    }
+    if (c > 0x115F and c < 0x2E80) {
+        # the emoji among the symbols, each with how many follow it
+        return if (c >= 0x231A and c <= 0x2B55 and (among(c, "231A1 23291 23E93 23F00 23F30 25FD1 26141 2648B 267F0 26930 26A10 26AA1 26BD1 26C41 26CE0 26D40 26EA0 26F21 26F50 26FA0 26FD0 ") or among(c, "27050 270A1 27280 274C0 274E0 27532 27570 27952 27B00 27BF0 2B1B1 2B500 2B550 "))) {
+            2 as uint64
+        } else {
+            1 as uint64
+        };
+    }
+    if (c <= 0xA4CF or (c >= 0xAC00 and c <= 0xD7A3) or (c >= 0xF900 and c <= 0xFAFF) or (c >= 0xFE30 and c <= 0xFE6F)) {
+        return 2;
+    }
+    return if ((c >= 0xFF00 and c <= 0xFF60) or (c >= 0xFFE0 and c <= 0xFFE6) or (c >= 0x1F300 and c <= 0x1F6FF) or (c >= 0x1F900 and c <= 0x1F9FF) or c >= 0x20000) {
+        2 as uint64
+    } else {
+        1 as uint64
+    };
+}
+
+@overflowWrapping
+func less(a: uint64, b: uint64): uint64 {
+    return if (a > b) {
+        a - b
+    } else {
+        (0 as uint64)
+    };
+}
+
+# The `n` source lines in `text`, with the place that `find_place` or its caller put into the variables above.
+@overflowWrapping
+pub func mark_place(text: uint64, n: uint64): uint64 {
+    let m = margin(text, n);
+    let k = g_kind & 7;
+    let from_ = less(g_from, m);
+    let to = less(g_to, m);
+    let col = less(g_col, m);
+    # the end of the operator or of the brackets
+    let at2 = if (k == 4) {
+        n - 1
+    } else {
+        g_at
+    };
+    let col2 = if (k == 4) {
+        to
+    } else {
+        col + k - 1
+    };
+    var show = g_kind < 8 and k > 1;
+    if (k == 1 and g_kind < 8) {
+        line_of(text, 0);
+        show = lead() - m < from_;
+        line_of(text, n - 1);
+        show = show or g_n > m + to;
+    }
+    let o = builder();
+    var last: uint64 = 0;
+    for (var i: uint64 = 0; i < n; i = i + 1) {
+        let near = i == 0 or i == n - 1 or (k > 1 and ((i + 1 >= g_at and i <= g_at + 1) or (i + 1 >= at2 and i <= at2 + 1)));
+        if (not near) {
+            continue;
+        }
+        if (i > last + 2) {
+            putl(o, "...<");
+            putu(o, i - last - 1);
+            putl(o, " lines>...\n");
+        } else if (i == last + 2) {
+            one_line(o, text, i - 1, n, m, show, k, from_, to, col, at2, col2);
+        }
+        one_line(o, text, i, n, m, show, k, from_, to, col, at2, col2);
+        last = i;
+    }
+    # again without the space that all of these begin with
+    let r = built(o);
+    var lines: uint64 = 0;
+    for (var i: uint64 = 0; i < sn(r); i = i + 1) {
+        if (bufGetU8(sp(r), i) == 10) {
+            lines = lines + 1;
+        }
+    }
+    let m2 = margin(r, lines);
+    let q = builder();
+    for (var i: uint64 = 0; i < lines; i = i + 1) {
+        line_of(r, i);
+        putl(q, "    ");
+        if (g_n > m2) {
+            put(q, g_s + m2, g_n - m2);
+        }
+        putb(q, 10);
+    }
+    return built(q);
+}
+
+@overflowWrapping
+func one_line(o: uint64, text: uint64, i: uint64, n: uint64, m: uint64, show: bool, k: uint64, from_: uint64, to: uint64, col: uint64, at2: uint64, col2: uint64): void {
+    line_of(text, i);
+    let begin = lead();
+    if (g_n > m) {
+        put(o, g_s + m, g_n - m);
+    }
+    putb(o, 10);
+    if (not show) {
+        return;
+    }
+    let s = g_s + m;
+    let all = less(g_n, m);
+    let end = if (i == n - 1 and to < all) {
+        to
+    } else {
+        all
+    };
+    var j: uint64 = 0;
+    while (j < end) {
+        let b = bufGetU8(s, j) as uint64;
+        var c = b;
+        var w: uint64 = 1;
+        if (b >= 0xF0) {
+            c = ((b & 7) << 18) | ((bufGetU8(s, j + 1) as uint64 & 63) << 12) | ((bufGetU8(s, j + 2) as uint64 & 63) << 6) | (bufGetU8(s, j + 3) as uint64 & 63);
+            w = 4;
+        } else if (b >= 0xE0) {
+            c = ((b & 15) << 12) | ((bufGetU8(s, j + 1) as uint64 & 63) << 6) | (bufGetU8(s, j + 2) as uint64 & 63);
+            w = 3;
+        } else if (b >= 0xC0) {
+            c = ((b & 31) << 6) | (bufGetU8(s, j + 1) as uint64 & 63);
+            w = 2;
+        }
+        let x = if (j + m < begin or (i == 0 and j < from_)) {
+            32 as uint64
+        } else if (k > 1 and not ((i > g_at or (i == g_at and j >= col)) and (i < at2 or (i == at2 and j < col2)))) {
+            126 as uint64
+        } else {
+            94 as uint64
+        };
+        for (var y: uint64 = 0; y < columns(c); y = y + 1) {
+            putb(o, x);
+        }
+        j = j + w;
+    }
+    putb(o, 10);
+}

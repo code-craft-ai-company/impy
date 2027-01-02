@@ -6,19 +6,21 @@
 # happen, that there is nothing; tests answer 1, 0 or, for an exception, -1.
 
 from mem import (set_ystate, NO_YIELD, call_code, zerow, copyb, copyw, g_box, nalloc, malloc, mem_init, mfree, mrealloc, si, sys, unbits);
+from places import (find_place, g_end, g_kind, g_line, g_missed, mark_place);
 from hooks import (h_super_new, h_import_module, h_dict_update, h_set_bases, h_astep, h_bytes_like, h_bytes_percent, h_call, h_call_native, h_construct, h_eq, h_fneg, h_force_lazy, h_format_exc, h_hash, h_percent, h_repr, h_sort_list, h_to_int);
-from names import (S__0slots, S___subclasshook__, S___prepare__, C_DOT, C_LT, C_UNDER, S_ForwardRef, S__0mapping, S__0sequence, S__0tb, S___all__, S___builtins__, S___cause__, S___contains__, S___context__, S___delitem__, S___dict__, S___doc__, S___file__, S___getitem__, S___hash__, S___init_subclass__, S___iter__, S___len__, S___main__, S___match_args__, S___module__, S___name__, S___notes__, S___package__, S___setitem__, S___spec__, S___suppress_context__, S__empty, S_builtins, S_code, S_exceptions, S_exit, S_from_bytes, S_fromhex, S_fromkeys, S_keys, S_maketrans);
-from value import (is_obj, K_GEN, I_RANGE, K_ITER, w2, w3, g_own, g_outer, puti, ELLIPSIS, FALSE, K_AGVAL, K_BOUND, K_CELL, K_CLASS, K_CLASSM, K_DICT, K_FUNC, K_INST, K_LAZY, K_LIST, K_MODULE, K_NATIVE, K_RANGE, K_SLICE, K_STATICM, K_SUPER, K_TUPLE, NONE, NOTIMPL, TAG, TRUE, T_ALIAS, T_ARITH, T_ASYNCGEN, T_BASEEXC, T_BASEEXCGROUP, T_BUILTINFN, T_BYTEARRAY, T_BYTES, T_CELL, T_CODET, T_COMPLEX, T_COROUTINE, T_COROWRAP, T_DICT, T_DITEMS, T_DKEYS, T_DVALUES, T_ELLIPSIST, T_EXC, T_EXCGROUP, T_FLOAT, T_FROZENDICT, T_FROZENSET, T_FUNCTION, T_GENERATOR, T_IMPORTERR, T_INT, T_ITERATOR, T_KBINT, T_KEYERR, T_LIST, T_LOOKUPERR, T_MAPT, T_METHOD, T_MODULE, T_NAMEERR, T_NONETYPE, T_NOTIMPLT, T_OBJECT, T_OSERR, T_RANGE, T_REVT, T_RUNTIMEERR, T_SET, T_STOPASYNC, T_STR, T_SYNTAXERR, T_SYSEXIT, T_TUPLE, T_TYPE, T_TYPEERR, T_UNBOUNDERR, T_UNICODEERR, T_UNION, T_VALUEERR, T_WARNING, a32, builder, built, by_free, by_n, by_p, bytes_of, cell1, cell2, cell3, cls, ends, flags, g_argv, g_exc, g_handled, g_nogc, g_sp, g_stack, g_stack_end, g_stopval, g_types, init_names, int_of, intern, intern_at, intern_lit, is_i, is_seq, is_str, kind, known, list_add, list_of, lit, names_grow, push, put, putb, putl, puts, putu, schars, seq_at, seq_n, seq_p, set_flags, sn, sp, starts, str_eq, str_of, str_room, tuple1, tuple2, tuple_of, vcomplex, vlist, vtuple, w1);
+from names import (S___traceback__, S__0slots, S___subclasshook__, S___prepare__, C_DOT, C_LT, C_UNDER, S_ForwardRef, S__0mapping, S__0sequence, S__0tb, S___all__, S___builtins__, S___cause__, S___contains__, S___context__, S___delitem__, S___dict__, S___doc__, S___file__, S___getitem__, S___hash__, S___init_subclass__, S___iter__, S___len__, S___main__, S___match_args__, S___module__, S___name__, S___notes__, S___package__, S___setitem__, S___spec__, S___suppress_context__, S__empty, S_builtins, S_code, S_exceptions, S_exit, S_from_bytes, S_fromhex, S_fromkeys, S_keys, S_maketrans);
+from value import (T_MEMBERT, is_lit, is_obj, K_GEN, I_RANGE, K_ITER, w2, w3, g_own, g_outer, puti, ELLIPSIS, FALSE, K_AGVAL, K_BOUND, K_CELL, K_CLASS, K_CLASSM, K_DICT, K_FUNC, K_INST, K_LAZY, K_LIST, K_MODULE, K_NATIVE, K_RANGE, K_SLICE, K_STATICM, K_SUPER, K_TUPLE, NONE, NOTIMPL, TAG, TRUE, T_ALIAS, T_ARITH, T_ASYNCGEN, T_BASEEXC, T_BASEEXCGROUP, T_BUILTINFN, T_BYTEARRAY, T_BYTES, T_CELL, T_CODET, T_COMPLEX, T_COROUTINE, T_COROWRAP, T_DICT, T_DITEMS, T_DKEYS, T_DVALUES, T_ELLIPSIST, T_EXC, T_EXCGROUP, T_FLOAT, T_FROZENDICT, T_FROZENSET, T_FUNCTION, T_GENERATOR, T_IMPORTERR, T_INT, T_ITERATOR, T_KBINT, T_KEYERR, T_LIST, T_LOOKUPERR, T_MAPT, T_METHOD, T_MODULE, T_NAMEERR, T_NONETYPE, T_NOTIMPLT, T_OBJECT, T_OSERR, T_RANGE, T_REVT, T_RUNTIMEERR, T_SET, T_STOPASYNC, T_STR, T_SYNTAXERR, T_SYSEXIT, T_TUPLE, T_TYPE, T_TYPEERR, T_UNBOUNDERR, T_UNICODEERR, T_UNION, T_VALUEERR, T_WARNING, a32, builder, built, by_free, by_n, by_p, bytes_of, cell1, cell2, cell3, cls, ends, flags, g_argv, g_exc, g_handled, g_nogc, g_sp, g_stack, g_stack_end, g_stopval, g_types, init_names, int_of, intern, intern_at, intern_lit, is_i, is_seq, is_str, kind, known, list_add, list_of, lit, names_grow, push, put, putb, putl, puts, putu, schars, seq_at, seq_n, seq_p, set_flags, sn, sp, starts, str_eq, str_of, str_room, tuple1, tuple2, tuple_of, vcomplex, vlist, vtuple, w1);
 from dict import (d_store, d_lacks, d_copy, d_del, d_get, d_key, d_keys, d_len, d_n, d_name, d_put, d_set, d_val, is_dict, vdict, vset);
-from types import (g_bslots, lookup_user, INFO_EXC, MCACHE, INFO_SIMPLE, f_code, vinst_room, code_flags, code_npos, code_plain, code_slots, context, code_nnames, g_caller, g_loaded, INFO_GETATTR, c_bases, c_kind, c_mro, c_name, c_qualname, code_at, err, err2, exc_is, f_closure, g_builtins, g_codes, g_mcache, g_modules, g_ncodes, g_reprs, g_ver, i_cls, i_d, is_a, is_class, is_exc, is_inst, is_sub, lookup, m_file, m_name, type_of, un, vclass, vfunc, vmodule);
+from types import (seq_has, g_bslots, lookup_user, INFO_EXC, MCACHE, INFO_SIMPLE, f_code, vinst_room, code_flags, code_npos, code_plain, code_slots, context, code_nnames, g_caller, g_loaded, INFO_GETATTR, c_bases, c_kind, c_mro, c_name, c_qualname, code_at, err, err2, exc_is, f_closure, g_builtins, g_codes, g_mcache, g_modules, g_ncodes, g_reprs, g_ver, i_cls, i_d, is_a, is_class, is_exc, is_inst, is_sub, lookup, m_file, m_name, type_of, un, vclass, vfunc, vmodule);
 from big import (as_i64, g_i);
 from num import (fneg, g_from, g_len, trim);
 from host import (eprint, exit_with, g_out, import_names, lossy, read_file);
 from native import (call_back, native_free);
-from gc import (g_counting, set_threshold, g_atexit, g_weak_gone, g_weak_hook, collect, g_nstatics, g_sources, g_statics, g_threshold);
-from ops import (call_method, traceback, g_returned, gen_send, g_depth, info_init, mod_get, delitem, g_reclimit, call_here, attr, attr_set, args_room, bind, binop, cmp, cv0, cv1, cv2, dict_set, eq, getattr, getattr_opt, getitem, hash, info, iter, len, mod_dict, next, or_else, repr, set_add, setattr, setitem, to_list, to_seq, to_str, truth, unary);
+from gc import (g_dying_n, g_counting, set_threshold, g_atexit, g_weak_gone, g_weak_hook, collect, g_nstatics, g_sources, g_statics, g_threshold);
+from ops import (package_path, call_method, traceback, g_returned, gen_send, g_depth, info_init, mod_get, delitem, g_reclimit, call_here, attr, attr_set, args_room, bind, binop, cmp, cv0, cv1, cv2, dict_set, eq, getattr, getattr_opt, getitem, hash, info, iter, len, mod_dict, next, or_else, repr, set_add, setattr, setitem, to_list, to_seq, to_str, truth, unary);
 from text import (bytes_like, bytes_percent, convert, format, percent);
-from call import (make_exception, bad_init, set_bases, class_ns, astep, awaitable, build_class, call, force_lazy, g_budget, g_yfdone, import_from, import_module, named, super_new, yf_step);
+from finalize import (replaced, finalize_dying, finalize_all);
+from call import (delegate, make_exception, bad_init, set_bases, class_ns, astep, awaitable, build_class, call, force_lazy, g_budget, g_yfdone, import_from, import_module, named, super_new, yf_step);
 from construct import (eg_join, construct, dict_update, eg_split, isinstance, parse_int, sort_list, to_int);
 from natives import (call_native, def_natives, g_rtmod, set_fill);
 
@@ -63,7 +65,7 @@ pub func def_type(name: string, base: uint64): void {
         mro = vtuple(1 + seq_n(m));
         copyw(seq_p(mro) + 8, seq_p(m), seq_n(m));
     }
-    let c = vclass(if (id >= T_BASEEXC) {
+    let c = vclass(if (id >= T_BASEEXC and id != T_MEMBERT) {
         T_BASEEXC
     } else {
         id
@@ -174,6 +176,7 @@ pub func def_types(): void {
     def_type("FutureWarning", T_WARNING);
     def_type("BaseExceptionGroup", T_BASEEXC);
     def_type("ExceptionGroup", T_EXC);
+    def_type("member_descriptor", 0);
 }
 
 @overflowWrapping
@@ -324,7 +327,7 @@ pub func rt_init(sbase32: uint32, nslots32: uint32): void {
     init_types();
     init_methods();
     for (var i: uint64 = 0; i < g_deft; i = i + 1) {
-        if (not ((i >= T_FUNCTION and i <= T_ELLIPSIST) or i == T_NOTIMPLT or i == T_CELL or i == T_ITERATOR or (i >= T_DKEYS and i <= T_CODET))) {
+        if (not ((i >= T_FUNCTION and i <= T_ELLIPSIST) or i == T_NOTIMPLT or i == T_CELL or i == T_ITERATOR or i == T_MEMBERT or (i >= T_DKEYS and i <= T_CODET))) {
             d_put(g_builtins + 8, c_name(cls(i)), cls(i));
         }
     }
@@ -407,6 +410,7 @@ pub func rt_code(p32: uint32, v32: uint32): void {
     } else {
         (0xFFFF_FFFF as uint64)
     });
+    bufSetU32(c - 8, 1, bufGetU32(p, 8 + m));
     copyw(c + 32, v, m);
     if (g_ncodes == g_codes_cap) {
         let cap = g_codes_cap * 2 + 256;
@@ -507,7 +511,7 @@ pub func rt_load(p032: uint32): void {
         }
         rt_code(p as uint32, v as uint32);
         mfree(v, m * 8);
-        p = p + 32 + m * 4;
+        p = p + 36 + m * 4;
     }
 }
 
@@ -537,18 +541,41 @@ pub func rt_main(argv: uint64, name: uint64): void {
                 eprint(built(o));
             }
         } else {
-            eprint(format_exc(e, true));
+            let hook = replaced(intern_lit("excepthook"), intern_lit("__excepthook__"));
+            if (hook > 1) {
+                let p = g_sp;
+                args_room(4);
+                bufSetU64(p, 0, type_of(e));
+                bufSetU64(p, 1, e);
+                bufSetU64(p, 2, or_else(getattr(e, S___traceback__), NONE));
+                g_sp = p + 24;
+                let r = call(hook, p, 3, 0);
+                g_sp = p;
+                if (r == 0) {
+                    let second = g_exc;
+                    g_exc = 0;
+                    let o = builder();
+                    putl(o, "Error in sys.excepthook:\n");
+                    puts(o, format_exc(second, true));
+                    putl(o, "\nOriginal exception was:\n");
+                    puts(o, format_exc(e, true));
+                    eprint(built(o));
+                }
+            } else {
+                eprint(format_exc(e, true));
+            }
         }
     }
     if (g_atexit != 0) {
         let x = call(g_atexit, g_sp, 0, 0);
     }
+    finalize_all();
     exit_with(code);
 }
 
-# Line `line` of a source file without the space around it, or 0.
+# Line `line` of a source file without the space around it, or 0; or `n` lines as they are, if their place is known.
 @overflowWrapping
-pub func source_line(file: uint64, line: uint64): uint64 {
+func source_line(file: uint64, line: uint64, n: uint64): uint64 {
     if (sn(file) > 0 and bufGetU8(sp(file), 0) == C_LT) {
         return 0;
     }
@@ -581,8 +608,16 @@ pub func source_line(file: uint64, line: uint64): uint64 {
         return 0;
     }
     var q = p;
-    while (q < end and bufGetU8(q, 0) != 10) {
-        q = q + 1;
+    for (var k: uint64 = 0; k < n; k = k + 1) {
+        if (k > 0 and q < end) {
+            q = q + 1;
+        }
+        while (q < end and bufGetU8(q, 0) != 10) {
+            q = q + 1;
+        }
+    }
+    if (g_kind != 0) {
+        return str_of(p, q - p);
     }
     trim(p, q - p);
     return str_of(g_from, g_len);
@@ -593,7 +628,11 @@ pub func put_repeats(o: uint64, n: uint64): void {
     if (n >= 3) {
         putl(o, "  [Previous line repeated ");
         putu(o, n - 2);
-        putl(o, " more times]\n");
+        putl(o, if (n == 3) {
+            " more time]\n"
+        } else {
+            " more times]\n"
+        });
     }
 }
 
@@ -607,16 +646,16 @@ pub func format_exc(e: uint64, src: bool): uint64 {
     let d = i_d(e);
     let cause = d_name(d, S___cause__);
     let ctx = d_name(d, S___context__);
-    if (seq_n(g_reprs) < 20) {
-        push(g_reprs, NONE);
-        if (cause != 0 and cause != NONE) {
+    let depth = seq_n(g_reprs);
+    push(g_reprs, e);
+    if (depth < 300) {
+        if (cause != 0 and cause != NONE and not seq_has(g_reprs, cause)) {
             puts(o, format_exc(cause, src));
             putl(o, "\nThe above exception was the direct cause of the following exception:\n\n");
-        } else if (ctx != 0 and ctx != NONE and d_name(d, S___suppress_context__) != TRUE) {
+        } else if (ctx != 0 and ctx != NONE and d_name(d, S___suppress_context__) != TRUE and not seq_has(g_reprs, ctx)) {
             puts(o, format_exc(ctx, src));
             putl(o, "\nDuring handling of the above exception, another exception occurred:\n\n");
         }
-        bufSetU32(g_reprs, 1, seq_n(g_reprs) - 1);
     }
     let tb = d_name(d, S__0tb);
     if (tb != 0) {
@@ -627,7 +666,8 @@ pub func format_exc(e: uint64, src: bool): uint64 {
         while (i > 0) {
             i = i - 2;
             let c = code_at(int_of(seq_at(tb, i)));
-            let line = int_of(seq_at(tb, i + 1));
+            find_place(seq_at(tb, i), seq_at(tb, i + 1));
+            let line = g_line;
             let x = builder();
             let file = bufGetU64(c, 6);
             putl(x, "  File \"");
@@ -638,8 +678,15 @@ pub func format_exc(e: uint64, src: bool): uint64 {
             puts(x, bufGetU64(c, 4));
             putb(x, 10);
             if (src) {
-                let q = source_line(file, line);
-                if (q != 0) {
+                let many = g_kind != 0 and g_end > 0;
+                let q = source_line(file, line, if (many) {
+                    g_end + 1
+                } else {
+                    (1 as uint64)
+                });
+                if (q != 0 and g_kind != 0) {
+                    puts(x, mark_place(q, g_end + 1));
+                } else if (q != 0) {
                     putl(x, "    ");
                     puts(x, q);
                     putb(x, 10);
@@ -707,6 +754,9 @@ pub func format_exc(e: uint64, src: bool): uint64 {
             }
         }
     }
+    if (depth == 0) {
+        bufSetU32(g_reprs, 1, 0); # until then, those that were written are not written again
+    }
     return built(o);
 }
 
@@ -753,6 +803,9 @@ func poll_slow(): uint64 {
             if (call(g_weak_hook, g_sp, 0, 0) == 0) {
                 return 1;
             }
+        }
+        if (g_dying_n > 0) {
+            finalize_dying();
         }
     }
     if (g_budget < 0) {
@@ -1075,6 +1128,7 @@ func callm_slow(name: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
     }
     let f = getattr(s, name);
     if (f == 0) {
+        g_missed = true;
         return 0;
     }
     bufSetU64(a, 0, f);
@@ -1235,9 +1289,9 @@ pub func rt_dict_update(d: uint64, m: uint64, mode32: uint32): uint64 {
         }
         if (ks == 0) {
             return if (mode == 1) {
-                err(T_TYPEERR, "argument after ** must be a mapping, not %t", m)
+                err(T_TYPEERR, "Value after ** must be a mapping, not %t", m)
             } else {
-                err(T_TYPEERR, "value after ** must be a mapping, not %t", m)
+                err(T_TYPEERR, "'%t' object is not a mapping", m)
             };
         }
     }
@@ -1479,8 +1533,14 @@ pub func rt_reraise(e: uint64): void {
 @cexport
 @overflowWrapping
 pub func rt_tb(line32: uint32, code32: uint32): void {
-    let line = line32 as uint64;
     let code = code32 as uint64;
+    var line = line32 as uint64;
+    if (g_missed) {
+        g_missed = false;
+        if (bufGetU32(code_at(code) - 8, 1) != 0) {
+            line = line + 1;
+        }
+    }
     if (not is_inst(g_exc)) {
         return;
     }
@@ -1752,12 +1812,22 @@ pub func rt_agval(v: uint64): uint64 {
     return cell1(K_AGVAL, v);
 }
 
-# The same for what a special method returned: 1 `__anext__`, 2 `__aenter__`, 3 `__aexit__`.
+# The same for what a special method returned: 1 `__anext__`, 2 `__aenter__`, 3 `__aexit__`. 4 is for `yield from`.
 @cexport
 @overflowWrapping
 pub func rt_await_of(v: uint64, which: uint32): uint64 {
+    if (which == 4) {
+        return delegate(v);
+    }
     if (kind(v) == K_GEN or kind(v) == K_ITER or lookup(type_of(v), intern_lit("__await__")) != 0) {
-        return awaitable(v);
+        let r = awaitable(v);
+        if (r == 0 and which == 1) {
+            let e = g_exc;
+            let x = err(T_TYPEERR, "'async for' received an invalid object from __anext__: %t", v);
+            d_put(i_d(g_exc), S___cause__, e);
+            d_put(i_d(g_exc), S___suppress_context__, TRUE);
+        }
+        return r;
     }
     return if (which == 1) {
         err(T_TYPEERR, "'async for' received an invalid object from __anext__: %t", v)
@@ -1929,6 +1999,12 @@ pub func rt_global(slot_at32: uint32, module: uint64, name: uint64): uint64 {
         }
         if (name == S___doc__ or name == S___spec__ or name == S___package__) {
             return NONE;
+        }
+        if (is_lit(name, "__path__")) {
+            let l = package_path(module);
+            if (l != 0) {
+                return l;
+            }
         }
     }
     if (d_name(g_builtins + 8, name) == 0) {

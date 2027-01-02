@@ -454,12 +454,30 @@ def warn(message, category=None, stacklevel=1, source=None,
     if skip_file_prefixes:
         stacklevel = max(2, stacklevel)
     # Get context information
-    # Impy: a program cannot ask who called it, so every warning counts as coming from one place.
-    globals = sys.__dict__
-    filename = "<sys>"
-    lineno = 0
+    try:
+        if stacklevel <= 1 or _is_internal_frame(sys._getframe(1)):
+            # If frame is too small to care or if the warning originated in
+            # internal code, then do not try to hide any frames.
+            frame = sys._getframe(stacklevel)
+        else:
+            frame = sys._getframe(1)
+            # Look for one frame less since the above line starts us off.
+            for x in range(stacklevel-1):
+                frame = _next_external_frame(frame, skip_file_prefixes)
+                if frame is None:
+                    raise ValueError
+    except ValueError:
+        globals = sys.__dict__
+        filename = "<sys>"
+        lineno = 0
+    else:
+        globals = frame.f_globals
+        filename = frame.f_code.co_filename
+        lineno = frame.f_lineno
     if '__name__' in globals:
-        module = "__main__"
+        module = globals['__name__']
+    else:
+        module = "<string>"
     registry = globals.setdefault("__warningregistry__", {})
     _wm.warn_explicit(
         message,
@@ -510,6 +528,8 @@ def warn_explicit(message, category, filename, lineno,
                   module=None, registry=None, module_globals=None,
                   source=None):
     lineno = int(lineno)
+    if module_globals is not None and not isinstance(module_globals, dict):  # Impy: as in _warnings.c
+        raise TypeError(f"module_globals must be a dict, not '{type(module_globals).__name__}'")
     if isinstance(message, Warning):
         text = str(message)
         category = message.__class__
@@ -537,7 +557,7 @@ def warn_explicit(message, category, filename, lineno,
                                  mod.match(module)))):
                     break
         else:
-            action = _wm.defaultaction
+            action = getattr(_wm, "defaultaction", defaultaction)  # Impy: as _warnings.c, which goes without these three
         # Early exit actions
         if action == "ignore":
             return
@@ -548,9 +568,10 @@ def warn_explicit(message, category, filename, lineno,
         if action == "once":
             registry[key] = 1
             oncekey = (text, category)
-            if _wm.onceregistry.get(oncekey):
+            seen = getattr(_wm, "onceregistry", onceregistry)
+            if seen.get(oncekey):
                 return
-            _wm.onceregistry[oncekey] = 1
+            seen[oncekey] = 1
         elif action in {"always", "all"}:
             pass
         elif action == "module":
@@ -570,7 +591,7 @@ def warn_explicit(message, category, filename, lineno,
     # Print message and context
     msg = _wm.WarningMessage(message, category, filename, lineno,
                              module=module, source=source)
-    _wm._showwarnmsg(msg)
+    getattr(_wm, "_showwarnmsg", _showwarnmsg)(msg)
 
 
 class WarningMessage(object):

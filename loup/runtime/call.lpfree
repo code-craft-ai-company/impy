@@ -6,12 +6,12 @@
 
 from mem import (sent, call_code, copyw, obj, zerow);
 from hooks import (h_repr, h_call_native, h_construct, h_sort_list);
-from names import (S___doc__, S___c__, S___next__, S___orig_class__, S_register, C_UNDER, S___prepare__, S___getitem__, C_DOT, C_QUOTE, C_s, S__0slots, S___abstractmethods__, S___await__, S___call__, S___class_getitem__, S___classcell__, S___dict__, S___eq__, S___hash__, S___init__, S___init_subclass__, S___isabstractmethod__, S___mro_entries__, S___new__, S___orig_bases__, S___origin__, S___qualname__, S___set_name__, S___slots__, S_args, S_close, S_metaclass, S_name, S_replace, S_send, S_sorted, S_throw);
-from value import (cell2, T_PROPERTY, T_INT, T_BYTES, K_TUPLE, T_ATTRERR, intern_lit, is_lit, put, starts, FALSE, I_ASTEP, I_CORO, K_AGVAL, K_BOUND, K_CELL, K_CLASS, K_CLASSM, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_MODULE, K_NATIVE, K_PROPERTY, K_STATICM, K_SUPER, NONE, TRUE, T_ALIAS, T_BASEEXC, T_BOOL, T_BYTEARRAY, T_DICT, T_ELLIPSIST, T_FEXISTS, T_FNFERR, T_FUNCTION, T_GENERATOR, T_GENEXIT, T_IMPORTERR, T_ISDIRERR, T_LIST, T_MODNOTFOUND, T_NONETYPE, T_NOTDIRERR, T_OBJECT, T_OSERR, T_PERMERR, T_RANGE, T_RECERR, T_RUNTIMEERR, T_SET, T_SLICE, T_STOPASYNC, T_STOPITER, T_TIMEOUTERR, T_TYPE, T_TYPEERR, T_VALUEERR, a32, ascii_str, builder, built, by_n, cell1, cell3, cls, flags, g_exc, g_nogc, g_sp, g_stack_end, g_stopval, int_of, intern, intern_at, is_i, is_str, kind, list_add, list_of, list_remove, lit, push, putb, putl, puts, putu, seq_at, seq_n, seq_p, sn, sp, str_eq, tuple_of, vlist, vtuple, w1, w2, w3, w4);
+from names import (S___weakref__, S___doc__, S___c__, S___next__, S___orig_class__, S_register, C_UNDER, S___prepare__, S___getitem__, C_DOT, C_QUOTE, C_s, S__0slots, S___abstractmethods__, S___await__, S___call__, S___class_getitem__, S___classcell__, S___dict__, S___eq__, S___hash__, S___init__, S___init_subclass__, S___isabstractmethod__, S___mro_entries__, S___new__, S___orig_bases__, S___origin__, S___qualname__, S___set_name__, S___slots__, S_args, S_close, S_metaclass, S_name, S_replace, S_send, S_sorted, S_throw);
+from value import (g_stack, is_obj, cell2, T_PROPERTY, T_INT, T_BYTES, K_TUPLE, T_ATTRERR, intern_lit, is_lit, put, starts, FALSE, I_ASTEP, I_CORO, K_AGVAL, K_BOUND, K_CELL, K_CLASS, K_CLASSM, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_MODULE, K_NATIVE, K_PROPERTY, K_STATICM, K_SUPER, NONE, TRUE, T_ALIAS, T_BASEEXC, T_BOOL, T_BYTEARRAY, T_DICT, T_ELLIPSIST, T_FEXISTS, T_FNFERR, T_FUNCTION, T_GENERATOR, T_GENEXIT, T_IMPORTERR, T_ISDIRERR, T_LIST, T_MODNOTFOUND, T_NONETYPE, T_NOTDIRERR, T_OBJECT, T_OSERR, T_PERMERR, T_RANGE, T_RECERR, T_RUNTIMEERR, T_SET, T_SLICE, T_STOPASYNC, T_STOPITER, T_TIMEOUTERR, T_TYPE, T_TYPEERR, T_VALUEERR, a32, ascii_str, builder, built, by_n, cell1, cell3, cls, flags, g_exc, g_nogc, g_sp, g_stack_end, g_stopval, int_of, intern, intern_at, is_i, is_str, kind, list_add, list_of, list_remove, lit, push, putb, putl, puts, putu, seq_at, seq_n, seq_p, sn, sp, str_eq, tuple_of, vlist, vtuple, w1, w2, w3, w4);
 from dict import (d_store, vset, MISSING, d_del, d_key, d_len, d_n, d_name, d_put, d_set, d_val, is_dict, vdict);
 from types import (user_dunder, m_file, INFO_EXC, exc_new, classes_changed, err2, c_bases, g_loaded, GEN_DONE, INFO_SIMPLE, c_builtin, c_kind, c_meta, c_mro, c_name, cache_clear, code_at, code_flags, code_npos, code_param, code_slots, err, err_str, exc_is, f_code, f_defaults, f_kwdefaults, f_qualname, g_modules, gen_func, i_cls, i_d, i_payload, is_a, is_class, is_inst, is_native, is_sub, lookup, lookup_user, m_name, m_state, make_exc, plural, seq_has, tname, type_of, un, vclass, vfunc, vinst, vinst_room);
 from gc import (subclasses);
-from ops import (gen_new, gen_send, g_deep, deeper, note, f_attr, object_setattr, alias_class, set_add, truth, mod_raw, no_method, setitem, call_here, g_depth, g_reclimit, NATIVE_FIELDS_SET, args_room, bind, callk, cv0, cv1, dcall0, dcall2, find, g_returned, getattr, getattr_opt, has, info, info_init, len, next, rfind, setattr, stop_value, to_list, to_seq);
+from ops import (or_else, own_slots, iter, set_waiting, waits_for, gen_new, gen_send, g_deep, deeper, note, f_attr, object_setattr, alias_class, set_add, truth, mod_raw, no_method, setitem, call_here, g_depth, g_reclimit, NATIVE_FIELDS_SET, args_room, bind, callk, cv0, cv1, dcall0, dcall2, find, g_returned, getattr, getattr_opt, has, info, info_init, len, next, rfind, setattr, stop_value, to_list, to_seq);
 
 pub var g_budget: int = 0; # calls of `rt_poll` left before a program counts as running away
 pub var g_yfdone: uint64 = 0; # the inner iterator of `yield from` returned
@@ -811,6 +811,9 @@ pub func yf_step(it: uint64): uint64 {
     } else {
         (0 as uint64)
     };
+    if (r != 0) {
+        set_waiting(it);
+    }
     return r;
 }
 
@@ -835,6 +838,7 @@ pub func gen_close(it: uint64): uint64 {
     }
     if (bufGetU32(g, 3) == 0 or bufGetU32(g, 3) == GEN_DONE) {
         bufSetU32(g, 3, GEN_DONE);
+        zerow(bufGetU32(g, 1), bufGetU32(g, 2));
         return NONE;
     }
     g_exc = make_exc(T_GENEXIT, vtuple(0));
@@ -962,9 +966,33 @@ pub func astep_close(st: uint64): uint64 {
     return 0;
 }
 
+# What `yield from v` goes through.
+@overflowWrapping
+pub func delegate(v: uint64): uint64 {
+    if (kind(v) != K_GEN or (code_flags(f_code(gen_func(v))) & 12) != 8) {
+        return iter(v);
+    }
+    # only for a generator that `types.coroutine` was told of: the one that runs, which is nearest on the stack
+    var q = g_sp;
+    while (q > g_stack) {
+        q = q - 8;
+        let g = bufGetU64(q, 0);
+        if (is_obj(g) and kind(g) == K_GEN and flags(g) != 0) {
+            if (f_attr(gen_func(g), intern_lit("\0coroutine")) != 0) {
+                return awaitable(v);
+            }
+            break;
+        }
+    }
+    return err(T_TYPEERR, "cannot 'yield from' a coroutine object in a non-coroutine generator");
+}
+
 @overflowWrapping
 pub func awaitable(v: uint64): uint64 {
     if (kind(v) == K_GEN and ((code_flags(f_code(gen_func(v))) & 12) == 8 or f_attr(gen_func(v), intern_lit("\0coroutine")) != 0)) {
+        if (waits_for(v) != 0 and (code_flags(f_code(gen_func(v))) & 12) == 8) {
+            return err(T_RUNTIMEERR, "coroutine is being awaited already");
+        }
         return v;
     }
     if (kind(v) == K_ITER and (a32(v) == I_ASTEP or a32(v) == I_CORO)) {
@@ -1411,6 +1439,13 @@ pub func new_type(meta: uint64, name: uint64, bases: uint64, ns: uint64, kv: uin
         if (seq_n(l) > 0 and (k == T_INT or k == T_BYTES)) {
             return err(T_TYPEERR, "arbitrary __slots__ not supported for subtype of '%n'", cls(k));
         }
+        let own = vdict(0);
+        for (var i: uint64 = 0; i < seq_n(l); i = i + 1) {
+            if (seq_at(l, i) != S___dict__) {
+                d_put(own + 8, seq_at(l, i), NONE);
+            }
+        }
+        d_put(d, own_slots(), own);
         for (var i: uint64 = 0; i < seq_n(bs); i = i + 1) {
             let s = lookup(seq_at(bs, i), S__0slots);
             if (s != 0) {
@@ -1726,8 +1761,9 @@ pub func import_module(name: uint64): uint64 {
         if (t37 == 0) {
             return 0;
         }
-        if (m_state(m) != 0) {
-            return m;
+        let put = d_name(g_loaded + 8, name); # the package may have put another in its place
+        if (m_state(m) != 0 or (put != 0 and put != m)) {
+            return or_else(put, m);
         }
     }
     bufSetU32(m, 14, 1);

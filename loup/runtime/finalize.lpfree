@@ -1,0 +1,206 @@
+@mode(freestanding)
+# What happens to an object that is no longer used: its `__del__`, or the `finally` and `with` of a generator. The collector finds
+# them (gc.lpfree) and keeps them for one more round. Also what becomes of an exception that nobody can catch.
+
+from value import (K_GEN, K_MODULE, NONE, T_OBJECT, builder, built, cls, g_exc, g_sp, intern_lit, kind, putb, putl, puts);
+from names import (S___stdout__, S___traceback__, S_stdout, S_sys, S_write);
+from hooks import (h_format_exc);
+from host import (eprint);
+from gc import (drop_all, find_dying, g_dying, g_dying_n, g_finalizers, set_dying, set_threshold);
+from ops import (mod_dict, args_room, cv0, cv1, getattr, mod_get, or_else, repr);
+from types import (f_qualname, GEN_DONE, code_flags, f_code, g_modules, gen_func, i_cls, i_d, lookup, m_state, type_of, vinst);
+from dict import (d_name, d_put);
+from call import (gen_close);
+
+# ---------------------------------------------------------------- builtin functions
+# What the program put in the place of sys.stdout, say, or 0; 1 if it deleted that.
+@overflowWrapping
+pub func replaced(name: uint64, first: uint64): uint64 {
+    let m = d_name(g_modules + 8, S_sys);
+    if (kind(m) != K_MODULE or m_state(m) != 2) {
+        return 0;
+    }
+    let now = mod_get(m, name);
+    let orig = mod_get(m, first);
+    return if (orig < 2 or now == orig) {
+        (0 as uint64)
+    } else if (now < 2) {
+        (1 as uint64)
+    } else {
+        now
+    };
+}
+
+# The file that replaced sys.stdout, or 0.
+@overflowWrapping
+pub func redirected(): uint64 {
+    let m = d_name(g_modules + 8, S_sys);
+    if (kind(m) != K_MODULE or m_state(m) != 2) {
+        return 0;
+    }
+    let now = mod_get(m, S_stdout);
+    let orig = mod_get(m, S___stdout__);
+    return if (now < 2 or orig < 2 or now == orig) {
+        (0 as uint64)
+    } else {
+        now
+    };
+}
+
+@overflowWrapping
+func message(what: uint64, about: uint64): uint64 {
+    let o = builder();
+    puts(o, what);
+    if (about != NONE) {
+        putb(o, 32);
+        let r = repr(about);
+        if (r == 0) {
+            g_exc = 0;
+            putl(o, "<object repr() failed>");
+        } else {
+            puts(o, r);
+        }
+    }
+    return built(o);
+}
+
+# Tell of an exception that nothing can catch, by `sys.unraisablehook` if the program has one of its own.
+@overflowWrapping
+pub func unraisable(e: uint64, what: uint64, about: uint64): void {
+    let had = g_sp;
+    args_room(8);
+    bufSetU64(had, 0, e);
+    g_sp = had + 16;
+    var error = e;
+    var text = message(what, about);
+    bufSetU64(had, 2, text);
+    g_sp = had + 24;
+    let h = replaced(intern_lit("unraisablehook"), intern_lit("__unraisablehook__"));
+    if (h > 1) {
+        let u = vinst(cls(T_OBJECT), 0);
+        bufSetU64(had, 1, u);
+        let d = i_d(u);
+        d_put(d, intern_lit("exc_type"), type_of(e));
+        d_put(d, intern_lit("exc_value"), e);
+        d_put(d, intern_lit("exc_traceback"), or_else(getattr(e, S___traceback__), NONE));
+        d_put(d, intern_lit("err_msg"), text);
+        d_put(d, intern_lit("object"), NONE);
+        if (cv1(h, u) != 0) {
+            g_sp = had;
+            return;
+        }
+        error = g_exc;
+        g_exc = 0;
+        bufSetU64(had, 0, error);
+        text = message(intern_lit("Exception ignored in sys.unraisablehook:"), h);
+    }
+    let o = builder();
+    bufSetU64(had, 1, o);
+    puts(o, text);
+    putl(o, ":\n");
+    puts(o, h_format_exc(error, true));
+    text = built(o);
+    let f = replaced(intern_lit("stderr"), intern_lit("__stderr__"));
+    if (f > 1) {
+        bufSetU64(had, 0, text);
+        let w = getattr(f, S_write);
+        if (w == 0 or cv1(w, text) == 0) {
+            g_exc = 0;
+        }
+    } else if (f == 0) {
+        eprint(text);
+    }
+    g_sp = had;
+}
+
+var g_busy: bool = false;
+var g_again: bool = false; # whether the program asked for a collection, which then is to find what finalizers let go as well
+
+@overflowWrapping
+pub func collect_again(): void {
+    g_again = true;
+}
+
+@overflowWrapping
+func finalize(v: uint64): void {
+    let p = g_sp;
+    args_room(4);
+    bufSetU64(p, 0, v);
+    g_sp = p + 8;
+    if (kind(v) == K_GEN and bufGetU32(v, 3) == 0) {
+        bufSetU32(v, 3, GEN_DONE);
+        let m = d_name(g_modules + 8, intern_lit("_py_warnings"));
+        if (kind(m) == K_MODULE and m_state(m) == 2) {
+            let f = mod_get(m, intern_lit("_warn_unawaited_coroutine"));
+            if (f > 1 and cv1(f, v) == 0) {
+                let e = g_exc;
+                g_exc = 0;
+                unraisable(e, intern_lit("Exception ignored while finalizing coroutine"), v);
+            }
+        } else {
+            let o = builder();
+            putl(o, "RuntimeWarning: coroutine '");
+            puts(o, f_qualname(gen_func(v)));
+            putl(o, "' was never awaited\n");
+            eprint(built(o));
+        }
+    } else if (kind(v) == K_GEN) {
+        if (gen_close(v) == 0) {
+            let e = g_exc;
+            g_exc = 0;
+            unraisable(e, intern_lit(if (code_flags(f_code(gen_func(v))) & 8 != 0) {
+                "Exception ignored while closing coroutine"
+            } else {
+                "Exception ignored while closing generator"
+            }), v);
+            bufSetU32(v, 3, GEN_DONE);
+        }
+    } else {
+        let f = lookup(i_cls(v), intern_lit("__del__"));
+        if (f != 0) {
+            let m = getattr(v, intern_lit("__del__"));
+            if (m == 0 or cv0(m) == 0) {
+                let e = g_exc;
+                g_exc = 0;
+                unraisable(e, intern_lit("Exception ignored while calling deallocator"), f);
+            }
+        }
+    }
+    g_sp = p;
+}
+
+# Finalize what the last collection found.
+@overflowWrapping
+pub func finalize_dying(): void {
+    if (g_busy or g_exc != 0) {
+        return;
+    }
+    g_busy = true;
+    for (var i: uint64 = 0; i < g_dying_n; i = i + 1) {
+        finalize(bufGetU32(g_dying, i));
+    }
+    set_dying(0);
+    g_busy = false;
+    if (g_again) {
+        set_threshold(0);
+    }
+    g_again = false;
+}
+
+# At the end of a program: everything that there still is.
+@overflowWrapping
+pub func finalize_all(): void {
+    if (g_finalizers and not g_busy) {
+        let m = d_name(g_modules + 8, intern_lit("__main__"));
+        if (kind(m) == K_MODULE) {
+            let d = mod_dict(m);
+            bufSetU64(g_sp, 0, d);
+            g_sp = g_sp + 8;
+            drop_all(d);
+            finalize_dying();
+            g_sp = g_sp - 8;
+        }
+        find_dying(true);
+        finalize_dying();
+    }
+}

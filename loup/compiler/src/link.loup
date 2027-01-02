@@ -973,6 +973,11 @@ pub func table(program: Program, mods: list[Placed]): list[int] {
     for (v in c.params) {
       u32(edits: w, v);
     }
+    if (c.places.len() > 0) {
+      at.push(w.len());
+      blobs.push(c.places);
+    }
+    u32(edits: w, 0);
     i += 1;
   }
   for (j in 0..blobs.len()) {

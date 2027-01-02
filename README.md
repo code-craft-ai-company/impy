@@ -100,8 +100,10 @@ Python variables are not stored in saved games: after a load, scripted actors co
   `signal` and `sys` are missing, and `threading` cannot start a thread.
 - Not there: sockets and what needs them (`http.client`, `socketserver`, `ssl`, `urllib.request`), processes, compression (`zlib`, `gzip`,
   `zipfile`), `sqlite3`, `ctypes`, `unicodedata`, `xml`, `zoneinfo`, `ast`, `dis`, `tokenize`, and the encodings of East Asia, `idna` and `mbcs`.
-- Objects go when the collector runs, not at once: `__del__`, weak references and unclosed files behave accordingly. There are no frames
-  (`sys._getframe`), and `x.f(g())` looks up `f` after calling `g`.
+- Objects go when the collector runs or the program ends, not at once: `__del__`, the `finally` of a generator that is given up, weak
+  references and unclosed files behave accordingly.
+- Frames (`sys._getframe`, tracebacks, `gi_frame`) know their function and line but not the local variables, and `x.f(g())` looks up `f`
+  after calling `g`.
 - **`secrets`, `os.urandom` and `random.SystemRandom` are not secure**: their bytes come from the clock. Do not make keys, tokens or passwords with them.
 - Files have no descriptors (`os.open`, `fileno`), links, owners or permissions. Standard input is read whole before the first line is returned.
 - `range` stops at 64 bits, `globals()` and a module's `__dict__` are copies, and the text of some error messages differs.

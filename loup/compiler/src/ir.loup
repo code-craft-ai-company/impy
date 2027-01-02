@@ -12,6 +12,7 @@ const O_CHKD: int = 5; # line label
 const O_CHK32: int = 6; # line label
 const O_SAFE: int = 7; # the Wasm operand stack is empty here, so a block may open
 const O_STATE: int = 8; # label; pushes its dispatch index
+const O_LEAVE: int = 9; # the function returns: its place on the shadow stack no longer counts
 # Wasm locals: parameters fp, func, state/pc, then scratch.
 pub const FP: int = 0;
 pub const FUNC: int = 1;
@@ -70,6 +71,8 @@ pub const I64_XOR: int = 133;
 pub const WRAP: int = 167;
 pub const EXTEND_U: int = 173;
 pub const EXTEND32_S: int = 196;
+# What is in the slot for the place: this, the code object's number * 2**24 and the line. No Python value looks like it. PLACE in runtime/ops.lpfree
+const PLACE: int = 9222246136947933184;
 pub const T_EMPTY: int = 64;
 pub const T_I32: int = 127;
 pub const T_I64: int = 126;
@@ -104,11 +107,17 @@ pub class Frame {
   pub var unw: list[int]; # contexts to leave on the way out, three integers each: see gen.loup
   pub var hs: list[int];
   pub var line: int;
+  pub var node: int; # what the code is for, or 0, which a traceback shows
+  pub var want: bool; # are places asked for, or only lines?
+  pub let spots: list[int]; # a node and a line for each place that a traceback can name
+  let spot_ix: dict[int, int];
   pub var gen_: bool;
   pub var agen: bool;
   pub let id: int;
   pub var bound: list[int]; # bit set of the slots known to be assigned
   pub let compiled: dict[int, int];
+  pub var place_: int; # the slot that says where the function is, for whoever asks for its callers
+  pub let placed: list[int]; # the line last written there, 0 if that may have been any, and 1 if one is written at all
   new(scope: int, id: int) {
     this.ops = [];
     this.c = [];
@@ -123,11 +132,17 @@ pub class Frame {
     this.unw = [];
     this.hs = [];
     this.line = 1;
+    this.node = 0;
+    this.want = false;
+    this.spots = [];
+    this.spot_ix = {};
     this.gen_ = false;
     this.agen = false;
     this.id = id;
     this.bound = [];
     this.compiled = {};
+    this.place_ = 0;
+    this.placed = [0, 0];
   }
   pub func op(b: int): void {
     this.c.push(b);
@@ -171,6 +186,7 @@ pub class Frame {
     return this.nl - 1;
   }
   pub safe modifier func place(l: int): void {
+    this.placed[0] = 0;
     this.mark(O_LABEL, l, 0);
   }
   pub safe modifier func jump(l: int): void {
@@ -186,17 +202,56 @@ pub class Frame {
   pub safe modifier func safe_(): void {
     this.mark(O_SAFE, 0, 0);
   }
+  ## Write down the line, before something that may run more Python code.
+  pub func here(): void {
+    if (this.placed[0] != this.line and this.line != 0) {
+      this.placed[0] = this.line;
+      this.placed[1] = 1;
+      this.op1(GET, FP);
+      this.i64(PLACE + this.id * 16777216 + this.line);
+      this.mem(I64_STORE, this.place_ * 8);
+    }
+  }
+  ## What a traceback gets if the code fails here: the number of the place, from 1, or else the line.
+  pub safe modifier func spot(): int {
+    if (not this.want or this.line == 0) {
+      return this.line;
+    }
+    let k = this.node * 16777216 + this.line;
+    let g = this.spot_ix.get(k);
+    if (g.is_some()) {
+      return g.unwrap();
+    }
+    return this.new_spot(k);
+  }
+  ## The place of a method call is followed by that of the method, which the runtime may not find.
+  pub safe modifier func spot2(method: int): void {
+    if (this.want and not this.spot_ix.containsKey(this.node * 16777216 + this.line)) {
+      this.new_spot(this.node * 16777216 + this.line);
+      this.spots.push(method);
+      this.spots.push(this.line);
+    }
+  }
+  safe modifier func new_spot(k: int): int {
+    this.spots.push(this.node);
+    this.spots.push(this.line);
+    this.spot_ix[k] = this.spots.len() / 2;
+    return this.spots.len() / 2;
+  }
+  pub safe modifier func leave(): void {
+    this.mark(O_LEAVE, 0, 0);
+  }
   pub safe modifier func state(l: int): void {
     this.mark(O_STATE, l, 0);
   }
   pub safe modifier func chk(): void {
-    this.mark(O_CHK, this.line, this.handler);
+    this.mark(O_CHK, this.spot(), this.handler);
   }
   pub safe modifier func chkd(): void {
-    this.mark(O_CHKD, this.line, this.handler);
+    this.mark(O_CHKD, this.spot(), this.handler);
   }
   pub safe modifier func chk32(): void {
-    this.mark(O_CHK32, this.line, this.handler);
+    this.mark(O_CHK32, this.spot(), this.handler);
   }
   ## The finished function body: locals and code. `tb` is the function that adds a traceback entry.
   pub safe modifier func lower(tb: int): bytes {
@@ -347,6 +402,16 @@ class Lowering {
       this.failed(x, y);
       this.b(GET);
       this.b(LN);
+    } else if (k == O_LEAVE) {
+      if (this.f.placed[1] == 1 and not this.f.gen_) {
+        this.b(GET);
+        this.b(FP);
+        this.b(I64);
+        this.b(0);
+        this.b(I64_STORE);
+        this.b(3);
+        uleb(edits: this.o, this.f.place_ * 8);
+      }
     } else if (k == O_JUMP) {
       this.br(x, 0);
     } else if (k == O_IF) {

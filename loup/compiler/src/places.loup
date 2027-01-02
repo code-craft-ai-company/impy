@@ -1,0 +1,154 @@
+@mode(host.dual)
+# The places that a traceback can name: for each the line, and what of it and the lines after it did the work that failed.
+# `runtime/places.lpfree` reads them.
+from tree import (ATTR, BINOP, CALL, P_CLASS, SUBSCRIPT, S_FOR, S_IF, S_MATCH, S_TRY, S_TYPE, S_WHILE, S_WITH, end, f0, f1, f2, f3, kind, li, ll, start);
+from ir import (uleb);
+## The line that a position is in, from 0.
+pub func line_at(lines: list[int], o: int): int {
+  var lo = 0;
+  var hi = lines.len();
+  while (lo < hi) {
+    let x = (lo + hi) / 2;
+    if (lines[x] <= o) {
+      lo = x + 1;
+    } else {
+      hi = x;
+    }
+  }
+  return lo - 1;
+}
+## Where a node begins for a traceback: an attribute, and a call of one, begin with the name if that is on a later line.
+func begins(lines: list[int], e: int): int {
+  let a = if (kind(e) == CALL) {
+    f0(e)
+  } else {
+    e
+  };
+  if (kind(a) == ATTR) {
+    if (line_at(lines, start(a)) != line_at(lines, f3(a))) {
+      return f3(a);
+    }
+  }
+  return start(e);
+}
+## Where the operator or the opening bracket is, from `p` on, or -1.
+func operator(src: bytes, from_: int, to: int, bracket: int): int {
+  var p = from_;
+  while (p < to) {
+    let c = src[p] as int;
+    if (c == 92 or c == 35) {
+      while (p < to and (src[p] as int) != 10) {
+        p += 1;
+      }
+    } else if (bracket == 0) {
+      if (c > 32 and c != 41) {
+        return p;
+      }
+    } else if (c == bracket) {
+      return p;
+    }
+    p += 1;
+  }
+  return 0 - 1;
+}
+## Where a statement ends: the node of one with a body has the next statement's beginning or later.
+func stmt_end(s: int): int {
+  let k = kind(s);
+  if (k < S_IF or k > S_MATCH or k == S_TYPE) {
+    return end(s);
+  }
+  var l = if (k == S_MATCH) {
+    f2(li(f1(s), ll(f1(s)) - 1))
+  } else if (k == S_IF or k == S_WITH) {
+    f1(s)
+  } else if (k == S_WHILE) {
+    if (f2(s) > 0) {
+      f2(s)
+    } else {
+      f1(s)
+    }
+  } else if (k == S_FOR) {
+    if (f3(s) > 0) {
+      f3(s)
+    } else {
+      f2(s)
+    }
+  } else if (k == S_TRY) {
+    if (f3(s) > 0) {
+      f3(s)
+    } else if (f2(s) > 0) {
+      f2(s)
+    } else {
+      f2(li(f1(s), ll(f1(s)) - 1))
+    }
+  } else {
+    f2(s)
+  };
+  if (k == S_IF and ll(f2(s)) > 0) {
+    l = f1(li(f2(s), ll(f2(s)) - 1));
+  }
+  return stmt_end(li(l, ll(l) - 1));
+}
+## `spots` has a node, or 0, and a line for each place; `whole` are the calls that are all there is to a statement.
+pub func places(src: bytes, lines: list[int], spots: list[int], whole: dict[int, bool]): list[int] {
+  let o: list[int] = [];
+  var last = 0;
+  for (i in 0..spots.len() / 2) {
+    let e = spots[2 * i];
+    let line = spots[2 * i + 1];
+    let d = line - last;
+    last = line;
+    uleb(edits: o, if (d < 0) {
+      0 - 2 * d - 1
+    } else {
+      2 * d
+    });
+    if (e == 0) {
+      o.push(0);
+      continue;
+    }
+    let a = begins(lines, e);
+    let b = stmt_end(e);
+    let la = line_at(lines, a);
+    if (la + 1 != line) {
+      o.push(0);
+      continue;
+    }
+    let lb = line_at(lines, b);
+    var k = 1;
+    var p = 0 - 1;
+    if (kind(e) == BINOP) {
+      p = operator(src, end(f0(e)), b, 0);
+      if (p >= 0) {
+        k = 2;
+        let c = src[p + 1] as int;
+        if (p + 1 < start(f1(e)) and c > 32 and c != 92 and c != 35) {
+          k = 3;
+        }
+      }
+    } else if (kind(e) == SUBSCRIPT) {
+      p = operator(src, end(f0(e)), b, 91);
+      k = 4;
+    } else if (kind(e) == CALL or kind(e) == P_CLASS) {
+      p = operator(src, end(f0(e)), b, 40);
+      k = 4;
+    }
+    if (p < 0) {
+      k = 1;
+    }
+    o.push(if (whole.containsKey(e) and a == start(e)) {
+      k + 8
+    } else {
+      k
+    });
+    uleb(edits: o, lb - la);
+    uleb(edits: o, a - lines[la]);
+    uleb(edits: o, b - lines[lb]);
+    if (k > 1) {
+      let lp = line_at(lines, p);
+      uleb(edits: o, lp - la);
+      uleb(edits: o, p - lines[lp]);
+    }
+  }
+  return o;
+}

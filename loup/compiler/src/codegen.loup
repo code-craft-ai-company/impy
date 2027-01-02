@@ -3,10 +3,13 @@
 from tree import (ATTR, AWAIT, BINOP, BOOL, BOOLOP, BYTES, CALL, COMPARE, DICT, DICTCOMP, ELLIPSIS, FINTERP, FLIT, FSTRING, GENEXP, IFEXP, LAMBDA, LIST, LISTCOMP, NAME, NONE, NUM, P_AS, P_CLASS, P_KW, P_MAP, P_OR, P_SEQ, P_SINGLE, P_STAR, P_VALUE, SET, SETCOMP, SLICE, STARRED, STR, SUBSCRIPT, S_ANN, S_ASSERT, S_ASSIGN, S_AUG, S_BREAK, S_CLASS, S_CONTINUE, S_DEF, S_DELETE, S_EXPR, S_FOR, S_FROM, S_GLOBAL, S_IF, S_IMPORT, S_MATCH, S_NONLOCAL, S_PASS, S_RAISE, S_RETURN, S_TRY, S_TYPE, S_WHILE, S_WITH, T, TSTRING, TUPLE, TYPEVAR, TYPEVARTUPLE, UNARY, WALRUS, YIELD, YIELDFROM, Y_ANNOTATE, Y_CLASS, Y_CLASSDICT, Y_DEBUG, Y_DOT0, Y_DOTFORMAT, Y_DOTNS, Y_DOTTP, Y_STAR, Y_SUPER, end, f0, f1, f2, f3, f4, f5, f6, f7, kind, li, ll, plain_params, start, text);
 from unparse import (unparse);
 from scope import (CLASS, K_ANNOT, K_BOUND, K_CLASSANN, K_DEFAULT, K_TPARAMS, Scope, Scopes, V_CELL, V_CLASS, V_CLASSDICT, V_FAST, V_GLOBAL, before, collect_ann, fn_annotations, mangle);
+from places import (line_at, places);
 from program import (C_BIG, C_BUILTIN, C_BYTES, C_COMPLEX, C_NAME, C_TEXT, Code, Module, Program);
 from ir import (CALL as W_CALL, DROP, ELSE, END, EXTEND32_S, EXTEND_U, FP, FUNC, Frame, GET, I32, I32_ADD, I32_EQ, I32_EQZ, I32_GE, I32_GT, I32_LE, I32_LT, I32_NE, I32_STORE, I64, I64_ADD, I64_AND, I64_EQ, I64_EQZ, I64_GEU, I64_LOAD, I64_LTU, I64_MUL, I64_NE, I64_OR, I64_STORE, I64_SUB, I64_XOR, IF, LA, LB, LM, LN, LT, LX, PC, RETURN, SET as W_SET, TEE, T_EMPTY, T_I32, T_I64, WRAP);
 # Python values as the runtime tags them. INT is the tag of a 32-bit integer (0xFFFE in the top 16 bits); a float is its bits plus FLOAT.
 const CLOCK: int = 1024;
+# What may run more Python code, which may ask where it was called from.
+const RUNS: string = " rt_call rt_callm rt_call_ex rt_dunder_call rt_getattr rt_setattr rt_delattr rt_getitem rt_setitem rt_delitem rt_iter rt_next rt_binop rt_iop rt_unary rt_truth rt_cmp rt_cmpb rt_contains rt_eq rt_with rt_exit rt_import rt_import_star rt_format rt_unpack rt_dict_update rt_to_tuple rt_extend rt_set_update rt_build_class rt_class_ns rt_await rt_await_of rt_match_class rt_match_key rt_raise rt_yf_step rt_dict rt_dict_set rt_set rt_set_add ";
 const V_NONE: int = 2;
 const V_FALSE: int = 6;
 const V_TRUE: int = 7;
@@ -236,6 +239,7 @@ pub class Gen {
   let outer: list[Frame];
   let rts: dict[string, int];
   let nothing: Opd;
+  let whole: dict[int, bool]; # calls that are all of a `return` or an assignment to a name
   let saved: list[int]; # what `fn_close` needs from `fn_open`
   new(p: Program, m: Module) {
     this.p = p;
@@ -244,6 +248,7 @@ pub class Gen {
     this.f = Frame(0, 0);
     this.outer = [];
     this.saved = [];
+    this.whole = {};
     this.rts = p.rt;
     this.nothing = imm(0);
   }
@@ -269,6 +274,9 @@ pub class Gen {
   }
   # ---- emission
   func op(b: int): void {
+    if (b == ELSE or b == END) {
+      this.f.placed[0] = 0; # the other branch may not have written one
+    }
     this.f.c.push(b);
   }
   func lget(l: int): void {
@@ -285,6 +293,9 @@ pub class Gen {
   }
   func rt(n: string): void {
     this.p.used[n] = true;
+    if (RUNS.contains(" " + n + " ")) {
+      this.f.here();
+    }
     this.f.op1(W_CALL, this.rts[n]);
   }
   func i32(v: int): void {
@@ -354,7 +365,8 @@ pub class Gen {
     f.jz(l);
   }
   safe modifier func fail(): void {
-    this.i32(this.f.line);
+    let f = this.f;
+    this.i32(f.spot());
     this.i32(this.f.id);
     this.rt("rt_tb");
     this.jump(this.f.handler);
@@ -392,27 +404,28 @@ pub class Gen {
   func slot(scope: int, n: int): int {
     return this.f.slots[scope * HI + n];
   }
+  ## The code that follows is for this node, which a traceback then shows.
   safe modifier func at(n: int): void {
     this.at_pos(start(n));
+    let f = this.f;
+    f.node = n;
   }
+  ## The code that follows is for something at this position, of which a traceback shows only the line.
   safe modifier func at_pos(o: int): void {
-    let m = this.m;
-    var lo = 0;
-    var hi = m.lines.len();
-    while (lo < hi) {
-      let x = (lo + hi) / 2;
-      if (m.lines[x] <= o) {
-        lo = x + 1;
-      } else {
-        hi = x;
+    this.at_line(o);
+    let f = this.f;
+    f.node = 0;
+  }
+  safe modifier func at_line(o: int): void {
+    let l = this.m.lines;
+    let f = this.f;
+    let n = f.line;
+    if (n > 0 and n < l.len()) {
+      if (l[n - 1] <= o and o < l[n]) {
+        return;
       }
     }
-    let f = this.f;
-    f.line = lo;
-  }
-  safe modifier func line(n: int): void {
-    let f = this.f;
-    f.line = n;
+    f.line = line_at(l, o) + 1;
   }
   safe modifier func bound(b: list[int]): void {
     let f = this.f;
@@ -456,8 +469,8 @@ pub class Gen {
       0 - 1
     };
     var ps: list[int] = [];
-    for (i in 0..npos + nkw) {
-      ps.push(p.name(params[i]));
+    for (x in params) {
+      ps.push(p.name(x)); # with those of `*a` and `**k` at the end
     }
     let nfree = if (flags >= 0 and sc.s[scope].free.len() > 0) {
       sc.s[scope].free.len() / 2
@@ -472,6 +485,7 @@ pub class Gen {
     f.line = this.f.line;
     f.gen_ = (flags & 12) != 0;
     f.agen = (flags & 12) == 12;
+    f.want = T.strs[this.m.file].byteAt(0) != 60; # the library has no source to show
     this.outer.push(this.f);
     this.f = f;
     # frame layout: parameters, then every other local of this function and its inlined scopes, then captured cells
@@ -511,6 +525,8 @@ pub class Gen {
       n += 1;
       i += 2;
     }
+    f.place_ = n;
+    n += 1;
     f.tsp = n;
     f.max = n;
     f.handler = f.label();
@@ -535,13 +551,18 @@ pub class Gen {
     let f = this.f;
     f.safe_();
     this.imm(V_NONE);
+    this.f.leave();
     this.op(RETURN);
     f.place(0);
     this.imm(0);
+    this.f.leave();
     this.op(RETURN);
     let c = this.p.codes[f.id];
     c.nslots = f.max;
     c.body = f.lower(this.rts["rt_tb"]);
+    if (f.spots.len() > 0) {
+      c.places = places(this.m.src, this.m.lines, f.spots, this.whole);
+    }
     this.f = this.outer.pop();
   }
   func sorted_cells(s: Scope): list[int] {
@@ -975,12 +996,14 @@ pub class Gen {
     }
     let m = this.f.tsp;
     let line = this.f.line;
+    let node = this.f.node;
+    this.at(e);
     let k = kind(e);
     if (k == NAME) {
       this.load(this.mg(f0(e)));
     } else if (k == ATTR) {
       this.expr(f0(e));
-      this.at_pos(f3(e));
+      this.at_line(f3(e));
       this.name(this.mg(f1(e)));
       this.rt("rt_getattr");
       this.chk();
@@ -988,11 +1011,9 @@ pub class Gen {
       this.call(e);
     } else if (k == BINOP) {
       this.pair(f0(e), f1(e));
-      this.at(e);
       this.binop(f2(e));
     } else if (k == SUBSCRIPT) {
       this.pair(f0(e), f1(e));
-      this.at(e);
       this.lget(LA);
       this.lget(LB);
       this.rt("rt_getitem");
@@ -1058,9 +1079,6 @@ pub class Gen {
       this.get(t);
     } else if (k == COMPARE) {
       this.compare(e);
-      if (ll(f1(e)) == 1) {
-        return;
-      }
     } else if (k == SLICE) {
       # keeps its temporary and line, as the first compiler did
       let a = this.opd_or(f0(e));
@@ -1101,11 +1119,7 @@ pub class Gen {
       this.yield_();
     } else if (k == YIELDFROM) {
       this.expr(f0(e));
-      this.lset(LA);
-      this.lget(LA);
-      this.rt("rt_iter");
-      this.chk();
-      this.yield_from();
+      this.await_of(4);
     } else if (k == FSTRING) {
       this.fstring(f0(e));
     } else if (k == TSTRING) {
@@ -1114,7 +1128,13 @@ pub class Gen {
       this.expr(f0(e));
     }
     this.reset(m);
-    this.line(line);
+    this.back(line, node);
+  }
+  ## Go on with the line and the node of before.
+  safe modifier func back(line: int, node: int): void {
+    let f = this.f;
+    f.line = line;
+    f.node = node;
   }
   safe modifier func opd_or(e: int): Opd {
     return if (e > 0) {
@@ -1130,7 +1150,6 @@ pub class Gen {
     if (n == 1) {
       if (li(o, 0) < 6) {
         this.pair(li(l, 0), li(l, 1));
-        this.at(e);
         this.fast_cmp(li(o, 0), false);
       } else {
         this.cond_value(e);
@@ -1323,6 +1342,7 @@ pub class Gen {
         } else {
           f1(x)
         });
+        this.at(x);
         this.rt("rt_format");
         this.chk();
         this.reset(m);
@@ -1563,6 +1583,8 @@ pub class Gen {
   safe modifier func jump_if(e: int, want: bool, l: int): void {
     let m = this.f.tsp;
     let line = this.f.line;
+    let node = this.f.node;
+    this.at(e);
     let k = kind(e);
     if (k == UNARY and f1(e) == 3) {
       this.jump_if(f0(e), not want, l);
@@ -1593,7 +1615,6 @@ pub class Gen {
       }
     } else if (k == COMPARE and ll(f1(e)) == 1) {
       this.pair(li(f0(e), 0), li(f0(e), 1));
-      this.at(e);
       this.fast_cmp(li(f1(e), 0), true);
       if (want) {
         this.ji(l);
@@ -1621,7 +1642,7 @@ pub class Gen {
     }
     this.safe_();
     this.reset(m);
-    this.line(line);
+    this.back(line, node);
   }
   # ---- calls
   ## globals(), locals(), vars(), dir() and super() without arguments need the frame.
@@ -1731,7 +1752,6 @@ pub class Gen {
     let fn_ = f0(c);
     let a = f1(c);
     let kw = f2(c);
-    this.at(fn_);
     var plain = not starred(a);
     for (i in 0..ll(kw)) {
       if (f0(li(kw, i)) < 0) {
@@ -1741,7 +1761,6 @@ pub class Gen {
     if (not plain) {
       let f = this.opd(fn_);
       let l = this.collect_args(a, kw, no_opd());
-      this.at(c);
       this.push(f);
       this.get(l);
       if (ll(kw) > 0) {
@@ -1771,7 +1790,9 @@ pub class Gen {
         this.put(b + 1 + i);
         this.safe_();
       }
-      this.at_pos(f3(fn_));
+      this.at_line(f3(fn_));
+      let g = this.f;
+      g.spot2(fn_);
       this.name(this.mg(f1(fn_)));
       this.ptr(b);
       this.i32(n + 1);
@@ -1781,7 +1802,6 @@ pub class Gen {
     } else {
       let f = this.opd(fn_);
       let b = this.args(all);
-      this.at(c);
       this.push(f);
       this.ptr(b);
       this.i32(n);
@@ -1884,6 +1904,7 @@ pub class Gen {
     this.op(2);
     this.op(16);
     this.lget(LX);
+    this.f.leave();
     this.op(RETURN);
     this.place(l);
   }
@@ -1922,8 +1943,8 @@ pub class Gen {
   }
   # ---- comprehensions
   safe modifier func iter_of(g: int): void {
-    this.expr(f1(g));
     this.at(f1(g));
+    this.expr(f1(g));
     if (f3(g) == 1) {
       let t = this.temps(1);
       this.put(t);
@@ -2043,6 +2064,7 @@ pub class Gen {
     let m = this.f.tsp;
     this.place(top);
     this.poll();
+    this.at(f1(g));
     if (f3(g) == 1) {
       this.anext(it, out);
     } else {
@@ -2060,10 +2082,12 @@ pub class Gen {
       this.safe_();
       this.comp_loop(e, i + 1, x, t);
     } else {
+      this.at(e);
       this.comp_body(e, t);
     }
     this.jump(top);
     this.place(out);
+    this.at(f1(g));
     if (f3(g) == 0) {
       this.exhausted();
     }
@@ -2120,6 +2144,7 @@ pub class Gen {
     }, 1, 1, 0, [Y_DOT0], 0 - 1);
     this.comp_loop(e, 0, this.slot(id, Y_DOT0), 0);
     this.close();
+    this.at(e);
     this.closure(id, code, this.nothing, this.nothing, this.nothing);
     this.put(t);
     this.safe_();
@@ -2260,6 +2285,7 @@ pub class Gen {
     this.reset(this.saved.pop());
   }
   safe modifier func ret_value(): void {
+    this.f.leave();
     this.op(RETURN);
     this.safe_();
   }
@@ -2519,6 +2545,8 @@ pub class Gen {
   safe modifier func class_(s: int): void {
     let ds = this.decorators(f3(s));
     this.at_pos(f7(s));
+    let g = this.f;
+    g.node = s;
     let v = this.temps(1);
     let old = this.f.scope;
     let tp = this.tparams(f5(s));
@@ -2621,6 +2649,7 @@ pub class Gen {
   # ---- assignment
   ## Assign the value on the Wasm stack.
   safe modifier func assign(t: int): void {
+    this.at(t);
     let m = this.f.tsp;
     let k = kind(t);
     if (k == NAME) {
@@ -2668,6 +2697,7 @@ pub class Gen {
     this.reset(m);
   }
   safe modifier func delete(t: int): void {
+    this.at(t);
     let k = kind(t);
     if (k == NAME) {
       this.del_(this.mg(f0(t)));
@@ -2753,6 +2783,10 @@ pub class Gen {
   }
   safe modifier func stmt(s: int): void {
     let k = kind(s);
+    if (k >= S_IF and k <= S_CLASS or k == S_MATCH) {
+      let f = this.f;
+      f.node = 0;
+    }
     if (k == S_EXPR) {
       let c = this.constant(f0(s));
       if (c.k == 0) {
@@ -2766,6 +2800,11 @@ pub class Gen {
       this.assign_stmt(s);
     } else if (k == S_RETURN) {
       if (f0(s) > 0) {
+        if (kind(f0(s)) == CALL) {
+          if (kind(f0(f0(s))) == NAME) {
+            this.is_whole(s, f0(s));
+          }
+        }
         this.expr(f0(s));
       } else {
         this.imm(V_NONE);
@@ -2866,6 +2905,7 @@ pub class Gen {
         this.put(t);
         this.safe_();
       }
+      this.at(f0(s));
       this.builtin("AssertionError");
       this.call_rt(t, if (f1(s) > 0) {
         1
@@ -2929,6 +2969,23 @@ pub class Gen {
       this.store(this.mg(n));
     }
   }
+  ## Note that a statement is no more than this call, if it has its lines for itself: a traceback then does not mark it.
+  safe modifier func is_whole(s: int, e: int): void {
+    if (not this.f.want) {
+      return;
+    }
+    let l = this.m.lines;
+    let a = line_at(l, start(s));
+    if (a != line_at(l, start(e)) or line_at(l, end(s)) != line_at(l, end(e))) {
+      return;
+    }
+    for (i in l[a]..start(s)) {
+      if (this.m.src[i] as int > 32) {
+        return;
+      }
+    }
+    this.whole[e] = true;
+  }
   safe modifier func assign_stmt(s: int): void {
     let t = f0(s);
     let v = f1(s);
@@ -2949,6 +3006,9 @@ pub class Gen {
       }
     }
     if (ll(t) == 1) {
+      if (kind(t0) == NAME and kind(v) == CALL) {
+        this.is_whole(s, v);
+      }
       this.expr(v);
       this.assign(t0);
       return;
@@ -2970,6 +3030,7 @@ pub class Gen {
       this.assign(t);
       return;
     }
+    this.at(t);
     let o = this.opd(f0(t));
     var i = no_opd();
     if (k == ATTR) {
@@ -2986,6 +3047,7 @@ pub class Gen {
     let l = this.temps(1);
     this.put(l);
     this.safe_();
+    this.at(s);
     this.expr(f1(s));
     this.lset(LB);
     this.get(l);
@@ -2993,6 +3055,7 @@ pub class Gen {
     this.binop(op);
     this.put(l);
     this.safe_();
+    this.at(t);
     this.push(o);
     if (k == ATTR) {
       this.name(this.mg(f1(t)));
@@ -3062,6 +3125,7 @@ pub class Gen {
   safe modifier func for_stmt(s: int): void {
     let a = f4(s) == 1;
     let it = this.temps(1);
+    this.at(f1(s));
     this.expr(f1(s));
     if (a) {
       this.put(it);
@@ -3078,7 +3142,7 @@ pub class Gen {
     let bd = this.f.bound;
     this.place(top);
     this.poll();
-    this.at(s);
+    this.at(f1(s));
     if (a) {
       this.anext(it, els);
     } else {
@@ -3091,7 +3155,7 @@ pub class Gen {
     this.leave();
     this.jump(top);
     this.place(els);
-    this.at(s);
+    this.at(f1(s));
     if (not a) {
       this.exhausted();
     }
@@ -3203,6 +3267,7 @@ pub class Gen {
     this.rt("rt_uncatch");
   }
   safe modifier func try_(s: int): void {
+    this.unwinds();
     let fin = f3(s);
     if (ll(fin) == 0) {
       this.try_except(s);
@@ -3276,7 +3341,7 @@ pub class Gen {
       let hd = li(hl, i);
       let next = this.label();
       this.bound(bd);
-      this.at(hd);
+      this.at_pos(start(hd));
       this.enter(U_HANDLER, sv, 0, bad);
       if (f0(hd) > 0) {
         this.expr(f0(hd));
@@ -3346,7 +3411,7 @@ pub class Gen {
     for (i in 0..ll(hl)) {
       let hd = li(hl, i);
       let next = this.label();
-      this.at(hd);
+      this.at_pos(start(hd));
       this.enter(U_HANDLER, sv, 0, bad);
       this.expr(f0(hd));
       this.lset(LA);
@@ -3430,20 +3495,25 @@ pub class Gen {
     this.op(DROP);
     this.reset(this.f.tsp - 4);
   }
+  ## Note that the function has something to do even if it ends early, which a generator that is given up does.
+  safe modifier func unwinds(): void {
+    let c = this.p.codes[this.f.id];
+    c.flags = c.flags | 16;
+  }
   safe modifier func with_(s: int, i: int): void {
+    this.unwinds();
     if (i == ll(f0(s))) {
       this.stmts(f1(s));
       return;
     }
     let it = li(f0(s), i);
     let a = f2(s) == 1;
-    let line = this.f.line;
     let ex = this.temps(8);
     let val = ex + 1;
     let sv = ex + 2;
     let own = ex + 3; # the object, if `ex` is a plain function
     let args = ex + 4;
-    this.at(it);
+    this.at(f0(it));
     this.expr(f0(it));
     this.put(val);
     this.safe_();
@@ -3480,13 +3550,13 @@ pub class Gen {
     this.with_(s, i + 1);
     this.leave();
     this.safe_();
-    this.line(line);
+    this.at(f0(it));
     this.exit_ok(ex, a);
     this.safe_();
     this.jump(end);
     # the exception path: call exit(type, exc, tb)
     this.place(h);
-    this.line(line);
+    this.at(f0(it));
     this.ptr(sv);
     this.rt("rt_catch");
     this.put(val);
@@ -3554,6 +3624,7 @@ pub class Gen {
   ## Match slot `v`; captures go to `caps` as name, slot, name, slot, ...
   safe modifier func pattern(p: int, v: int, fail: int, edits caps: list[int]): void {
     let k = kind(p);
+    this.at(p);
     if (k == P_VALUE) {
       this.expr(f0(p));
       this.lset(LB);
