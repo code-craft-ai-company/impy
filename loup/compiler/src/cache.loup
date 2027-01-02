@@ -6,7 +6,7 @@
 #   its name and size | a line for each thing it depends on: a letter and a path | an empty line | the key and the contents of the files
 # It is checked by putting the same text together again from what is there now.
 from io.fs import (createDir, createPrivateDir, info, isDir, isFile, listDir, listDirNames, remove, rename);
-from system.env import (cwd, env);
+from system.env import (cwd);
 from system.text import (toBytes);
 from resource import (identity);
 extern native "c" func open(path: string, flags: int32): int32;

@@ -2,7 +2,7 @@
 # From source files to one Wasm module: find what the program imports, compile every module, link.
 from io.fs import (isDir, isFile);
 from cache import (Cache, Record, is_space);
-from system.env import (cwd, env);
+from system.env import (cwd);
 from system.text import (toBytes);
 from tree import (T, Y_ANNOTATIONS, Y_FUTURE, text);
 from scope import (Scopes);

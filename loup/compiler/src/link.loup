@@ -1,6 +1,5 @@
 @mode(host.dual)
 # Combine the prebuilt object runtime with freshly generated functions, on top of Loup's host ABI.
-from system.env import (env);
 from tree import (text);
 from reach import (Reach);
 from program import (C_BYTES, C_COMPLEX, C_MODULE, C_TUPLE, Placed, Program);
