@@ -31,7 +31,7 @@ guest no way to add code to itself, which is also why `eval`, `exec` and `compil
 
 ## Build and run
 
-Needs x86-64 Linux, the Loup toolchain 1.36.1 or later on `PATH`, `clang` and `wasm-ld`. `wasm-opt` is used if it is on `PATH`.
+Needs x86-64 Linux, the Loup toolchain 1.36.3 or later on `PATH`, `clang` and `wasm-ld`. `wasm-opt` is used if it is on `PATH`.
 The compiler and the runtime are Loup programs (`loup/`). They replaced a first version in Rust ([how](docs/rust-phase-out.md)).
 
 ```bash
@@ -85,8 +85,7 @@ Python variables are not stored in saved games: after a load, scripted actors co
 ## Compiled Loup modules
 
 `import fast` can also load `fast.loup`, a Loup module compiled to machine code, and use its functions, classes, structs and enums:
-[how, and what can pass](docs/native-modules.md). It needs a Loup toolchain newer than any release so far; without one, `fast.py` beside it
-is used.
+[how, and what can pass](docs/native-modules.md). Without the toolchain's compiler, `fast.py` beside it is used.
 
 ## What is not Python
 

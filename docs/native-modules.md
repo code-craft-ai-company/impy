@@ -24,9 +24,8 @@ import fast
 print(fast.mandel(-0.5, 0.5))
 ```
 
-**This needs a Loup toolchain newer than 1.36.1**: one with the `loup native-module` command, and a `loup-launcher` that offers the
-`loup_native` host functions. Both are on Loup's `prefer-compiled-prototype` branch and in no release yet. With an older
-toolchain Impy behaves as if there were no compiler. It works on Linux; macOS is untested, and Windows is not supported.
+**This needs the Loup toolchain 1.36.3 or later**: the `loup native-module` command, and a `loup-launcher` that offers the
+`loup_native` host functions. With an older toolchain Impy behaves as if there were no compiler. It works on Linux; macOS is untested, and Windows is not supported.
 
 ## Which module is imported
 

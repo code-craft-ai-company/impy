@@ -11,8 +11,8 @@ concurrency:
   group: test-${{ github.ref }}
   cancel-in-progress: true
 env:
-  LOUP_VERSION: 1.36.1
-  LOUP_SHA256: 495a4dafc2c3e704f68cca3a24311d4eb5b5f6dc68992e886a012703840dd4a5
+  LOUP_VERSION: 1.36.3
+  LOUP_SHA256: 8136a1efd9c20d5edcb9c35913752e5b6daee4a7231186f933fe8125c2ff5431
   FREEDOOM_SHA256: 3f9b264f3e3ce503b4fb7f6bdcb1f419d93c7b546f4df3e874dd878db9688f59
   PYTHON_VERSION: 3.15.3
 jobs:
@@ -67,7 +67,7 @@ jobs:
       - name: Nothing a program needs is left out
         if: ${{ !cancelled() }}
         run: python tests/left_out.py "$PWD/build/impy"
-      - name: Compiled Loup modules (only what needs no compiler, until a Loup release has `loup native-module`)
+      - name: Compiled Loup modules
         if: ${{ !cancelled() }}
         run: python tests/native/run.py "$PWD/build/impy"
       - name: CPython's own tests of the library and the builtins
