@@ -3,9 +3,9 @@
 
 from mem import (obj, wasm_fill);
 from hooks import (h_repr);
-from names import (S___context__, C_PERCENT, C_c, C_d, C_n, C_r, C_s, C_t, S__empty, S_args, S_value);
-from value import (by_n, by_p, by_room, T_ATTRERR, g_handled, I_ASTEP, DBL, I_CORO, I_ENUM, I_FILTER, I_MAP, I_REV, I_ZIP, K_BIG, K_BOUND, K_BYTES, K_CELL, K_CLASS, K_CLASSM, K_COMPLEX, K_DICT, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_LIST, K_MODULE, K_NATIVE, K_PROPERTY, K_RANGE, K_SET, K_SLICE, K_STATICM, K_STR, K_SUPER, K_TUPLE, K_VIEW, NONE, NOTIMPL, TAG, T_ASYNCGEN, T_BASEEXC, T_BOOL, T_BUILTINFN, T_BYTEARRAY, T_BYTES, T_CELL, T_CLASSMETHOD, T_COMPLEX, T_COROUTINE, T_COROWRAP, T_DICT, T_DKEYS, T_ELLIPSIST, T_ENUMT, T_FILTERT, T_FLOAT, T_FROZENDICT, T_FROZENSET, T_FUNCTION, T_GENERATOR, T_INT, T_ITERATOR, T_KEYERR, T_LAZY, T_LIST, T_MAPT, T_METHOD, T_MODULE, T_NONETYPE, T_NOTIMPLT, T_OBJECT, T_PROPERTY, T_RANGE, T_REVT, T_SET, T_SLICE, T_STATICMETHOD, T_STOPITER, T_STR, T_SUPER, T_TUPLE, T_TYPE, T_ZIPT, a32, ascii_str, builder, built, cls, drop_builder, flags, g_exc, is_bool, is_str, kind, putb, putc, puti, puts, seq_n, seq_p, set_flags, sn, tuple1, vtuple, w1);
-from dict import (d_fill, d_store, INST_ROOM, d_init, d_name, d_put);
+from names import (S___module__, S___c__, S___context__, C_PERCENT, C_c, C_d, C_n, C_r, C_s, C_t, S__empty, S_args, S_value);
+from value import (intern_at, intern_lit, T_CLSMDESC, T_METHDESC, T_METHWRAP, T_WRAPDESC, is_lit, lit, starts, by_n, by_p, by_room, T_ATTRERR, g_handled, I_ASTEP, DBL, I_CORO, I_ENUM, I_FILTER, I_MAP, I_REV, I_ZIP, K_BIG, K_BOUND, K_BYTES, K_CELL, K_CLASS, K_CLASSM, K_COMPLEX, K_DICT, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_LIST, K_MODULE, K_NATIVE, K_PROPERTY, K_RANGE, K_SET, K_SLICE, K_STATICM, K_STR, K_SUPER, K_TUPLE, K_VIEW, NONE, NOTIMPL, TAG, T_ASYNCGEN, T_BASEEXC, T_BOOL, T_BUILTINFN, T_BYTEARRAY, T_BYTES, T_CELL, T_CLASSMETHOD, T_COMPLEX, T_COROUTINE, T_COROWRAP, T_DICT, T_DKEYS, T_ELLIPSIST, T_ENUMT, T_FILTERT, T_FLOAT, T_FROZENDICT, T_FROZENSET, T_FUNCTION, T_GENERATOR, T_INT, T_ITERATOR, T_KEYERR, T_LAZY, T_LIST, T_MAPT, T_METHOD, T_MODULE, T_NONETYPE, T_NOTIMPLT, T_OBJECT, T_PROPERTY, T_RANGE, T_REVT, T_SET, T_SLICE, T_STATICMETHOD, T_STOPITER, T_STR, T_SUPER, T_TUPLE, T_TYPE, T_ZIPT, a32, ascii_str, builder, built, cls, drop_builder, flags, g_exc, is_bool, is_str, kind, putb, putc, puti, puts, seq_n, seq_p, set_flags, sn, tuple1, vtuple, w1);
+from dict import (vdict, d_fill, d_store, INST_ROOM, d_init, d_name, d_put);
 
 pub var g_ver: uint64 = 0; # grows whenever a class changes
 pub var g_said_c: uint64 = 0; # the last message about a missing attribute: the class, the name and the text; emptied with the cache
@@ -282,16 +282,64 @@ pub func vmodule(name: uint64, file: uint64, slots: uint64, base: uint64, state:
     return m;
 }
 
+pub var g_unordered: buffer[uint64, 1]; # the class that is being made and whose `mro` method has not answered yet
+
 @overflowWrapping
 pub func vnative(id: uint64, name: uint64, lo: uint64, hi: uint64, fl: uint64): uint64 {
     let n = obj(K_NATIVE, 32);
     bufSetU32(n, 6, 0);
+    bufSetU32(n, 7, 0);
     set_flags(n, fl);
     bufSetU32(n, 1, id);
     bufSetU64(n, 1, name);
     bufSetU32(n, 4, lo);
     bufSetU32(n, 5, hi);
     return n;
+}
+
+# The methods with two underscores that are no operations to CPython.
+@overflowWrapping
+func plain_methods(): uint64 {
+    let key = intern_lit("\0plain");
+    let old = d_name(g_builtins + 8, key);
+    if (old != 0) {
+        return old;
+    }
+    let l = lit("__reduce__ __reduce_ex__ __format__ __dir__ __sizeof__ __getstate__ __setstate__ __init_subclass__ __subclasshook__ __class_getitem__ __reversed__ __getnewargs__ __trunc__ __floor__ __ceil__ __round__ __length_hint__ __missing__ __enter__ __exit__ __copy__ __deepcopy__ __complex__ __bytes__ __instancecheck__ __subclasscheck__ __prepare__ __mro_entries__ __set_name__ ");
+    let d = vdict(0);
+    d_put(g_builtins + 8, key, d);
+    var from_: uint64 = 0;
+    for (var i: uint64 = 0; i < sn(l); i = i + 1) {
+        if (bufGetU8(l, 16 + i) == 32) {
+            d_put(d + 8, intern_at(l + 16 + from_, i - from_), NONE);
+            from_ = i + 1;
+        }
+    }
+    return d;
+}
+
+# The type of a builtin function, which for a method is that of what it does.
+@overflowWrapping
+pub func native_type(f: uint64): uint64 {
+    let n = w1(f);
+    if ((flags(f) & 2) == 0) {
+        return T_BUILTINFN;
+    }
+    if (not starts(n, "__")) {
+        return T_METHDESC;
+    }
+    if (is_lit(n, "__new__")) {
+        return T_BUILTINFN;
+    }
+    let o = bufGetU32(f, 7);
+    if ((o == T_LIST or o == T_DICT) and is_lit(n, "__getitem__") or (o == T_DICT or o == T_SET or o == T_FROZENSET) and is_lit(n, "__contains__")) {
+        return T_METHDESC;
+    }
+    return if (d_name(plain_methods() + 8, n) != 0) {
+        T_METHDESC
+    } else {
+        T_WRAPDESC
+    };
 }
 
 @overflowWrapping
@@ -372,11 +420,15 @@ pub func type_id(v: uint64): uint64 {
         return T_FUNCTION;
     }
     if (k == K_NATIVE) {
-        return T_BUILTINFN;
+        return native_type(v);
     }
     if (k == K_BOUND) {
         return if (is_native(w1(v))) {
-            T_BUILTINFN
+            if (native_type(w1(v)) == T_WRAPDESC) {
+                T_METHWRAP
+            } else {
+                T_BUILTINFN
+            }
         } else {
             T_METHOD
         };
@@ -433,7 +485,11 @@ pub func type_id(v: uint64): uint64 {
         return T_STATICMETHOD;
     }
     if (k == K_CLASSM) {
-        return T_CLASSMETHOD;
+        return if (is_native(w1(v)) and bufGetU32(w1(v), 7) != 0) {
+            T_CLSMDESC
+        } else {
+            T_CLASSMETHOD
+        };
     }
     if (k == K_SUPER) {
         return T_SUPER;
@@ -456,6 +512,30 @@ pub func type_of(v: uint64): uint64 {
         return c_meta(v);
     }
     return cls(type_id(v));
+}
+
+# The name of a class in messages: with its module if C has the class in CPython, which `__c__` in it says with a string.
+@overflowWrapping
+pub func c_called(c: uint64): uint64 {
+    if (is_class(c)) {
+        let s = d_name(c + 8, S___c__);
+        if (s != 0 and is_str(s)) {
+            return s;
+        }
+    }
+    return c_name(c);
+}
+
+# With its module, as `%T` gives it in CPython.
+@overflowWrapping
+pub func full_tname(v: uint64): uint64 {
+    let c = type_of(v);
+    let m = d_name(c + 8, S___module__);
+    return if (c_builtin(c) or m == 0 or not is_str(m) or is_lit(m, "builtins") or is_lit(m, "__main__")) {
+        c_qualname(c)
+    } else {
+        say("%s.%s", m, c_qualname(c), 0)
+    };
 }
 
 @overflowWrapping
@@ -638,9 +718,9 @@ pub func say(m: string, a: uint64, b: uint64, c: uint64): uint64 {
         } else if (y == C_d) {
             puti(o, arg);
         } else if (y == C_t) {
-            puts(o, tname(arg));
+            puts(o, c_called(type_of(arg)));
         } else if (y == C_n) {
-            puts(o, c_name(arg));
+            puts(o, c_called(arg));
         } else if (y == C_c) {
             putc(o, arg);
         } else if (y == C_r) {

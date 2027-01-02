@@ -7,7 +7,7 @@ Most files are as they were. These have changes, marked with a comment `Impy:` w
 
 | File | Change |
 |---|---|
-| `_collections_abc.py` | no frame proxy; `memoryview` registers itself when a program has it |
+| `_collections_abc.py` | no frame proxy; `bytes` and `bytearray` are registered as buffers; `memoryview` registers itself when a program has it |
 | `_py_warnings.py` | `linecache` is used only if the program has it; no `tracemalloc`; no `-W` options |
 | `_codepages.py` | the tables of `Lib/encodings` in one file; not a file of `Lib` |
 | `_localealias.py`, `locale.py` | the alias table is a module of its own, loaded when it is needed; there is only the C locale |
@@ -28,5 +28,6 @@ Most files are as they were. These have changes, marked with a comment `Impy:` w
 | `genericpath.py`, `random.py`, `unittest/mock.py` | some imports are lazy, for a faster start |
 | `inspect.py` | signatures, members and the kinds of objects; nothing that needs source text, bytecode or frames |
 | `linecache.py` | files are UTF-8 |
+| `zoneinfo/` | no package `tzdata` and no C version |
 
 To see the changes to one of them: `diff CPYTHON/Lib/enum.py cpython/enum.py`.

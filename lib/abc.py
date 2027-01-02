@@ -21,8 +21,11 @@ class ABCMeta(type):
     def register(cls, subclass):
         global _token
         if not isinstance(subclass, type): raise TypeError("Can only register classes")
-        if issubclass(subclass, cls): return subclass
-        if issubclass(cls, subclass): raise RuntimeError("Refusing to create an inheritance cycle")
+        global _busy; _busy += 1
+        try:
+            if issubclass(subclass, cls): return subclass
+            if issubclass(cls, subclass): raise RuntimeError("Refusing to create an inheritance cycle")
+        finally: _busy -= 1
         cls._abc_reg += (_weak(subclass),); _token += 1
         if (f := cls.__flags__ & 96) and subclass.__module__ != "builtins": type.__setattr__(subclass, _SEQ if f == 32 else _MAP, True)
         return subclass

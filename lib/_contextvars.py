@@ -1,6 +1,7 @@
 """Context variables. `asyncio` gives each task a copy of the context it was made in."""
 class Token:
     MISSING = type("Token.MISSING", (), {"__repr__": lambda s: "<Token.MISSING>", "__slots__": ()})()
+    def __init_subclass__(cls): raise TypeError("type '_contextvars.Token' is not an acceptable base type")
     def __new__(cls, *a): raise RuntimeError("Tokens can only be created by ContextVars")
     @property
     def var(self): return self._var
@@ -14,10 +15,14 @@ class Token:
 _none = object()
 class ContextVar:
     __slots__ = ("_name", "_default", "__weakref__")
-    def __init__(self, name, *, default=_none):
+    def __init__(self, *a, default=_none, **k):
+        if len(a) + len(k) != 1: raise TypeError(f"ContextVar() takes exactly 1 positional argument ({len(a)} given)")
+        name, = a or (k.pop("name", _none),)
+        if k: raise TypeError(f"ContextVar() got an unexpected keyword argument '{next(iter(k))}'")
         if not isinstance(name, str): raise TypeError("context variable name must be a str")
+        hash(name)
         self._name = name; self._default = default
-    def __init_subclass__(cls): raise TypeError("type 'ContextVar' is not an acceptable base type")
+    def __init_subclass__(cls): raise TypeError("type '_contextvars.ContextVar' is not an acceptable base type")
     @property
     def name(self): return self._name
     def get(self, *d):
@@ -38,8 +43,10 @@ class ContextVar:
     def __class_getitem__(cls, i): import types; return types.GenericAlias(cls, i)
     def __repr__(self): return f"<ContextVar name={self._name!r}{'' if self._default is _none else f' default={self._default!r}'} at {id(self):#x}>"
 class Context:
-    def __init__(self): self._d = {}; self._in = False
-    def __init_subclass__(cls): raise TypeError("type 'Context' is not an acceptable base type")
+    def __init__(self, *a, **k):
+        if a or k: raise TypeError("Context() does not accept any arguments")
+        self._d = {}; self._in = False
+    def __init_subclass__(cls): raise TypeError("type '_contextvars.Context' is not an acceptable base type")
     def run(self, func, /, *a, **k):
         global _now
         if self._in: raise RuntimeError(f"cannot enter context: {self!r} is already entered")

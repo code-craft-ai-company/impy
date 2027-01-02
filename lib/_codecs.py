@@ -45,7 +45,10 @@ def lookup(encoding, /):
         if m is None:
             import _codepages
             m = _codepages.ALIASES.get(n, n)
-            if m not in _codepages.PAGES: raise LookupError(f"unknown encoding: {encoding}")
+            if m not in _codepages.PAGES:
+                from encodings.aliases import aliases
+                m = aliases.get(n); m = _native.get(m) or _MORE.get(m) or m
+                if m not in _native.values() and m not in _codepages.PAGES: raise LookupError(f"unknown encoding: {encoding}")
         r = _make(m)
     if len(_cache) >= 500: _cache.clear()
     _cache[k] = r; return r
@@ -67,6 +70,7 @@ def _pair(name):
         if not isinstance(s, str): raise TypeError(f"{name.replace('-', '_')}_encode() argument 1 must be str, not {type(s).__name__}")
         return s.encode(name, errors or "strict"), len(s)
     def dec(b, errors="strict"): b = _b(b); return b.decode(name, errors or "strict"), len(b)
+    enc.__name__ = enc.__qualname__ = name.replace("-", "_") + "_encode"; dec.__name__ = dec.__qualname__ = name.replace("-", "_") + "_decode"
     return enc, dec
 def _wrap64(d): import binascii; d = _b(d); return b"".join([binascii.b2a_base64(d[i:i + 57]) for i in range(0, len(d), 57)])
 def _uu_encode(d, errors="strict"): import binascii; return b"begin 666 <data>\n" + b"".join([binascii.b2a_uu(d[i:i + 45]) for i in range(0, len(d), 45)]) + b" \nend\n", len(d)
@@ -102,12 +106,22 @@ def _make(name):
                 bom = input[:z]
                 if n == "utf-8-sig": self._as = "utf-8"; skip = z if bom == codecs.BOM_UTF8 else 0
                 else: big = bom in (codecs.BOM_UTF16_BE, codecs.BOM_UTF32_BE); skip = z if big or bom in (codecs.BOM_UTF16_LE, codecs.BOM_UTF32_LE) else 0; self._as = n + ("-be" if big else "-le")
+                if input and not skip and len(input) >= z and n != "utf-8-sig": self._as = None; raise UnicodeDecodeError(n, input, 0, z, "Stream does not start with BOM")
                 if not input: self._as = None; return "", 0
                 s, k = self._part(input[skip:], errors, final); return s, k + skip
             return page(input, errors) if page else _partial(n, input, errors, final)
         def reset(self): super().reset(); self._as = None
     class IncrementalDecoder(Marked, codecs.BufferedIncrementalDecoder):
         def _buffer_decode(self, input, errors, final): return self._part(input, errors, final)
+        def getstate(self):
+            b, k = super().getstate()
+            if name in ("utf-16", "utf-32"): k = 2 if self._as is None else int(self._as[-2:] == "be")
+            elif name == "utf-8-sig": k = int(self._as is None)
+            return b, k
+        def setstate(self, state):
+            super().setstate(state); k = state[1]
+            if name in ("utf-16", "utf-32"): self._as = None if k == 2 else name + ("-be" if k else "-le")
+            elif name == "utf-8-sig": self._as = None if k else "utf-8"
     class StreamWriter(codecs.StreamWriter):
         _inc = None  # writes the byte order mark once
         def encode(self, s, errors="strict"):
@@ -119,6 +133,9 @@ def _make(name):
             if whence == 0 and offset == 0: self.reset()
     class StreamReader(Marked, codecs.StreamReader):
         def decode(self, b, errors="strict"): return self._part(b, errors, False)
+    if name in ("hex", "base64", "uu", "quopri", "rot-13"):
+        class IncrementalDecoder(codecs.IncrementalDecoder):
+            def decode(self, input, final=False): return dec(input, self.errors)[0]
     if name in ("hex", "base64", "uu", "quopri"):
         class StreamReader(codecs.StreamReader):
             charbuffertype = bytes
@@ -147,7 +164,7 @@ def _partial(name, b, errors, final):
         elif name in ("unicode-escape", "raw-unicode-escape"): return _unescape(b, errors, False, name[0] == "r")
     return _pair(name)[1](b[:n], errors)[0], n
 def _run(c, how, encoding, o, errors):
-    try: return (c.encode if how == "encoding" else c.decode)(*((o,) if errors is None else (o, errors)))
+    try: return c[how != "encoding"](*((o,) if errors is None else (o, errors)))
     except Exception as e: e.add_note(f"{how} with '{encoding}' codec failed"); raise
 def encode(obj, encoding="utf-8", errors=None):
     r = _run(lookup(encoding), "encoding", encoding, obj, errors)
@@ -183,8 +200,11 @@ def unicode_escape_encode(s, errors=None):
     return "".join([{"\\": "\\\\", "\n": "\\n", "\r": "\\r", "\t": "\\t"}.get(c) or (c if " " <= c < "\x7f" else f"\\x{ord(c):02x}" if c < "\u0100" else f"\\u{ord(c):04x}" if c < "\U00010000" else f"\\U{ord(c):08x}") for c in s]).encode("ascii"), len(s)
 def raw_unicode_escape_encode(s, errors=None): return "".join([c if c < "\u0100" else f"\\u{ord(c):04x}" if c < "\U00010000" else f"\\U{ord(c):08x}" for c in s]).encode("latin-1"), len(s)
 _ESC = {"\n": "", "\\": "\\", "'": "'", '"': '"', "a": "\a", "b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t", "v": "\v"}
+def _odd(what, b):
+    import warnings
+    warnings.warn(f'{b}"\\{what}" is an invalid {"octal " * (len(what) > 1)}escape sequence. Such sequences will not work in the future. ', DeprecationWarning, stacklevel=2, skip_file_prefixes=("<impy>",))
 def _unescape(b, errors, final, raw):
-    s = b.decode("latin-1"); given = len(b); name = "rawunicodeescape" if raw else "unicodeescape"; n = len(s); o = []; i = 0; errors = errors or "strict"
+    s = b.decode("latin-1"); given = len(b); name = "rawunicodeescape" if raw else "unicodeescape"; n = len(s); o = []; i = 0; errors = errors or "strict"; odd = None
     while i < n:
         j = s.find("\\", i)
         if j < 0: o.append(s[i:]); i = n; break
@@ -198,7 +218,8 @@ def _unescape(b, errors, final, raw):
         elif "0" <= c <= "7":
             e = i + 1
             while e < min(n, i + 4) and "0" <= s[e] <= "7": e += 1
-            o.append(chr(int(s[i + 1:e], 8)))
+            v = int(s[i + 1:e], 8); o.append(chr(v))
+            if v > 255: odd = odd or s[i + 1:e]
         elif c in "xuU":
             z = {"x": 2, "u": 4, "U": 8}[c]
             while e < min(n, i + 2 + z) and s[e] in "0123456789abcdefABCDEF": e += 1
@@ -213,11 +234,12 @@ def _unescape(b, errors, final, raw):
             k = s.find("}", e) if s[e:e + 1] == "{" else -1
             if k < 0 and not final and s[e:e + 1] in ("", "{"): break
             bad = "malformed \\N character escape" if k < 0 else "unknown Unicode character name"; e = n if k < 0 else k + 1
-        else: o.append("\\" + c)
+        else: o.append("\\" + c); odd = odd or c
         if bad:
             r, now, e = _mend(errors, UnicodeDecodeError(name, b, i, e, bad)); o.append(r)
             if now is not b: b = now; s = b.decode("latin-1"); n = len(s)
         i = e
+    if odd: _odd(odd, "")
     return "".join(o), (i if i < n else given)
 def unicode_escape_decode(b, errors=None, final=True): return _unescape(b.encode("latin-1") if isinstance(b, str) else _b(b), errors, final, False)
 def raw_unicode_escape_decode(b, errors=None, final=True): return _unescape(b.encode("latin-1") if isinstance(b, str) else _b(b), errors, final, True)
@@ -225,7 +247,7 @@ def escape_encode(b, errors=None):
     if not isinstance(b, bytes): raise TypeError(f"escape_encode() argument 1 must be bytes, not {type(b).__name__}")
     return repr(bytes(b))[2:-1].replace('"', '"').replace("'", "\\'").encode() if b"'" in b and b'"' not in b else repr(bytes(b))[2:-1].encode(), len(b)
 def escape_decode(b, errors=None):
-    s = (b if isinstance(b, str) else _b(b).decode("latin-1")); s = s.encode().decode("latin-1") if isinstance(b, str) else s; o = []; i = 0; n = len(s)
+    s = (b if isinstance(b, str) else _b(b).decode("latin-1")); s = s.encode().decode("latin-1") if isinstance(b, str) else s; o = []; i = 0; n = len(s); odd = None
     while i < n:
         c = s[i]; i += 1
         if c != "\\": o.append(c); continue
@@ -235,7 +257,9 @@ def escape_decode(b, errors=None):
         elif "0" <= c <= "7":
             e = i
             while e < min(n, i + 2) and "0" <= s[e] <= "7": e += 1
-            o.append(chr(int(s[i - 1:e], 8) & 255)); i = e
+            v = int(s[i - 1:e], 8); o.append(chr(v & 255))
+            if v > 255: odd = odd or s[i - 1:e]
+            i = e
         elif c == "x":
             h = s[i:i + 2]
             if len(h) == 2 and all(x in "0123456789abcdefABCDEF" for x in h): o.append(chr(int(h, 16))); i += 2
@@ -244,7 +268,8 @@ def escape_decode(b, errors=None):
                 if errors == "replace": o.append("?")
                 elif errors != "ignore": raise ValueError(f"decoding error; unknown error handling code: {errors}")
                 i += bool(h) and h[0] in "0123456789abcdefABCDEF"
-        else: o.append("\\" + c)
+        elif c != "\n": o.append("\\" + c); odd = odd or c
+    if odd: _odd(odd, "b")
     return "".join(o).encode("latin-1"), len(b)
 def charmap_build(m): return {ord(c): i for i, c in enumerate(m) if c != "\ufffe"}
 def charmap_encode(s, errors=None, mapping=None):
@@ -371,7 +396,7 @@ def _other(o, how, errors):
         if not 0 <= i <= n: raise IndexError(f"position {r[1]} from error handler out of bounds")
         return t if type(t) in (str, bytes) else (bytes(t) if isinstance(t, bytes) else str.__str__(t)), int(i)
     enc, way = how; c = lookup(enc)
-    if not c._is_text_encoding: raise LookupError(f"'{enc}' is not a text encoding; use codecs.{'encode' if way else 'decode'}() to handle arbitrary codecs")
+    if not getattr(c, "_is_text_encoding", True): raise LookupError(f"'{enc}' is not a text encoding; use codecs.{'encode' if way else 'decode'}() to handle arbitrary codecs")
     r = _run(c, "encoding" if way else "decoding", enc, o, None if errors == "strict" else errors)
     if not isinstance(r, tuple) or len(r) != 2: raise TypeError(f"{'encoder' if way else 'decoder'} must return a tuple (object, integer)")
     if not isinstance(r[0], bytes if way else str): raise TypeError(f"'{enc}' {'encoder' if way else 'decoder'} returned '{type(r[0]).__name__}' instead of '{'bytes' if way else 'str'}'; use codecs.{'encode' if way else 'decode'}() to {'encode' if way else 'decode'} to arbitrary types")

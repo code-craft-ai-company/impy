@@ -62,6 +62,8 @@ def _replacer(p, repl):
     parts = re._compile_template(p, repl).parts
     return (parts[0], False) if len(parts) == 1 else ((lambda m: _expand(m, parts)), True)
 class Pattern:
+    __c__ = "re.Pattern"
+    def __init_subclass__(cls, **k): raise TypeError("type 're.Pattern' is not an acceptable base type")
     __slots__ = ("pattern", "flags", "groups", "_index", "_names", "_code", "_list", "__weakref__"); __module__ = "re"
     def __new__(cls, *a, **k): raise TypeError("cannot create 're.Pattern' instances")
     def __class_getitem__(cls, i): import types; return types.GenericAlias(cls, i)
@@ -136,6 +138,8 @@ class SRE_Scanner:
     match = prefixmatch
     def search(self): return self._next(0)
 class Match:
+    __c__ = "re.Match"
+    def __init_subclass__(cls, **k): raise TypeError("type 're.Match' is not an acceptable base type")
     __slots__ = ("re", "string", "pos", "endpos", "_t", "_r"); __module__ = "re"
     def __new__(cls, *a, **k): raise TypeError("cannot create 're.Match' instances")
     def __class_getitem__(cls, i): import types; return types.GenericAlias(cls, i)

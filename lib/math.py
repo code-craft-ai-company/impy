@@ -179,9 +179,10 @@ def remainder(x, y, /):
 def fma(x, y, z, /):
     x = _f(x); y = _f(y); z = _f(z)
     if not isfinite(x) or not isfinite(y) or not isfinite(z):
+        if isfinite(x) and isfinite(y): return z
         r = x * y + z
         if r != r and x == x and y == y and z == z: raise ValueError("invalid operation in fma")
-        return z if isfinite(x) and isfinite(y) else r
+        return r
     if x == 0 or y == 0: return x * y + z
     a, b = x.as_integer_ratio(); c, d = y.as_integer_ratio(); e, f = z.as_integer_ratio(); b *= d; n = a * c * f + e * b
     if n == 0: return 0.0 if z != 0 else x * y

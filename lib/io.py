@@ -21,7 +21,7 @@ class BytesIO(BufferedIOBase):
         if not isinstance(s[1], int): raise TypeError(f"second item of state must be an integer, not {type(s[1]).__name__}")
         if s[1] < 0: raise ValueError("position value cannot be negative")
         if s[2] is not None and not isinstance(s[2], dict): raise TypeError(f"third item of state should be a dict, got a {type(s[2]).__name__}")
-        self._b = bytearray(s[0]); self._p = s[1]; self.__dict__.update(s[2] or {})
+        self._open(); self._b = bytearray(s[0]); self._p = s[1]; self.__dict__.update(s[2] or {})
     def getvalue(self): self._open(); return bytes(self._b)
     def getbuffer(self): self._open(); return memoryview(self._b)
     def read(self, size=-1, /):
@@ -40,9 +40,10 @@ class BytesIO(BufferedIOBase):
     def write(self, b, /):
         self._open()
         if isinstance(b, str): raise TypeError("a bytes-like object is required, not 'str'")
-        if type(b) is not bytes: b = as_bytes(b)
+        if type(b) is not bytes: b = as_bytes(b); self._open()
         n = len(b); p = self._p
         if n == 0: return 0
+        if p + n > 0x7fffffffffffffff: raise OverflowError("new buffer size too large")
         if p > len(self._b): self._b.extend(bytes(p - len(self._b)))
         if p == len(self._b): self._b += b
         else: self._b[p:p + n] = b
@@ -58,7 +59,7 @@ class BytesIO(BufferedIOBase):
         return self._p
     def tell(self): self._open(); return self._p
     def truncate(self, size=None, /):
-        self._open(); n = self._p if size is None else _index(size)
+        self._open(); n = self._p if size is None else _index(size); self._open()
         if n < 0: raise ValueError(f"negative size value {n}")
         del self._b[n:]; return n
     def readable(self): self._open(); return True
@@ -83,6 +84,8 @@ class StringIO(TextIOBase):
     def __getstate__(self): d = {k: v for k, v in self.__dict__.items() if k not in ("_nl", "_b", "_l", "_p", "_n", "_seen")}; return self._all(), self._nl, self._p, d or None
     def __setstate__(self, s):
         if not isinstance(s, tuple) or len(s) < 4: raise TypeError(f"{type(self).__name__}.__setstate__ argument should be 4-tuple, got {type(s).__name__}")
+        if self.closed: raise ValueError("I/O operation on closed file")
+        if not isinstance(s[0], str): raise TypeError(f"first item of state must be a string, got {type(s[0]).__name__}")
         if not isinstance(s[2], int): raise TypeError(f"third item of state must be an integer, got {type(s[2]).__name__}")
         if s[2] < 0: raise ValueError("position value cannot be negative")
         if s[3] is not None and not isinstance(s[3], dict): raise TypeError(f"fourth item of state should be a dict, got a {type(s[3]).__name__}")
@@ -124,7 +127,7 @@ class StringIO(TextIOBase):
         return self._p
     def tell(self): self._all(); return self._p
     def truncate(self, pos=None, /):
-        b = self._all(); n = self._p if pos is None else _index(pos)
+        b = self._all(); n = self._p if pos is None else _index(pos); self._all()
         if n < 0: raise ValueError(f"Negative size value {n}")
         self._b = b[:n]; self._n = len(self._b); return n
     def readable(self): self._all(); return True

@@ -1,4 +1,5 @@
 import _rt
+from _rt import getset as _getset
 def _f(): yield
 async def _c(): pass
 async def _a(): yield
@@ -9,6 +10,7 @@ class _M:
     def m(self): pass
 MethodType = type(_M().m)
 class SimpleNamespace:
+    __c__ = "types.SimpleNamespace"
     def __init__(self, /, *a, **k):
         d = self.__dict__
         if a:
@@ -32,27 +34,7 @@ class SimpleNamespace:
         if not issubclass(type(r), SimpleNamespace): raise TypeError(f"expect types.SimpleNamespace type, but {type(self).__module__}.{type(self).__qualname__}() returned '{type(r).__name__}' object")
         r.__dict__.update(self.__dict__); r.__dict__.update(k); return r
 _shown = set()
-class mappingproxy:
-    def __init__(self, mapping):
-        if not hasattr(mapping, "__getitem__") or isinstance(mapping, (list, tuple, str, bytes, bytearray)): raise TypeError(f"mappingproxy() argument must be a mapping, not {type(mapping).__name__}")
-        self._m = mapping
-    def __getitem__(self, k): return self._m[k]
-    def __iter__(self): return iter(self._m)
-    def __len__(self): return len(self._m)
-    def __contains__(self, k): return k in self._m
-    def get(self, k, d=None): return self._m.get(k, d)
-    def keys(self): return self._m.keys()
-    def values(self): return self._m.values()
-    def items(self): return self._m.items()
-    def copy(self): return self._m.copy()
-    def __eq__(self, o): return self._m == (o._m if isinstance(o, mappingproxy) else o)
-    def __or__(self, o): return self._m | o
-    def __ror__(self, o): return o | self._m
-    def __reversed__(self): return reversed(self._m)
-    def __hash__(self): return hash(self._m)
-    def __repr__(self): return f"mappingproxy({self._m!r})"
-    def __class_getitem__(cls, i): return GenericAlias(cls, i)
-mappingproxy.__module__ = "builtins"; MappingProxyType = mappingproxy
+from _rt import mappingproxy as MappingProxyType
 class LazyImportType: pass
 class CapsuleType: pass
 class FrameLocalsProxyType: pass
@@ -164,11 +146,11 @@ class DynamicClassAttribute:
         result = type(self)(self.fget, self.fset, fdel, self.__doc__)
         result.overwrite_doc = self.overwrite_doc
         return result
-CodeType = type(_f.__code__); BuiltinMethodType = type(len); MethodWrapperType = WrapperDescriptorType = MethodDescriptorType = ClassMethodDescriptorType = type(str.join)
+CodeType = type(_f.__code__); BuiltinMethodType = type(len); MethodWrapperType = type(object().__str__); WrapperDescriptorType = type(object.__init__); MethodDescriptorType = type(str.join); ClassMethodDescriptorType = type(dict.__dict__['fromkeys'])
 def _tb():
     try: raise ValueError
     except ValueError as e: return e.__traceback__
-TracebackType = type(_tb()); FrameType = type(_tb().tb_frame); GetSetDescriptorType = type("getset_descriptor", (), {}); MemberDescriptorType = type(_Slotted.x); CellType = _cell(); CapsuleType = type("PyCapsule", (), {}); AsyncGeneratorType = type(_a())
+TracebackType = type(_tb()); FrameType = type(_tb().tb_frame); GetSetDescriptorType = _getset; MemberDescriptorType = type(_Slotted.x); CellType = _cell(); CapsuleType = type("PyCapsule", (), {}); AsyncGeneratorType = type(_a())
 def prepare_class(name, bases=(), kwds=None):
     k = dict(kwds or {}); m = k.pop("metaclass") if "metaclass" in k else type(bases[0]) if bases else type
     if isinstance(m, type):
@@ -194,3 +176,4 @@ def new_class(name, bases=(), kwds=None, exec_body=None):
 def get_original_bases(cls, /):
     try: return cls.__dict__.get("__orig_bases__", cls.__bases__)
     except AttributeError: raise TypeError(f"Expected an instance of type, not {type(cls).__name__!r}") from None
+__all__ = ["AsyncGeneratorType", "BuiltinFunctionType", "BuiltinMethodType", "CapsuleType", "CellType", "ClassMethodDescriptorType", "CodeType", "CoroutineType", "DynamicClassAttribute", "EllipsisType", "FrameLocalsProxyType", "FrameType", "FunctionType", "GeneratorType", "GenericAlias", "GetSetDescriptorType", "LambdaType", "LazyImportType", "MappingProxyType", "MemberDescriptorType", "MethodDescriptorType", "MethodType", "MethodWrapperType", "ModuleType", "NoneType", "NotImplementedType", "SimpleNamespace", "TracebackType", "UnionType", "WrapperDescriptorType", "coroutine", "get_original_bases", "new_class", "prepare_class", "resolve_bases"]

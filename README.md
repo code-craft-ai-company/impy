@@ -96,10 +96,11 @@ Python variables are not stored in saved games: after a load, scripted actors co
   functools gc getopt gettext glob graphlib hashlib heapq hmac html http.cookies importlib inspect io ipaddress itertools json keyword
   linecache locale logging logging.config logging.handlers math mimetypes netrc ntpath numbers operator optparse os pathlib pickle platform posixpath pprint queue
   quopri random re reprlib sched secrets shlex shutil signal stat statistics string struct sys tempfile textwrap threading time token
-  tomllib traceback types typing unittest urllib.parse uuid warnings wave weakref`. Parts of `asyncio`, `importlib`, `inspect`, `io`, `os`,
+  tomllib traceback types typing unittest urllib.parse uuid warnings wave weakref
+  zoneinfo`. Parts of `asyncio`, `importlib`, `inspect`, `io`, `os`,
   `signal` and `sys` are missing, and `threading` cannot start a thread.
 - Not there: sockets and what needs them (`http.client`, `socketserver`, `ssl`, `urllib.request`), processes, compression (`zlib`, `gzip`,
-  `zipfile`), `sqlite3`, `ctypes`, `unicodedata`, `xml`, `zoneinfo`, `ast`, `dis`, `tokenize`, and the encodings of East Asia, `idna` and `mbcs`.
+  `zipfile`), `sqlite3`, `ctypes`, `unicodedata`, `xml`, `ast`, `dis`, `tokenize`, and the encodings of East Asia, `idna` and `mbcs`.
 - Objects go when the collector runs or the program ends, not at once: `__del__`, the `finally` of a generator that is given up, weak
   references and unclosed files behave accordingly.
 - Frames (`sys._getframe`, tracebacks, `gi_frame`) know their function and line but not the local variables, and `x.f(g())` looks up `f`

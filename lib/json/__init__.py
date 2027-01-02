@@ -134,12 +134,12 @@ def loads(s, *, cls=None, object_hook=None, parse_float=None, parse_int=None, pa
         if s[b:b+1] == "0": j = b + 1
         if j == b: raise JSONDecodeError("Expecting value", s, i)
         f = False
-        if s[j:j+1] == "." and s[j+1:j+2].isdigit():
+        if s[j:j+1] == "." and s[j+1:j+2] in tuple("0123456789"):
             f = True; j += 1
             while j < n and s[j] in "0123456789": j += 1
         if s[j:j+1] in ("e", "E"):
             q = j + 1 + (s[j+1:j+2] in ("+", "-"))
-            if s[q:q+1].isdigit():
+            if s[q:q+1] in tuple("0123456789"):
                 f = True; j = q
                 while j < n and s[j] in "0123456789": j += 1
         return (pf if f else pi)(s[i:j]), j

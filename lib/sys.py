@@ -47,7 +47,18 @@ def setrecursionlimit(n):
 def exception(): return _rt.exc_info()
 def exc_info(): e = _rt.exc_info(); return (type(e), e, e.__traceback__) if e is not None else (None, None, None)
 def intern(s): return _rt.intern(s)
-def getsizeof(o, d=0): return 16
+def getsizeof(o, default=NotImplemented):
+    t = type(o)
+    try:
+        n = t.__sizeof__(o)
+        if not isinstance(n, int): raise TypeError("an integer is required")
+        if n < 0: raise ValueError("__sizeof__() should return >= 0")
+    except TypeError:
+        if default is NotImplemented: raise
+        return default
+    if t in _PLAIN or t.__name__ == "memoryview" and t.__module__ == "builtins": return n
+    return n + 16 + 16 * (t.__module__ != "builtins" and hasattr(o, "__dict__"))
+_PLAIN = (int, float, complex, str, bytes, bytearray, bool, type(None), type(...), type(NotImplemented), range)
 def getrefcount(o): return 2
 def is_finalizing(): return False
 def set_lazy_imports(mode): pass

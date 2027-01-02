@@ -216,3 +216,5 @@ test_weakref
 test_weakset
 test_with
 test_yield_from
+test_zoneinfo.test_zoneinfo
+test_zoneinfo.test_zoneinfo_property

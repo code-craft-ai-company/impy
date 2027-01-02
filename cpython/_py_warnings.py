@@ -588,6 +588,7 @@ def warn_explicit(message, category, filename, lineno,
                   "Unrecognized action (%r) in warnings.filters:\n %s" %
                   (action, item))
 
+    if module_globals is not None and (linecache := sys.modules.get("linecache")) is not None: linecache.getlines(filename, module_globals)  # Impy: as above
     # Print message and context
     msg = _wm.WarningMessage(message, category, filename, lineno,
                              module=module, source=source)

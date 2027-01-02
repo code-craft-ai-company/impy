@@ -14,3 +14,11 @@ def normalize_encoding(encoding):
 def search_function(encoding):
     try: return _codecs.lookup(encoding)
     except LookupError: return None
+def __getattr__(name):
+    import sys
+    if name == "ascii": import encodings.ascii
+    elif name == "latin_1": import encodings.latin_1
+    elif name == "utf_8": import encodings.utf_8
+    elif name == "utf_8_sig": import encodings.utf_8_sig
+    else: raise AttributeError(f"module 'encodings' has no attribute {name!r}")
+    return sys.modules["encodings." + name]

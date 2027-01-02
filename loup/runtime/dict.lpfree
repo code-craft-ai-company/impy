@@ -339,6 +339,24 @@ pub func d_set_keys(to: uint64, d: uint64, v: uint64): uint64 {
     return 1;
 }
 
+# The value there is, or `v`, which it then has; 0 for an exception.
+@overflowWrapping
+pub func d_default(d: uint64, k: uint64, v: uint64): uint64 {
+    let h = key_hash(k);
+    if (h < 0) {
+        return 0;
+    }
+    let i = d_find(d, k, ui(h));
+    if (i == FAILED) {
+        return 0;
+    }
+    if (i != MISSING) {
+        return d_val(d, i);
+    }
+    d_add(d, k, v, ui(h));
+    return v;
+}
+
 # The value, 0 when absent, 1 for an exception.
 @overflowWrapping
 pub func d_get(d: uint64, k: uint64): uint64 {
@@ -365,7 +383,7 @@ pub func d_del_at(d: uint64, i: uint64): uint64 {
     let e = d_ent(d, i);
     let v = bufGetU64(e, 2);
     bufSetU32(d, 5, bufGetU32(d, 5) - 1);
-    if (bufGetU32(d, 4) == 0) {
+    if (bufGetU32(d, 4) == 0 and kind(d - 8) != K_DICT) { # a dict keeps the hole, for whoever is going through it
         let n = bufGetU32(d, 1) - 1;
         moveb(e, e + 24, (n - i) * 24);
         bufSetU32(d, 1, n);
@@ -562,15 +580,19 @@ pub func d_vals(d: uint64): uint64 {
     return l;
 }
 
-# Copy every entry of `d` into `to`; 1, or 2 for an exception.
+# Copy every entry of `d` into `to`; 1, or 2 for an exception. A comparison may run Python code that changes `d`, for which
+# 3 is the answer.
 @overflowWrapping
 pub func d_merge(to: uint64, d: uint64): uint64 {
     for (var i: uint64 = 0; i < d_n(d); i = i + 1) {
         let k = d_key(d, i);
         if (k != 0) {
-            let t1 = d_set(to, k, d_val(d, i));
-            if (t1 > 1) {
+            let n = d_len(d);
+            if (d_set_h(to, k, d_val(d, i), bufGetU32(d_ent(d, i), 0)) > 1) {
                 return 2;
+            }
+            if (d_len(d) != n) {
+                return 3;
             }
         }
     }

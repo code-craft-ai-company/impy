@@ -18,8 +18,10 @@ def formatter_field_name_split(s):
                 if i < len(rest) and rest[i] not in ".[": raise ValueError("Only '.' or '[' may follow ']' in format field specifier")
             else: raise ValueError("Only '.' or '[' may follow ']' in format field specifier")
     return int(head) if head.isdecimal() else head, parts()
-def formatter_parser(s):
+def formatter_parser(s, /):
     if not isinstance(s, str): raise TypeError(f"expected str, got {type(s).__name__}")
+    return _parts(s)
+def _parts(s):
     i = 0; n = len(s); lit = ""
     while i < n:
         c = s[i]

@@ -8,12 +8,12 @@ from hooks import (h_import_module, h_call, h_to_int);
 from names import (S_zfill, S_expandtabs, S___bytes__, S_strip, S_lstrip, S_rstrip, S_object, C_0, C_1, C_9, C_BANG, C_CARET, C_COLON, C_COMMA, C_DOT, C_EQUALS, C_GT, C_HASH, C_LBRACE, C_LBRACKET, C_LPAREN, C_LT, C_MINUS, C_PERCENT, C_PLUS, C_QUERY, C_QUOTE, C_RBRACE, C_RBRACKET, C_RPAREN, C_SEMI, C_STAR, C_UE, C_UF, C_UG, C_UL, C_UNDER, C_UX, C_a, C_b, C_c, C_d, C_e, C_f, C_g, C_h, C_i, C_j, C_l, C_n, C_o, C_r, C_s, C_u, C_x, C_z, S___float__, S___format__, S___getitem__, S___index__, S___int__, S___missing__, S__empty, S_backslashreplace, S_count, S_encoding, S_errors, S_ignore, S_keepends, S_maxsplit, S_replace, S_sep, S_strict, S_tabsize, S_xmlcharrefreplace);
 from value import (intern_lit, K_MODULE, K_RANGE, tuple_of, g_nogc, T_MEMERR, MOST, tuple2, FALSE, K_BYTES, K_COMPLEX, K_LIST, K_STR, K_TUPLE, NOLIMIT, NONE, TAG, TRUE, T_INDEXERR, T_LOOKUPERR, T_OVERFLOW, T_STR, T_TYPEERR, T_UNIDECERR, T_UNIENCERR, T_VALUEERR, ascii_str, builder, built, by_n, by_p, char_at, char_len, cls, count_chars, drop_builder, ends, flags, flt, g_exc, g_sp, intern, intern_at, is_ascii, is_f, is_lit, is_seq, is_str, kind, known, lit, push, put, putb, putc, putl, putn, puts, putu, putx, reverse, schars, seq_at, seq_n, seq_p, sn, sp, str_char, str_of, str_room, tuple3, vb, vbytes, vi32, vlist, vtuple, w1, w2);
 from dict import (d_name, MISSING, d_get, d_key, d_n, d_set, d_val, is_dict, vdict);
-from types import (m_state, g_modules, is_inst, i_d, make_exc, err, err_str, exc_is, key_err, lookup, tname, un, user_dunder);
+from types import (full_tname, m_state, g_modules, is_inst, i_d, make_exc, err, err_str, exc_is, key_err, lookup, tname, un, user_dunder);
 from big import (g_max_digits, over_digits, vint, as_i64, as_int, g_i, int_float, int_neg, put_mag);
 from unicode import (TO_LOWER, TO_TITLE, TO_UPPER, U_HIDDEN, U_IDMORE, U_IDSTART, U_LOWER, U_SPACE, U_TITLE, U_UPPER, put_case, put_lower, str_case, ualnum, uis);
 from num import (digits, fabs, finite, fsign, g_dexp, g_f, is_digit, is_inf, is_nan, put_digits, put_exp, put_expo, put_fixed, put_float, put_general);
 from host import (g_bad, utf8_valid);
-from ops import (slice_part, gather, buffer_of, uni_fields, cv3, args_room, as_float, char_off, dcall0, dcall1, find, getattr, getitem, has, has_dunders, index, iter, len, put_escape, repr, rfind, to_list, to_seq, to_str, truth);
+from ops import (put_str_repr, slice_part, gather, buffer_of, uni_fields, cv3, args_room, as_float, char_off, dcall0, dcall1, find, getattr, getitem, has, has_dunders, index, iter, len, put_escape, repr, rfind, to_list, to_seq, to_str, truth);
 
 # A keyword argument, or 0.
 @overflowWrapping
@@ -1205,6 +1205,11 @@ pub func parse_spec(s: uint64, v: uint64): uint64 {
 @overflowWrapping
 pub func put_group(o: uint64, p: uint64, n: uint64, zeros: uint64, c: uint64, each: uint64): void {
     let all = n + zeros;
+    if (c == 0) {
+        put_fill(o, C_0, zeros);
+        put(o, p, n);
+        return;
+    }
     if (each == 0) {
         stop();
     }
@@ -2037,7 +2042,11 @@ pub func str_format_map(s: uint64, m: uint64): uint64 {
 pub func put_place(o: uint64, key: uint64, tup: bool, n: uint64): void {
     putl(o, "format argument");
     if (key != 0) {
-        putl(o, " '");
+        putl(o, if (g_in_bytes) {
+            " b'"
+        } else {
+            " '"
+        });
         puts(o, key);
         putb(o, C_QUOTE);
     } else if (tup) {
@@ -2046,8 +2055,61 @@ pub func put_place(o: uint64, key: uint64, tup: bool, n: uint64): void {
     }
 }
 
+# What follows `%` is no conversion: character c at p of format f, whose `%` is at `start`.
+func bad_conversion(f: uint64, start: uint64, p: uint64, c: uint64): uint64 {
+    let at = count_chars(f, start);
+    if (c < 128 and (c | 32) >= 97 and (c | 32) <= 122) {
+        return err(T_VALUEERR, "unsupported format %%%c at position %d", c, at);
+    }
+    let o = builder();
+    putl(o, "stray % at position ");
+    putu(o, at);
+    putl(o, " or unexpected format character ");
+    let b = if (g_in_bytes and c >= 0xE000) {
+        c - 0xE000
+    } else {
+        c
+    };
+    let shown = if (g_in_bytes) {
+        b > 31 and b < 127
+    } else {
+        str_isprintable(str_char(c)) == TRUE
+    };
+    if (shown) {
+        put_str_repr(o, str_char(b));
+        if (b > 127) {
+            putl(o, " (");
+        }
+    }
+    if (not shown and g_in_bytes) {
+        putl(o, "with code 0x");
+        putx(o, b, 2);
+    } else if (not shown or b > 127) {
+        putl(o, "U+");
+        let x = builder();
+        putx(x, b, 4);
+        upper_bytes(x);
+        put(o, by_p(x), by_n(x));
+        drop_builder(x);
+        if (shown) {
+            putb(o, C_RPAREN);
+        }
+    }
+    putl(o, " at position ");
+    putu(o, count_chars(f, p));
+    return err_str(T_VALUEERR, built(o));
+}
+
+# A number for `*` that no one could want.
+func too_big(key: uint64, tup: bool, n: uint64, what: string): uint64 {
+    let o = builder();
+    put_place(o, key, tup, n);
+    putl(o, what);
+    return err_str(T_OVERFLOW, built(o));
+}
+
 @overflowWrapping
-pub func percent_bad(key: uint64, tup: bool, n: uint64, t: uint64, what: string, v: uint64): uint64 {
+pub func percent_bad(raw: uint64, key: uint64, tup: bool, n: uint64, t: uint64, what: string, v: uint64): uint64 {
     let o = builder();
     put_place(o, key, tup, n);
     putl(o, ": %");
@@ -2055,7 +2117,13 @@ pub func percent_bad(key: uint64, tup: bool, n: uint64, t: uint64, what: string,
     putl(o, " requires ");
     putl(o, what);
     putl(o, ", not ");
-    puts(o, tname(v));
+    puts(o, full_tname(if (raw == 0 or key != 0 or not is_str(v)) {
+        v
+    } else if (kind(raw) == K_TUPLE) {
+        seq_at(raw, n - 1)
+    } else {
+        raw
+    }));
     return err_str(T_TYPEERR, built(o));
 }
 
@@ -2074,7 +2142,14 @@ pub func star_arg(v: uint64, key: uint64, tup: bool, n: uint64): uint64 {
         puts(o, tname(v));
         return err_str(T_TYPEERR, built(o));
     }
-    return index(v);
+    let i = as_int(v);
+    return if (as_i64(i)) {
+        g_i
+    } else if (int_neg(i)) {
+        0 - 2 * MOST
+    } else {
+        2 * MOST
+    };
 }
 
 # An integer with p digits at least, for %.5d and the like.
@@ -2127,12 +2202,14 @@ pub func fmt_int_digits(v: uint64, w: uint64, p: uint64): uint64 {
     drop_builder(b);
     return built(o);
 }
+var g_in_bytes: bool = false; # whether the last format was bytes
 var g_raw: uint64 = 0; # while formatting bytes: the arguments as they were, for %r
 
 @overflowWrapping
 pub func percent(fs: uint64, arg: uint64): uint64 {
     let raw = g_raw;
     g_raw = 0;
+    g_in_bytes = raw != 0;
     let tup = kind(arg) == K_TUPLE;
     let total = if (tup) {
         seq_n(arg)
@@ -2158,6 +2235,11 @@ pub func percent(fs: uint64, arg: uint64): uint64 {
         let w = new_spec();
         i = i + 1;
         bufSetU64(w, 1, C_GT);
+        if (i < len and bufGetU8(f, i) == C_PERCENT) {
+            putb(o, C_PERCENT);
+            i = i + 1;
+            continue;
+        }
         if (i < len and bufGetU8(f, i) == C_LPAREN) {
             var d: uint64 = 1;
             let st = i + 1;
@@ -2190,14 +2272,7 @@ pub func percent(fs: uint64, arg: uint64): uint64 {
             if (x == 0) {
                 return 0;
             }
-            m = if (raw != 0 and kind(un(x)) == K_BYTES) {
-                bytes_up(un(x))
-            } else {
-                x
-            };
-            if (raw != 0 and is_str(un(x)) and bufGetU8(f, i) != C_r and bufGetU8(f, i) != C_a) {
-                return err(T_TYPEERR, "%%b requires a bytes-like object, or an object that implements __bytes__, not 'str'");
-            }
+            m = x;
             mapped = true;
         }
         while (i < len) {
@@ -2227,21 +2302,20 @@ pub func percent(fs: uint64, arg: uint64): uint64 {
         }
         if (i < len and bufGetU8(f, i) == C_STAR) {
             i = i + 1;
-            if (used >= total) {
+            if (key != 0) {
+                return err(T_VALUEERR, "* cannot be used with a parenthesised mapping key at position %d", count_chars(f, start));
+            }
+            if (used >= total or not tup) {
                 return few_args(total);
             }
-            let v = if (tup) {
-                seq_at(arg, used)
-            } else {
-                arg
-            };
+            let v = seq_at(arg, used);
             used = used + 1;
             let k = si(star_arg(v, key, tup, used));
             if (g_exc != 0) {
                 return 0;
             }
             if (k > si(MOST) or k < 0 - si(MOST)) {
-                return err(T_OVERFLOW, "too big for width");
+                return too_big(key, tup, used, ": too big for width");
             }
             if (k < 0) {
                 bufSetU64(w, 1, C_LT);
@@ -2265,21 +2339,20 @@ pub func percent(fs: uint64, arg: uint64): uint64 {
             i = i + 1;
             if (i < len and bufGetU8(f, i) == C_STAR) {
                 i = i + 1;
-                if (used >= total) {
+                if (key != 0) {
+                    return err(T_VALUEERR, "* cannot be used with a parenthesised mapping key at position %d", count_chars(f, start));
+                }
+                if (used >= total or not tup) {
                     return few_args(total);
                 }
-                let v = if (tup) {
-                    seq_at(arg, used)
-                } else {
-                    arg
-                };
+                let v = seq_at(arg, used);
                 used = used + 1;
                 let k = si(star_arg(v, key, tup, used));
                 if (g_exc != 0) {
                     return 0;
                 }
-                if (k > si(MOST)) {
-                    return err(T_OVERFLOW, "too big for precision");
+                if (k > si(MOST) or k < 0 - si(MOST)) {
+                    return too_big(key, tup, used, ": too big for precision");
                 }
                 bufSetU64(w, 7, if (k < 0) {
                     (1 as uint64)
@@ -2305,19 +2378,22 @@ pub func percent(fs: uint64, arg: uint64): uint64 {
             return err(T_VALUEERR, "stray %% at position %d", start);
         }
         let t = char_at(f + i);
+        let at = i;
         i = i + char_len(f + i);
-        if (t == C_PERCENT) {
-            putb(o, t);
-            continue;
-        }
         let l = t | 32;
         let dec = t == C_d or t == C_i or t == C_u;
         let flo = l == C_e or l == C_f or l == C_g;
-        if (not (dec or flo or l == C_x or t == C_o or t == C_s or t == C_r or t == C_a or t == C_b or t == C_c)) {
-            return err(T_VALUEERR, "unsupported format %%%c at position %d", t, start);
+        if (not (dec or flo or l == C_x or t == C_o or t == C_s or t == C_r or t == C_a or t == C_b and raw != 0 or t == C_c)) {
+            if (key == 0 and not mapped and used >= total) {
+                return few_args(total);
+            }
+            return bad_conversion(f, start, at, t);
         }
         var v = m;
         if (key == 0) {
+            if (mapped) {
+                return err(T_VALUEERR, "format requires a parenthesised mapping key at position %d", count_chars(f, start));
+            }
             if (used >= total) {
                 return few_args(total);
             }
@@ -2341,7 +2417,7 @@ pub func percent(fs: uint64, arg: uint64): uint64 {
                     raw
                 };
             }
-            if (raw != 0 and (t == C_s or t == C_b) and not (key != 0 and is_str(un(v)))) {
+            if (raw != 0 and (t == C_s or t == C_b)) {
                 let y = if (key != 0) {
                     v
                 } else if (kind(raw) == K_TUPLE) {
@@ -2359,7 +2435,7 @@ pub func percent(fs: uint64, arg: uint64): uint64 {
                         return 0;
                     }
                     if (g == 0) {
-                        return percent_bad(key, tup, used, C_b, "a bytes-like object, or an object that implements __bytes__", y);
+                        return percent_bad(raw, key, tup, used, C_b, "a bytes-like object, or an object that implements __bytes__", y);
                     }
                     b = un(dcall0(y, g));
                     if (b == 0) {
@@ -2426,7 +2502,7 @@ pub func percent(fs: uint64, arg: uint64): uint64 {
                 }
             }
             if (x == 0) {
-                return percent_bad(key, tup, used, t, if (dec) {
+                return percent_bad(raw, key, tup, used, t, if (dec) {
                     "a real number"
                 } else {
                     "an integer"
@@ -2455,14 +2531,14 @@ pub func percent(fs: uint64, arg: uint64): uint64 {
                     return 0;
                 }
                 if (g == 0) {
-                    return percent_bad(key, tup, used, t, "a real number", v);
+                    return percent_bad(raw, key, tup, used, t, "a real number", v);
                 }
                 let y = dcall0(v, g);
                 if (y == 0) {
                     return 0;
                 }
                 if (not as_float(y)) {
-                    return percent_bad(key, tup, used, t, "a real number", v);
+                    return percent_bad(raw, key, tup, used, t, "a real number", v);
                 }
             }
             if (is_inf(g_f) and as_int(un(v)) != 0) {
@@ -2476,29 +2552,27 @@ pub func percent(fs: uint64, arg: uint64): uint64 {
         } else {
             let u = un(v);
             var x = u;
-            if (is_str(u)) {
+            if (raw != 0 and key != 0 and kind(u) == K_BYTES and by_n(u) == 1) {
+                x = bytes_up(u);
+            } else if (is_str(u) or raw != 0 and key != 0 and kind(u) == K_BYTES) {
                 if (raw != 0) {
                     let y = if (key != 0) {
-                        u
+                        v
                     } else if (kind(raw) == K_TUPLE) {
                         seq_at(raw, used - 1)
                     } else {
                         raw
                     };
-                    if (key == 0 and kind(un(y)) != K_BYTES) {
-                        return percent_bad(key, tup, used, t, "an integer in range(256) or a single byte", y);
+                    if (kind(un(y)) != K_BYTES) {
+                        return percent_bad(raw, key, tup, used, t, "an integer in range(256) or a single byte", y);
                     }
-                    if (schars(u) != 1) {
+                    if (by_n(un(y)) != 1) {
                         let b = builder();
                         put_place(b, key, tup, used);
                         putl(b, ": %c requires an integer in range(256) or a single byte, not a ");
-                        puts(b, if (key == 0) {
-                            tname(y)
-                        } else {
-                            lit("bytes")
-                        });
+                        puts(b, tname(y));
                         putl(b, " object of length ");
-                        putu(b, schars(u));
+                        putu(b, by_n(un(y)));
                         return err_str(T_TYPEERR, built(b));
                     }
                 }
@@ -2511,17 +2585,17 @@ pub func percent(fs: uint64, arg: uint64): uint64 {
                 }
             } else {
                 if (as_int(u) == 0) {
-                    return percent_bad(key, tup, used, t, "an integer or a unicode character", v);
+                    return percent_bad(raw, key, tup, used, t, if (raw != 0) {
+                        "an integer in range(256) or a single byte"
+                    } else {
+                        "an integer or a unicode character"
+                    }, v);
                 }
                 if (raw != 0 and (not as_i64(u) or g_i > 255)) {
-                    return err(T_OVERFLOW, "format argument: %%c argument not in range(256)");
+                    return too_big(key, tup, used, ": %c argument not in range(256)");
                 }
                 if (not as_i64(u) or g_i > 0x10FFFF) {
-                    return err(T_OVERFLOW, if (tup) {
-                        "format argument %d: %%c argument not in range(0x110000)"
-                    } else {
-                        "format argument: %%c argument not in range(0x110000)"
-                    }, used);
+                    return too_big(key, tup, used, ": %c argument not in range(0x110000)");
                 }
                 x = str_char(g_i);
             }

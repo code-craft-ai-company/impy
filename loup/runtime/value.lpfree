@@ -167,6 +167,12 @@ pub const T_FUTWARN: uint64 = 96;
 pub const T_BASEEXCGROUP: uint64 = 97;
 pub const T_EXCGROUP: uint64 = 98;
 pub const T_MEMBERT: uint64 = 99; # of what a class has for each of its `__slots__`
+pub const T_GETSETT: uint64 = 100; # of its `__dict__` and `__weakref__`
+pub const T_MAPPROXY: uint64 = 101; # of a class's `__dict__`: the dict is the instance's payload
+pub const T_METHDESC: uint64 = 102; # of a builtin type's method
+pub const T_WRAPDESC: uint64 = 103; # of one that stands for an operation, such as `__add__`
+pub const T_METHWRAP: uint64 = 104; # of the same of one object
+pub const T_CLSMDESC: uint64 = 105; # of a builtin type's class method
 
 # ---------------------------------------------------------------- state
 pub var g_exc: uint64 = 0; # the pending exception
@@ -668,6 +674,36 @@ pub func putu(b: uint64, x: uint64): void {
         }
     }
     put(b, buf + i, 24 - i);
+}
+
+# The text of an integer.
+@overflowWrapping
+pub func int_text(x: uint64): uint64 {
+    let minus = x >> 63;
+    var y = if (minus != 0) {
+        0 - x
+    } else {
+        x
+    };
+    var n = minus + 1;
+    var z = y;
+    while (z > 9) {
+        z = z / 10;
+        n = n + 1;
+    }
+    let s = str_room(n, n);
+    var p = sp(s) + n;
+    while (y > 9) {
+        p = p - 1;
+        let q = y / 10;
+        bufSetU8(p, 0, 48 + y - q * 10);
+        y = q;
+    }
+    bufSetU8(p - 1, 0, 48 + y);
+    if (minus != 0) {
+        bufSetU8(sp(s), 0, C_MINUS);
+    }
+    return s;
 }
 
 @overflowWrapping

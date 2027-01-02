@@ -1682,7 +1682,7 @@ pub class Gen {
           this.rt("rt_cell_get");
         }
       } else {
-        this.imm(0);
+        this.imm(1);
       }
       this.rt("rt_super");
       this.chk();
@@ -2599,6 +2599,10 @@ pub class Gen {
       this.set_ns("__module__");
       this.name(q);
       this.set_ns("__qualname__");
+      if (this.f.want) {
+        this.imm(INT | this.p.codes[code].line);
+        this.set_ns("__firstlineno__");
+      }
       let d = doc(f2(s));
       if (d >= 0) {
         this.cstr(d, C_TEXT);
@@ -2613,6 +2617,17 @@ pub class Gen {
         this.set_ns("__annotate__");
       }
       this.stmts(f2(s));
+      if (this.f.want) {
+        var names: list[int] = sc.attrs.keys();
+        names.sort(before);
+        var ids: list[int] = [];
+        for (x in names) {
+          ids.push(this.p.name(x));
+          ids.push(1);
+        }
+        this.stat(this.p.tuple(ids));
+        this.set_ns("__static_attributes__");
+      }
       if (sc.cells.containsKey(Y_CLASS)) {
         this.get(this.slot(id, Y_CLASS));
         this.set_ns("__classcell__");

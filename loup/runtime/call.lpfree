@@ -5,11 +5,11 @@
 # stack, where the collector finds what is in them; that of a generator lives in the heap.
 
 from mem import (sent, call_code, copyw, obj, zerow);
-from hooks import (h_repr, h_call_native, h_construct, h_sort_list);
-from names import (S___weakref__, S___doc__, S___c__, S___next__, S___orig_class__, S_register, C_UNDER, S___prepare__, S___getitem__, C_DOT, C_QUOTE, C_s, S__0slots, S___abstractmethods__, S___await__, S___call__, S___class_getitem__, S___classcell__, S___dict__, S___eq__, S___hash__, S___init__, S___init_subclass__, S___isabstractmethod__, S___mro_entries__, S___new__, S___orig_bases__, S___origin__, S___qualname__, S___set_name__, S___slots__, S_args, S_close, S_metaclass, S_name, S_replace, S_send, S_sorted, S_throw);
-from value import (g_stack, is_obj, cell2, T_PROPERTY, T_INT, T_BYTES, K_TUPLE, T_ATTRERR, intern_lit, is_lit, put, starts, FALSE, I_ASTEP, I_CORO, K_AGVAL, K_BOUND, K_CELL, K_CLASS, K_CLASSM, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_MODULE, K_NATIVE, K_PROPERTY, K_STATICM, K_SUPER, NONE, TRUE, T_ALIAS, T_BASEEXC, T_BOOL, T_BYTEARRAY, T_DICT, T_ELLIPSIST, T_FEXISTS, T_FNFERR, T_FUNCTION, T_GENERATOR, T_GENEXIT, T_IMPORTERR, T_ISDIRERR, T_LIST, T_MODNOTFOUND, T_NONETYPE, T_NOTDIRERR, T_OBJECT, T_OSERR, T_PERMERR, T_RANGE, T_RECERR, T_RUNTIMEERR, T_SET, T_SLICE, T_STOPASYNC, T_STOPITER, T_TIMEOUTERR, T_TYPE, T_TYPEERR, T_VALUEERR, a32, ascii_str, builder, built, by_n, cell1, cell3, cls, flags, g_exc, g_nogc, g_sp, g_stack_end, g_stopval, int_of, intern, intern_at, is_i, is_str, kind, list_add, list_of, list_remove, lit, push, putb, putl, puts, putu, seq_at, seq_n, seq_p, sn, sp, str_eq, tuple_of, vlist, vtuple, w1, w2, w3, w4);
+from hooks import (h_isident, h_repr, h_call_native, h_construct, h_sort_list);
+from names import (S___class__, S___weakref__, S___doc__, S___c__, S___next__, S___orig_class__, S_register, C_UNDER, S___prepare__, S___getitem__, C_DOT, C_QUOTE, C_s, S__0slots, S___abstractmethods__, S___await__, S___call__, S___class_getitem__, S___classcell__, S___dict__, S___eq__, S___hash__, S___init__, S___init_subclass__, S___isabstractmethod__, S___mro_entries__, S___new__, S___orig_bases__, S___origin__, S___qualname__, S___set_name__, S___slots__, S_args, S_close, S_metaclass, S_name, S_replace, S_send, S_sorted, S_throw);
+from value import (set_flags, T_WRAPDESC, is_ascii, T_BUILTINFN, T_CELL, T_CODET, T_COROWRAP, T_DITEMS, T_DKEYS, T_ITERATOR, T_MEMBERT, T_MODULE, T_NOTIMPLT, T_TRACEBACKT, T_UNION, g_stack, is_obj, cell2, T_PROPERTY, T_INT, T_BYTES, K_TUPLE, T_ATTRERR, intern_lit, is_lit, put, starts, FALSE, I_ASTEP, I_CORO, K_AGVAL, K_BOUND, K_CELL, K_CLASS, K_CLASSM, K_FUNC, K_GEN, K_INST, K_ITER, K_LAZY, K_MODULE, K_NATIVE, K_PROPERTY, K_STATICM, K_SUPER, NONE, TRUE, T_ALIAS, T_BASEEXC, T_BOOL, T_BYTEARRAY, T_DICT, T_ELLIPSIST, T_FEXISTS, T_FNFERR, T_FUNCTION, T_GENERATOR, T_GENEXIT, T_IMPORTERR, T_ISDIRERR, T_LIST, T_MODNOTFOUND, T_NONETYPE, T_NOTDIRERR, T_OBJECT, T_OSERR, T_PERMERR, T_RANGE, T_RECERR, T_RUNTIMEERR, T_SET, T_SLICE, T_STOPASYNC, T_STOPITER, T_TIMEOUTERR, T_TYPE, T_TYPEERR, T_VALUEERR, a32, ascii_str, builder, built, by_n, cell1, cell3, cls, flags, g_exc, g_nogc, g_sp, g_stack_end, g_stopval, int_of, intern, intern_at, is_i, is_str, kind, list_add, list_of, list_remove, lit, push, putb, putl, puts, putu, seq_at, seq_n, seq_p, sn, sp, str_eq, tuple_of, vlist, vtuple, w1, w2, w3, w4);
 from dict import (d_store, vset, MISSING, d_del, d_key, d_len, d_n, d_name, d_put, d_set, d_val, is_dict, vdict);
-from types import (user_dunder, m_file, INFO_EXC, exc_new, classes_changed, err2, c_bases, g_loaded, GEN_DONE, INFO_SIMPLE, c_builtin, c_kind, c_meta, c_mro, c_name, cache_clear, code_at, code_flags, code_npos, code_param, code_slots, err, err_str, exc_is, f_code, f_defaults, f_kwdefaults, f_qualname, g_modules, gen_func, i_cls, i_d, i_payload, is_a, is_class, is_inst, is_native, is_sub, lookup, lookup_user, m_name, m_state, make_exc, plural, seq_has, tname, type_of, un, vclass, vfunc, vinst, vinst_room);
+from types import (g_unordered, c_qualname, native_type, user_dunder, m_file, INFO_EXC, exc_new, classes_changed, err2, c_bases, g_loaded, GEN_DONE, INFO_SIMPLE, c_builtin, c_kind, c_meta, c_mro, c_name, cache_clear, code_at, code_flags, code_npos, code_param, code_slots, err, err_str, exc_is, f_code, f_defaults, f_kwdefaults, f_qualname, g_modules, gen_func, i_cls, i_d, i_payload, is_a, is_class, is_inst, is_native, is_sub, lookup, lookup_user, m_name, m_state, make_exc, plural, seq_has, tname, type_of, un, vclass, vfunc, vinst, vinst_room);
 from gc import (subclasses);
 from ops import (or_else, own_slots, iter, set_waiting, waits_for, gen_new, gen_send, g_deep, deeper, note, f_attr, object_setattr, alias_class, set_add, truth, mod_raw, no_method, setitem, call_here, g_depth, g_reclimit, NATIVE_FIELDS_SET, args_room, bind, callk, cv0, cv1, dcall0, dcall2, find, g_returned, getattr, getattr_opt, has, info, info_init, len, next, rfind, setattr, stop_value, to_list, to_seq);
 
@@ -108,7 +108,11 @@ pub func call_builtin(f: uint64, a: uint64, n: uint64, kw: uint64): uint64 {
     if (own != 0) {
         let c = type_of(bufGetU64(a, 0));
         if (c != cls(own) and not is_sub(c, cls(own))) {
-            return err(T_TYPEERR, "descriptor '%s' for '%n' objects doesn't apply to a '%t' object", w1(f), cls(own), bufGetU64(a, 0));
+            return err(T_TYPEERR, if (native_type(f) == T_WRAPDESC) {
+                "descriptor '%s' requires a '%n' object but received a '%t'"
+            } else {
+                "descriptor '%s' for '%n' objects doesn't apply to a '%t' object"
+            }, w1(f), cls(own), bufGetU64(a, 0));
         }
     }
     if ((flags(f) & 1) != 0 and is_inst(bufGetU64(a, 0)) and i_payload(bufGetU64(a, 0)) != 0) {
@@ -141,6 +145,9 @@ pub func bad_arity(f: uint64, a: uint64, n: uint64): uint64 {
         return err(T_TYPEERR, "unbound method %s() needs an argument", name);
     }
     let got = n - m;
+    if (is_lit(name, "__pow__") or is_lit(name, "__rpow__")) {
+        return err(T_TYPEERR, "expected 1 or 2 arguments, got %d", got);
+    }
     if (lo == hi and lo < 2 and name != S_sorted) {
         if (m == 1) {
             puts(o, tname(un(bufGetU64(a, 0))));
@@ -378,7 +385,6 @@ pub func bind_args(f: uint64, c: uint64, a: uint64, n: uint64, kw: uint64, p: ui
         return 1;
     }
     let star = np + bufGetU32(c, 4);
-    let name = f_qualname(f);
     let given = if (n < np) {
         n
     } else {
@@ -408,7 +414,7 @@ pub func bind_args(f: uint64, c: uint64, a: uint64, n: uint64, kw: uint64, p: ui
             }
             if (i < star) {
                 if (bufGetU64(p, i) != 0) {
-                    return err(T_TYPEERR, "%s() got multiple values for argument '%s'", name, k);
+                    return err(T_TYPEERR, "%s() got multiple values for argument '%s'", un(f_qualname(f)), k);
                 }
                 bufSetU64(p, i, bufGetU64(a, n + j));
                 continue;
@@ -429,9 +435,9 @@ pub func bind_args(f: uint64, c: uint64, a: uint64, n: uint64, kw: uint64, p: ui
                 }
             }
             if (by_n(both) > 0) {
-                return err(T_TYPEERR, "%s() got some positional-only arguments passed as keyword arguments: '%s'", name, built(both));
+                return err(T_TYPEERR, "%s() got some positional-only arguments passed as keyword arguments: '%s'", un(f_qualname(f)), built(both));
             }
-            return err(T_TYPEERR, "%s() got an unexpected keyword argument '%s'", name, k);
+            return err(T_TYPEERR, "%s() got an unexpected keyword argument '%s'", un(f_qualname(f)), k);
         }
     }
     let def = f_defaults(f);
@@ -448,7 +454,7 @@ pub func bind_args(f: uint64, c: uint64, a: uint64, n: uint64, kw: uint64, p: ui
                 ko = ko + 1;
             }
         }
-        puts(o, name);
+        puts(o, un(f_qualname(f)));
         putl(o, "() takes ");
         if (nd > 0) {
             putl(o, "from ");
@@ -517,7 +523,7 @@ pub func bind_args(f: uint64, c: uint64, a: uint64, n: uint64, kw: uint64, p: ui
     if (miss != 0) {
         let m = seq_n(miss);
         let o = builder();
-        puts(o, name);
+        puts(o, un(f_qualname(f)));
         putl(o, "() missing ");
         putu(o, m);
         putl(o, if (pos) {
@@ -594,6 +600,11 @@ pub func instantiate_in(c: uint64, p: uint64, n: uint64, kw: uint64): uint64 {
     var f = lookup(c, S___new__);
     if (kind(f) == K_STATICM) {
         f = w1(f);
+    } else if (kind(f) != K_FUNC and kind(f) != K_NATIVE) {
+        f = bind(f, 0, c);
+        if (f == 0) {
+            return 0;
+        }
     }
     let v = call(f, p, n + 1, kw);
     if (v == 0) {
@@ -1090,12 +1101,50 @@ pub func rebase(c: uint64): bool {
     bufSetU64(seq_p(mro), 0, c);
     copyw(seq_p(mro) + 8, seq_p(rest), seq_n(rest));
     bufSetU64(c, 8, mro);
+    if (not own_mro(c)) {
+        return false;
+    }
     let l = subclasses(c);
     for (var i: uint64 = 0; i < seq_n(l); i = i + 1) {
         if (not rebase(seq_at(l, i))) {
             return false;
         }
     }
+    return true;
+}
+
+# Let the `mro` method of a class's metaclass, if that has one, say in which order the class looks names up. False for an exception.
+@overflowWrapping
+func own_mro(c: uint64): bool {
+    let meta = c_meta(c);
+    if (meta == cls(T_TYPE) or c_builtin(meta)) {
+        return true;
+    }
+    let f = lookup_user(meta, intern_lit("mro"));
+    if (f == 0) {
+        return true;
+    }
+    let r = dcall0(c, f);
+    if (r == 0) {
+        return false;
+    }
+    let l = to_seq(r);
+    if (l == 0) {
+        return false;
+    }
+    for (var i: uint64 = 0; i < seq_n(l); i = i + 1) {
+        let x = seq_at(l, i);
+        if (not is_class(x)) {
+            err(T_TYPEERR, "%s.mro() returned a non-class ('%t')", c_qualname(c), x);
+            return false;
+        }
+        if (c_kind(x) != T_OBJECT and c_kind(x) != c_kind(c)) {
+            err(T_TYPEERR, "%s.mro() returned base with unsuitable layout ('%n')", c_qualname(c), x);
+            return false;
+        }
+    }
+    bufSetU64(c, 8, tuple_of(seq_p(l), seq_n(l)));
+    cache_clear();
     return true;
 }
 
@@ -1161,7 +1210,8 @@ pub func resolve_bases(bases: uint64): uint64 {
             return 0;
         }
         if (f == 0) {
-            return err(T_TYPEERR, "bases must be types");
+            push(out, b); # for the metaclass to judge
+            continue;
         }
         let r = cv1(f, tuple_of(seq_p(bases), seq_n(bases)));
         if (r == 0) {
@@ -1283,7 +1333,7 @@ func slot_name(s: uint64): bool {
             return false;
         }
     }
-    return n > 0;
+    return n > 0 and (is_ascii(s) or h_isident(s) == TRUE);
 }
 
 # Add a slot's name to the list, or raise what is wrong with it. `bs` are the bases, d the class's own names.
@@ -1343,6 +1393,9 @@ pub func new_type(meta: uint64, name: uint64, bases: uint64, ns: uint64, kv: uin
     if (bs == 0) {
         return 0;
     }
+    if (not all_classes(bs)) {
+        return err(T_TYPEERR, "bases must be types");
+    }
     if (seq_n(bs) == 0) {
         push(bs, cls(T_OBJECT));
     }
@@ -1350,8 +1403,15 @@ pub func new_type(meta: uint64, name: uint64, bases: uint64, ns: uint64, kv: uin
     for (var i: uint64 = 0; i < seq_n(bs); i = i + 1) {
         let c = seq_at(bs, i);
         let q = c_kind(c);
-        if (c_builtin(c) and (q == T_BOOL or q == T_NONETYPE or q == T_FUNCTION or q == T_RANGE or q == T_SLICE or q == T_ELLIPSIST or q == T_GENERATOR)) {
-            return err(T_TYPEERR, "type '%n' is not an acceptable base type", c);
+        if (c == g_unordered[0]) {
+            return err(T_TYPEERR, "Cannot extend an incomplete type '%n'", c);
+        }
+        if (c_builtin(c) and (q == T_BOOL or q == T_NONETYPE or q == T_FUNCTION or q == T_RANGE or q == T_SLICE or q == T_ELLIPSIST or q == T_NOTIMPLT or q >= T_BUILTINFN and q <= T_COROWRAP and q != T_MODULE or q == T_CELL or q == T_ITERATOR or q >= T_DKEYS and q <= T_DITEMS or q == T_UNION or q >= T_TRACEBACKT and q <= T_CODET or q >= T_MEMBERT)) {
+            return if (q == T_UNION) {
+                err(T_TYPEERR, "type 'typing.Union' is not an acceptable base type")
+            } else {
+                err(T_TYPEERR, "type '%n' is not an acceptable base type", c)
+            };
         }
         if (k == T_OBJECT) {
             k = q;
@@ -1389,6 +1449,9 @@ pub func new_type(meta: uint64, name: uint64, bases: uint64, ns: uint64, kv: uin
     }
     let qn = d_del(d, S___qualname__);
     let cell = d_del(d, S___classcell__);
+    if (cell != 0 and kind(cell) != K_CELL) {
+        return err(T_TYPEERR, "type.__new__() __classcell__ must be a nonlocal cell, not %r", type_of(cell));
+    }
     if (qn != 0) {
         if (not is_str(qn)) {
             return err(T_TYPEERR, "type __qualname__ must be a str, not %t", qn);
@@ -1415,7 +1478,7 @@ pub func new_type(meta: uint64, name: uint64, bases: uint64, ns: uint64, kv: uin
         if (s != 0) {
             some = true;
         }
-        if (not c_builtin(b) and (s == 0 or s == NONE)) {
+        if (not c_builtin(b) and (s == 0 or s == NONE) or b == cls(T_MODULE)) {
             all = false;
         }
     }
@@ -1436,7 +1499,11 @@ pub func new_type(meta: uint64, name: uint64, bases: uint64, ns: uint64, kv: uin
                 }
             }
         }
-        if (seq_n(l) > 0 and (k == T_INT or k == T_BYTES)) {
+        var named = false;
+        for (var i: uint64 = 0; i < seq_n(l); i = i + 1) {
+            named = named or seq_at(l, i) != S___dict__ and seq_at(l, i) != S___weakref__;
+        }
+        if (named and (k == T_INT or k == T_BYTES)) {
             return err(T_TYPEERR, "arbitrary __slots__ not supported for subtype of '%n'", cls(k));
         }
         let own = vdict(0);
@@ -1487,6 +1554,13 @@ pub func new_type(meta: uint64, name: uint64, bases: uint64, ns: uint64, kv: uin
         bufSetU64(cell, 1, c);
     }
     cache_clear();
+    let was = g_unordered[0];
+    g_unordered[0] = c;
+    let ordered = own_mro(c);
+    g_unordered[0] = was;
+    if (not ordered) {
+        return 0;
+    }
     let vals = d_copy_items(d);
     for (var i: uint64 = 0; i < seq_n(vals); i = i + 2) {
         let v = seq_at(vals, i + 1);
@@ -1566,7 +1640,7 @@ func meta_of(bases: uint64, kwd: uint64, ks: uint64, vs: uint64): uint64 {
         }
     }
     for (var i: uint64 = 0; i < seq_n(bases); i = i + 1) {
-        let m = c_meta(seq_at(bases, i));
+        let m = type_of(seq_at(bases, i));
         if (meta == 0 or (is_class(meta) and is_sub(m, meta))) {
             meta = m;
         } else if (is_class(meta) and not is_sub(meta, m)) {
@@ -1642,11 +1716,11 @@ pub func class_ns(name: uint64, given: uint64, kwd: uint64): uint64 {
     let r = call_meta(f, name, bases, 0, ks, vs);
     g_nogc = g_nogc - 1;
     if (r != 0 and not is_dict(un(r)) and has(r, S___getitem__) == 0) {
-        return err(T_TYPEERR, "%n.__prepare__() must return a mapping, not %t", if (is_class(meta)) {
-            meta
+        return if (is_class(meta)) {
+            err(T_TYPEERR, "%n.__prepare__() must return a mapping, not %t", meta, r)
         } else {
-            type_of(meta)
-        }, r);
+            err(T_TYPEERR, "<metaclass>.__prepare__() must return a mapping, not %t", r)
+        };
     }
     return r;
 }
@@ -1672,6 +1746,11 @@ pub func build_class(name: uint64, given: uint64, kwd: uint64, ns: uint64): uint
     if (meta == 0) {
         return 0;
     }
+    let cell = if (is_dict(un(ns))) {
+        d_name(un(ns) + 8, S___classcell__)
+    } else {
+        (0 as uint64)
+    };
     g_nogc = g_nogc + 1;
     var r: uint64 = 0;
     if (meta == cls(T_TYPE)) {
@@ -1680,6 +1759,13 @@ pub func build_class(name: uint64, given: uint64, kwd: uint64, ns: uint64): uint
         r = call_meta(meta, name, bases, ns, ks, vs);
     }
     g_nogc = g_nogc - 1;
+    if (is_class(r) and kind(cell) == K_CELL and w1(cell) != r) {
+        return if (w1(cell) == 0) {
+            err(T_RUNTIMEERR, "__class__ not set defining %r as %r. Was __classcell__ propagated to type.__new__?", name, r)
+        } else {
+            err(T_TYPEERR, "__class__ set to %r defining %r as %r", w1(cell), name, r)
+        };
+    }
     return r;
 }
 
@@ -1688,11 +1774,20 @@ pub func super_new(c: uint64, v: uint64): uint64 {
     if (not is_class(c)) {
         return err(T_TYPEERR, "super() argument 1 must be a type, not %t", c);
     }
-    let oc = if (is_class(v) and is_sub(v, c)) {
+    var oc = if (is_class(v) and is_sub(v, c)) {
         v
     } else {
         type_of(v)
     };
+    if (not is_sub(oc, c) and is_inst(v)) { # what it says it is
+        let k = getattr_opt(v, S___class__);
+        if (k == 1) {
+            return 0;
+        }
+        if (is_class(k) and is_sub(k, c)) {
+            oc = k;
+        }
+    }
     if (not is_sub(oc, c)) {
         return if (is_class(v)) {
             err(T_TYPEERR, "super(type, obj): obj (type %s) is not an instance or subtype of type (%s).", c_name(v), c_name(c))

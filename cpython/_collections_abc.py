@@ -453,6 +453,9 @@ class Buffer(metaclass=ABCMeta):
             return _check_methods(C, "__buffer__")
         return NotImplemented
 
+Buffer.register(bytes)  # Impy: these have no `__buffer__`
+Buffer.register(bytearray)
+
 
 class _CallableGenericAlias(GenericAlias):
     """ Represent `Callable[argtypes, resulttype]`.

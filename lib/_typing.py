@@ -5,8 +5,10 @@ _t = None
 __c__ = True
 def _idfunc(x, /): return x
 class NoDefaultType:
-    __slots__ = ()
-    def __new__(cls): return NoDefault
+    __slots__ = (); __c__ = "NoDefaultType"
+    def __new__(cls, *a, **k):
+        if a or k: raise TypeError("NoDefaultType takes no arguments")
+        return NoDefault
     def __repr__(self): return "typing.NoDefault"
     def __reduce__(self): return "NoDefault"
     def __init_subclass__(cls, **k): raise TypeError("type 'NoDefaultType' is not an acceptable base type")
@@ -69,6 +71,8 @@ class _Attr:
     def __init__(self, o): self.__origin__ = o
     def __eq__(self, o): return self.__origin__ == o.__origin__ if type(o) is type(self) else NotImplemented
     def __mro_entries__(self, bases): raise TypeError(f"Cannot subclass an instance of {type(self).__name__}")
+    def __init_subclass__(cls, **k):
+        if cls.__mro__[1] is not _Attr: raise TypeError(f"type 'typing.{cls.__mro__[1].__name__}' is not an acceptable base type")
 class ParamSpecArgs(_Attr):
     __slots__ = (); __module__ = "typing"
     def __repr__(self): o = self.__origin__; return f"{o.__name__}.args" if isinstance(o, ParamSpec) else f"{o!r}.args"
@@ -183,7 +187,7 @@ def _subs(self, args, params, item, ready=False):
         item = _unpack(item)
         for p in params:
             f = getattr(p, "__typing_prepare_subst__", None)
-            if f is not None: item = f(self, item)
+            if f is not None: item = f(self, item); item = item if isinstance(item, tuple) else (item,)
         if len(item) != n: raise TypeError(f"Too {'many' if len(item) > n else 'few'} arguments for {self!r}; actual {len(item)}, expected {n}")
     def value(p):
         for i, q in enumerate(params):
@@ -214,11 +218,19 @@ def _union(args):
         u = x if u is no else _rt.union(u, x)
     if u is no: raise TypeError("Cannot take a Union of no types.")
     return u
+def _either(a, b):
+    if not _t and any([isinstance(x, str) for x in (a, b)]): import typing
+    try: return _union((a, b))
+    except TypeError: return NotImplemented
 def _define():
     put = _rt.class_put; A = _Alias; own = _rt.inst_dict
-    def params(self): return _parameters(self.__args__)
+    def params(self):
+        if type(self) is not _Alias and type(self) is not Union: return _parameters(self.__args__)
+        d = own(self); p = d.get("__parameters__") # as they were at first
+        if p is None: p = d["__parameters__"] = _parameters(self.__args__)
+        return p
     def getitem(self, item):
-        r = _Alias(self.__origin__, _subs(self, self.__args__, _parameters(self.__args__), item))
+        r = _Alias(self.__origin__, _subs(self, self.__args__, self.__parameters__, item))
         if self.__unpacked__: own(r)["__unpacked__"] = True
         return r
     def fetch(self, n):
@@ -233,9 +245,11 @@ def _define():
     def reduce(self): return (next, (iter(_Alias(self.__origin__, self.__args__)),)) if self.__unpacked__ else (type(self), (self.__origin__, self.__args__))
     def alldir(self): return sorted({*dir(self.__origin__), "__origin__", "__args__", "__parameters__", "__mro_entries__", "__reduce_ex__", "__reduce__", "__unpacked__", "__typing_unpacked_tuple_args__"})
     for n, f in (("__parameters__", property(params)), ("__getitem__", getitem), ("__getattr__", fetch), ("__iter__", each), ("__typing_unpacked_tuple_args__", property(unpacked)), ("__mro_entries__", entries), ("__instancecheck__", inst), ("__subclasscheck__", sub), ("__reduce__", reduce), ("__dir__", alldir), ("__module__", "types")): put(A, n, f)
-    def ugetitem(self, item): return _union(_subs(self, self.__args__, _parameters(self.__args__), item))
+    def ugetitem(self, item): return _union(_subs(self, self.__args__, self.__parameters__, item))
+    def uor(self, o): return _either(self, o)
+    def uror(self, o): return _either(o, self)
     def uentries(self, bases): raise TypeError(f"Cannot subclass {self!r}")
     def name(self): return "Union"
     def final(cls, **k): raise TypeError("type 'typing.Union' is not an acceptable base type")
-    for n, f in (("__parameters__", property(params)), ("__getitem__", ugetitem), ("__mro_entries__", uentries), ("__module__", "typing"), ("__init_subclass__", classmethod(final)), ("__origin__", property(lambda self: Union)), ("__name__", property(name)), ("__qualname__", property(name)), ("__class_getitem__", classmethod(lambda cls, a: _union(a)))): put(Union, n, f)
+    for n, f in (("__parameters__", property(params)), ("__getitem__", ugetitem), ("__mro_entries__", uentries), ("__module__", "typing"), ("__c__", "typing.Union"), ("__iter__", None), ("__or__", uor), ("__ror__", uror), ("__init_subclass__", classmethod(final)), ("__origin__", property(lambda self: Union)), ("__name__", property(name)), ("__qualname__", property(name)), ("__class_getitem__", classmethod(lambda cls, a: _union(a)))): put(Union, n, f)
 _define()

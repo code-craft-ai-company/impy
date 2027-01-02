@@ -362,9 +362,9 @@ def _partial_repr(self):
     cls = type(self)
     module = cls.__module__
     qualname = cls.__qualname__
-    args = [repr(self.func)]
+    args = [repr(self.func)]; keywords = self.keywords  # Impy: as above
     args.extend(map(repr, self.args))
-    args.extend(f"{k}={v!r}" for k, v in self.keywords.items())
+    args.extend(f"{k}={v!r}" for k, v in keywords.items())
     return f"{module}.{qualname}({', '.join(args)})"
 
 # Purely functional, no descriptor behaviour
@@ -391,8 +391,9 @@ class partial:
                                 f"at least {phcount}, got {len(args)}")
         else:
             pto_args = self.args
+        func = self.func  # Impy: before a key of the caller's can change it
         keywords = {**self.keywords, **keywords}
-        return self.func(*pto_args, *args, **keywords)
+        return func(*pto_args, *args, **keywords)
 
     def __get__(self, obj, objtype=None):
         if obj is None:

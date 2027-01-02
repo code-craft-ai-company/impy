@@ -107,8 +107,14 @@ pub func copyb(d: uint64, s: uint64, n: uint64): void {
         wasm_copy(d, s, n);
         return;
     }
-    for (var i: uint64 = 0; i < n; i = i + 1) {
+    var i: uint64 = 0;
+    while (i + 8 <= n) {
+        bufSetU64(d + i, 0, bufGetU64(s + i, 0));
+        i = i + 8;
+    }
+    while (i < n) {
         bufSetU8(d, i, bufGetU8(s, i));
+        i = i + 1;
     }
 }
 

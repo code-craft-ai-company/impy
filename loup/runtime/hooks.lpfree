@@ -43,6 +43,7 @@ pub func unset_3_bool_bool(a0: uint64, a1: uint64, a2: bool): bool {
 pub var h_astep: fn(uint64, uint64): uint64 = unset_2_uint64;
 pub var h_bytes_like: fn(uint64): uint64 = unset_1_uint64;
 pub var h_bytes_percent: fn(uint64, uint64): uint64 = unset_2_uint64;
+pub var h_isident: fn(uint64): uint64 = unset_1_uint64;
 pub var h_super_new: fn(uint64, uint64): uint64 = unset_2_uint64;
 pub var h_call: fn(uint64, uint64, uint64, uint64): uint64 = unset_4_uint64;
 pub var h_call_native: fn(uint64, uint64, uint64, uint64): uint64 = unset_4_uint64;

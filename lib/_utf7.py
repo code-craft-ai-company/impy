@@ -1,7 +1,7 @@
 """UTF-7, which few programs want."""
 from _codecs import _mend
 _B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-_DIRECT = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'(),-./:? !\"#$%&*;<=>@[]^_`{|}\t\n\r\0")
+_DIRECT = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'(),-./:? !\"#$%&*;<=>@[]^_`{|}\t\n\r")
 _VALUE = {ord(c): i for i, c in enumerate(_B64)}
 def utf_7_encode(s, errors=None):
     o = []; shift = False; buf = bits = 0

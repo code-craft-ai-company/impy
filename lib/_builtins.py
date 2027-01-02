@@ -279,6 +279,7 @@ def anext(async_iterator, default=_kind, /):
     if f is None: raise TypeError(f"'{type(async_iterator).__name__}' object is not an async iterator")
     return f(async_iterator) if default is _kind else _WithDefault(f(async_iterator), default)
 class sentinel:
+    __c__ = "sentinel"
     def __init__(self, *a, repr=None):
         if len(a) != 1: raise TypeError(f"sentinel() takes exactly 1 positional argument ({len(a)} given)")
         if not isinstance(a[0], str): raise TypeError(f"sentinel() argument 1 must be str, not {type(a[0]).__name__}")

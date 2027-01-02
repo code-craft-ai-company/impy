@@ -235,7 +235,7 @@ def _getstate(obj):
 
 import _rt
 def _reduce(obj, proto=0):
-    if type(obj) is type(len) and obj.__self__ is _sys.modules["builtins"] and (c := getattr(obj, "__objclass__", None)) is not None: return getattr, (c, obj.__name__)
+    if type(obj) is type(len) and obj.__self__ is _sys.modules["builtins"] and "." in obj.__qualname__ and (c := getattr(obj.__self__, obj.__qualname__.partition(".")[0], None)) is not None: return getattr, (c, obj.__name__)
     if type(obj) is type(len): return obj.__name__ if obj.__self__ is _sys.modules["builtins"] else (getattr, (obj.__self__, obj.__name__))
     if obj is ...: return "Ellipsis"
     if obj is NotImplemented: return "NotImplemented"
@@ -273,6 +273,7 @@ def _reduce(obj, proto=0):
     elif hasattr(cls, "__getnewargs__"):
         args = obj.__getnewargs__()
         if not isinstance(args, tuple): raise TypeError(f"__getnewargs__ should return a tuple, not '{type(args).__name__}'")
+    elif cls in (type(str.join), type(str.__add__)): return getattr, (obj.__objclass__, obj.__name__)
     elif builtin is frozendict: args = (dict(obj),)
     elif builtin in _VALUES: args = (builtin.__new__(builtin, obj),)
     elif builtin in (object, list, dict, set, frozenset, bytearray, property) or issubclass(cls, BaseException): args = ()

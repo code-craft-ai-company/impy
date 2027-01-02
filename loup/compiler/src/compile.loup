@@ -163,7 +163,13 @@ func inside(name: string, lib: Library): list[Source] {
   return if (r.is_none()) {
     []
   } else {
-    [load(name, i"<impy>/{$name.replace(".", "/")$}.py", resource(r.unwrap()), lib.is_package(name))]
+    let path = name.replace(".", "/");
+    let file = if (lib.is_package(name)) {
+      i"<impy>/{$path$}/__init__.py"
+    } else {
+      i"<impy>/{$path$}.py"
+    };
+    [load(name, file, resource(r.unwrap()), lib.is_package(name))]
   };
 }
 ## The modules of one program, as they are found.

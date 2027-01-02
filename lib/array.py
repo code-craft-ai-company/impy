@@ -7,6 +7,7 @@ _SIZE = {"b": 1, "B": 1, "u": 4, "w": 4, "h": 2, "H": 2, "i": 4, "I": 4, "l": 8,
 _CODE = {"l": "q", "L": "Q", "Zf": "F", "Zd": "D"}
 _NAME = {"b": "signed char", "B": "unsigned byte integer", "h": "signed short integer", "H": "unsigned short", "i": "signed integer", "I": "unsigned int", "l": "signed long", "L": "unsigned long"}
 class array:
+    __c__ = "array.array"
     __slots__ = ("_t", "_l", "__weakref__"); __module__ = "array"
     def __new__(cls, typecode, initializer=(), /, **kw):
         if cls is array and kw: raise TypeError("array.array() takes no keyword arguments")

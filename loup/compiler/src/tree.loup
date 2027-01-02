@@ -98,7 +98,7 @@ pub class Tree {
     this.strs = [];
     this.ids = {};
     this.ints = [];
-    for (w in "False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield _ match case type lazy __debug__ super __class__ * __future__ annotations barry_as_FLUFL __classdict__ .0 .ns .format .type_params __annotate__ __annotations__".split(" ")) {
+    for (w in "False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield _ match case type lazy __debug__ super __class__ * __future__ annotations barry_as_FLUFL __classdict__ .0 .ns .format .type_params __annotate__ __annotations__ self".split(" ")) {
       this.sym(w);
     }
   }
@@ -134,6 +134,7 @@ pub const Y_DOTNS: int = 49;
 pub const Y_DOTFORMAT: int = 50;
 pub const Y_DOTTP: int = 51;
 pub const Y_ANNOTATE: int = 52;
+pub const Y_SELF: int = 54;
 pub const Y_DUNDER_ANN: int = 53;
 pub func kind(n: int): int {
   return T.n[n];

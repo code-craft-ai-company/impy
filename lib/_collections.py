@@ -19,7 +19,7 @@ def _once(fill="..."):
 _alias = type(list[int])
 class deque:
     """A list-like sequence optimized for data accesses near its endpoints."""
-    __c__ = True  # Impy: its `__dict__` and weak references are its own affair
+    __c__ = "collections.deque"  # Impy: what messages call it; and its `__dict__` and weak references are its own affair
     __module__ = "collections"
     # A list with unused places in front, how many there are, and how often the length changed.
     def __new__(cls, *a, **k): self = object.__new__(cls); self._l = []; self._h = self._s = 0; self._m = None; return self
@@ -128,8 +128,9 @@ class deque:
     @_once("[...]")
     def __repr__(self): return f"{type(self).__name__}({list(self)!r})" if self._m is None else f"{type(self).__name__}({list(self)!r}, maxlen={self._m})"
     def __reduce__(self):
-        s = {k: v for k, v in self.__dict__.items() if k not in ("_l", "_h", "_s", "_m")}
-        return type(self), () if self._m is None else ((), self._m), s or None, iter(self)
+        s = self.__getstate__(); d, slots = s if isinstance(s, tuple) else (s, None)
+        d = {k: v for k, v in (d or {}).items() if k not in ("_l", "_h", "_s", "_m")} or None
+        return type(self), () if self._m is None else ((), self._m), (d, slots) if slots else d, iter(self)
     __class_getitem__ = classmethod(_alias)
 setattr(deque, "\0sequence", True)
 class _deque_iterator:
@@ -157,7 +158,7 @@ class _deque_reverse_iterator(_deque_iterator):
         self._i += 1; return d._l[-1 - i]
 class defaultdict(dict):
     """dict subclass that calls a factory function to supply missing values."""
-    __module__ = "collections"
+    __c__ = "collections.defaultdict"; __module__ = "collections"
     default_factory = None
     def __init__(self, default_factory=None, /, *a, **k):
         if default_factory is not None and not callable(default_factory): raise TypeError("first argument must be callable or None")
@@ -181,7 +182,7 @@ class defaultdict(dict):
 def _factory(self): return repr(self.default_factory)
 class OrderedDict(dict):
     """Dictionary that remembers insertion order"""
-    __module__ = "collections"
+    __c__ = "collections.OrderedDict"; __module__ = "collections"
     def __init__(self, other=(), /, **k): OrderedDict.update(self, other, **k)
     def update(self, other=(), /, **k):
         if isinstance(other, dict) and type(self).__setitem__ is _set and not k and type(other).__iter__ is _each: dict.update(self, other); return
@@ -226,6 +227,7 @@ class OrderedDict(dict):
         if not isinstance(o, (dict, frozendict)): return NotImplemented
         r = self.__class__(o); r.update(self); return r
     def __ior__(self, o): self.update(o); return self
+    def __sizeof__(self): return dict.__sizeof__(self) + 64 + 24 * len(self)
     @_once()
     def __repr__(self): return f"{type(self).__name__}({dict(self.items())!r})" if self else f"{type(self).__name__}()"
     def __reduce__(self): return self.__class__, (), self.__getstate__(), None, iter(self.items())
